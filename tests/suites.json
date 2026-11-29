@@ -1,11 +1,11 @@
 {
   "Jvm": [
     "FoldSupportTest", "FoldStateMonitorTest", "FontAxesTest", "BlurOpacityTest", "BlurAppearanceMathTest", "ChargingStateTest", "DeferredDiscoveryTest", "IdentityLocksTest",
-    "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest"
+    "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "NpuVideoDepthTest", "LiveDepthFramesTest", "GraphicalDepthTest"
   ],
   "Android": [
     "MediaPerformanceProbe", "MediaClockHandoffProbe", "LockscreenFrameBoostProbe", "ClockBlurSyncProbe", "ClockBlurColorProbe", "OptimizationProbe", "ClockContentClipProbe", "WidgetDepthClipProbe", "WidgetPlacementOrderProbe",
-    "CodebaseAuditProbe", "RenderHotPathProbe", "ReflectContractTest", "DepthRegionProbe", "WidgetMovementOwnershipProbe", "OneUi80WidgetRuntimeProbe", "BlurAppearanceProbe", "UnlockBlurProbe",
+    "CodebaseAuditProbe", "RenderHotPathProbe", "ReflectContractTest", "DepthRegionProbe", "WidgetMovementOwnershipProbe", "OneUi80WidgetRuntimeProbe", "WidgetMediaBlurReturnProbe", "BlurAppearanceProbe", "UnlockBlurProbe",
     "DepthV2PlatformProbe", "MediaReturnProbe", "DepthViewMotionProbe", "WallpaperMotionProbe", "NowBarPipelineProbe", "LatestDepthWorkTest",
     "LifecycleContractTest", "OrientationProfileProbe", "ScreenProfileProbe", "ScreenDepthIsolationProbe", "FoldParityProbe", "PostApplyWallpaperProbe", "EditorScrollProbe", "RootLayoutWatchProbe", "DepthSafetyProbe", "SongRevealProbe", "UpdateProbe", "ClockStylePositionProbe", "DateRefreshProbe", "ClockLabelLayoutProbe", "DepthStorageReadProbe"
   ]

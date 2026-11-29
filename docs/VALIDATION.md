@@ -10,6 +10,8 @@
 
 Font-file import, live Weight adjustment, depth without Samsung stretching, Apply/reopen and lockscreen persistence are user-confirmed on both development devices. Other axes depend on the chosen font; the parser exposes adjustable fvar axes, including hidden ones.
 
+One UI 8.0 reporters confirmed the fullscreen player's shortcut cut is gone; their build draws that player through `OneUi85FullscreenArt`, so the hold lives there too.
+
 Portrait/landscape profiles and the widget depth orientation controls are user-confirmed on the tablet. Fullscreen artwork (with adaptive clock contrast and blurred aura), retained charging cards and the Now Bar stack have also been exercised during development; this does not establish compatibility with every Samsung build.
 
 The user confirmed the tablet popup stays above the keyboard without bouncing and returns to its original position when the keyboard is dismissed. Slider/group spacing has been revised; the final endpoint thumb padding still needs a visual check. Build and repository checks do not validate native appearance or animations.

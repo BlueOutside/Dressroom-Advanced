@@ -627,3 +627,8 @@ editor physics, palette finalization, blur-alpha writers and page completion.
 The [engine audit](CLOCK_ANIMATION_ENGINES.md) records which conclusions are
 confirmed, version-specific or still awaiting proof. Existing Mistral aliases
 and research notes are retained. No production behavior changes in this pass.
+
+## Batch 31: AOD lock icon classes (2 renames)
+- `aod.vv7`→`aod.SubLauncherMainController` (wires sub_launcher_lock_icon/lockIconImage/toast)
+- `aod.mv7`→`aod.SubLauncherLockIconDelegate` (implements ISubLauncherLockIcon)
+Findings (lottie lock icon chain) in HIDDEN_FEATURES.md §AOD lock icon. SESSION TOTAL: 697 renames.

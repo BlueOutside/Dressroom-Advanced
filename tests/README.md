@@ -1,5 +1,23 @@
 # Test suites
 
+`LiveDepthFramesTest` checks interactive movement, stationary backoff, exact-sample
+cache verification and source lifecycle isolation. `android/LiveDepthCaptureProbe`
+is a manual isolated-process check requiring an awake capturable wallpaper. Its
+optional `infer` argument also checks the installed DVS detector. Details and
+cross-version binding evidence are in [live depth tracking](../docs/research/LIVE_DEPTH_TRACKING.md).
+
+`NpuVideoDepthTest` and `GraphicalDepthTest` cover the baked video track format and
+the native foreground frame contract; both run in the JVM suite. Their device
+counterparts are the manual `android/GraphicalDepthBindingProbe <apk>`, which
+resolves the native renderer signatures against a supplied APK and checks that
+native foreground opacity survives decoding, and the
+`android/LiveDepthCaptureProbe` above.
+
+`WidgetMediaBlurReturnProbe` checks native blur-clear cleanup after fullscreen
+cover clipping temporarily hides a widget blur surface. Its eight Android checks
+cover independent surfaces, ownership cleanup, native INVISIBLE/GONE states and
+retaining native alpha. It installs no hooks and changes no saved settings.
+
 `FoldSupportTest` checks model-independent One UI 9 capability gating: book and
 clamshell policies, both supported Android API levels, and rejection of
 non-fold/unknown hardware and other platform versions. Current fold eligibility

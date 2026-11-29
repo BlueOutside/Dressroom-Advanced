@@ -8,16 +8,18 @@ Give your lockscreen the renaissance it deserves!
 ## Features
 
 - Clock size, position, manual stretching, shadows and blur.
-- Separate blur radius, saturation and tint controls for the clock, widgetss and Now Bar, where native blur is available.
+- Separate blur radius, saturation and tint controls for the clock, widgets and Now Bar, where native blur is available.
 - Keep live blur during swipe-to-unlock on One UI 9 (experimental).
 - Import TTF, OTF and TTC fonts. Adjust the axes the font provides, including weight, width, optical size, italic and custom axes.
 - Hide the date while keeping weather visible (crazy ikr).
 - Wallpaper depth with Samsung Object Capture, automatic subject detection and crop/zoom tracking.*
+- Live depth on interactive, animated and video wallpapers, driven by on-device NPU segmentation; baked video tracks replay without inference.
 - Widget scaling, custom grids, free placement, click action disabling, and independent depth controls.
 - Separate portrait and landscape layouts on supported large screens.
 - Independent clock, widget and Extras settings for cover and inner screens on supported One UI 9 foldables.
 - Keep the charging Now Bar card visible, add a custom text card, and show up to eight cards in the stack.
-- Fullscreen album artwork in the expanded media player, with adaptive clock contrast, live blur, live artworks, etc.
+- Fullscreen album artwork in the expanded media player, with adaptive clock contrast, live blur, live artworks, etc. Spotify Canvas needs a `sp_dc` cookie pasted once in Extras; Apple Music motion covers work without an account.
+- Lockscreen lyrics in the expanded player: synced highlighting, distance blur, custom fonts, auto-scroll and an offline cache.
 
 Imported fonts use their own variable axes. Samsung's dynamic per-digit stretching remains limited to its supported native fonts.
 
@@ -59,7 +61,7 @@ For a font file, open **Clock → Advanced → Layout → Typography → Choose 
 
 ## Known issues
 
-- Subject detection can miss fine details or fail to initialize on some devices, including reported MediaTek setups. Animated, video and gyro wallpapers are not supported for depth.
+- Subject detection can miss fine details or fail to initialize on some devices, including reported MediaTek setups. Animated and video wallpapers need the on-device NPU segmentation libraries, and any wallpaper that cannot be captured keeps the saved mask.
 - Dressroom's main preview can differ from the actual editor and lockscreen.
 
 Check the [release notes](https://github.com/BlueOutside/Dressroom-Advanced/releases) for issues affecting a particular version.

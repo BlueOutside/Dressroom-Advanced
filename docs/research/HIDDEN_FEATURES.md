@@ -572,3 +572,30 @@ p103eh.LockProfileSolution, p128fh.SubProfileSolution, lb.RestrictionManagerImpl
   `lockscreen_wallpaper(_sub)`, `lockscreen_wallpaper_transparent`, `lockscreen_show_shortcut`,
   `lockscreen_minimizing_notification`, `lockscreen_sounds_enabled`; tuner `doze_always_on` (TunerServiceImpl),
   DozeParameters `doze_always_on`.
+
+## AOD 8.9.66.1: Lock icon rendering (hook points for the mod)
+- Cover/sub-screen lock icon = **LottieAnimationView**: layout `res/layout/sub_launcher_lock_icon.xml`:
+  `SubLauncherLockIconView` (FrameLayout, id `sub_launcher_lock_icon`, gone by default) wrapping
+  LottieAnimationView id `sub_launcher_lock_icon_image` (size `@dimen/lock_icon_image_size`,
+  `app:lottie_fileName="lock_icon_large_screen.json"`, autoPlay=false, loop=false,
+  contentDescription `@string/sub_ui_phone_locked`) + `sub_launcher_biometric_toast` include.
+- `…sublauncher.presentation.view.bouncer.SubLauncherBouncerIconView extends LottieAnimationView`:
+  `onKeyguardStateChanged(locked)` drives lock/unlock anim; Companion fns `updateBouncerLockIconRes(view,resId)`
+  (resId!=null → static `setImageResource`, else `setAnimation("lock_icon_large_screen.json")`),
+  `updateBouncerLockIconColor`, `setBouncerLockIconMarginTop`, `setLockIconTranslateX`, `unlockAnimation`,
+  `initLockIcon`, face-running animator.
+- `BouncerAnimationUtilsKt`: spring anims for lock text: LOCK_ICON_DURATION_BIOMETRIC_ERROR,
+  LOCK_ICON_START/END, LOCK_ICON_X/Y_TRANSLATION, DAMPING_RATIO/STIFFNESS_LOCK_ICON_TEXT.
+- Wiring: `aod.SubLauncherMainController` (ex-vv7) finds `sub_launcher_lock_icon` in SubLauncherClockView →
+  `SubLauncherLockIconView.setLockIconImage/setLockIconToast`; `aod.SubLauncherLockIconDelegate` (ex-mv7)
+  implements `ISubLauncherLockIcon` (plugin iface, exposed via SubLauncherPluginImpl to SystemUI subscreen);
+  state from `SubLauncherLockViewModel` (SLSecureState/keyguard). Binding attrs on SubLauncherLockIconView:
+  lockIconImage, lockIconToast(Text), lockout, biometricLockout, authenticate, bouncerShowing.
+- Static lock frames: drawables `lock_ic_lock_mtrl_00..NN` (R.drawable = aod.hr5).
+- Main AOD screen: ids `lock_icon_container`/`lock_icon_image` exist in R.id but NO code references them
+  (legacy), no separate lock view on main AOD in this build. Cover "locked" overlay:
+  `…app.cover.p007ui.clearcover.ClearCoverView` + id `clear_cover_locked_image`; bio popup lock anim:
+  `…app.subui.p011ui.util.SubUiBioPopupController` + `sub_ui_bio_lock_animation`.
+- => LSPosed hook signatures: SubLauncherBouncerIconView.setAnimation/onKeyguardStateChanged/setImageResource,
+  Companion.updateBouncerLockIconRes, SubLauncherLockIconView.setLockIconImage, or swap
+  assets/lock_icon_large_screen.json / lock_ic_lock_mtrl_*.png.

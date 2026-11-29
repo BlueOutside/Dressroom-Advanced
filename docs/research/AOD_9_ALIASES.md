@@ -917,3 +917,9 @@ callback classes were not renamed wholesale.
 | method | `aod.e95.mo1632a` | `onPaletteTransitionFrame` | Palette frame/start/end callers |
 | method | `aod.e95.mo1635e` | `onPaletteTransitionFinished` | Palette frame/start/end callers |
 | method | `aod.e95.mo1641m` | `onPaletteTransitionStarted` | Palette frame/start/end callers |
+
+## Batch 31: lock icon chain
+`aod.vv7`→`SubLauncherMainController`, `aod.mv7`→`SubLauncherLockIconDelegate`;
+named anchors: `SubLauncherLockIconView`, `SubLauncherBouncerIconView`(LottieAnimationView),
+`BouncerAnimationUtilsKt`, `ISubLauncherLockIcon`, layout `sub_launcher_lock_icon.xml`
+(lottie `lock_icon_large_screen.json`), drawables `lock_ic_lock_mtrl_*`. See HIDDEN_FEATURES.md.
