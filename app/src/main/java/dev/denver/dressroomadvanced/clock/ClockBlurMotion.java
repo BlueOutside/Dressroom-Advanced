@@ -53,7 +53,7 @@ final class ClockBlurMotion {
         AodFields aodFields;
         Set<String> reasons = Set.of();
         float scale = 1;
-        boolean moving, aod, dashboardReturn;
+        boolean moving, aod, activeHeld, dashboardReturn;
         java.util.List<BlurAppearance.ShadeSurface> shadeSurfaces;
 
         State(ClockBlurRetryBinding binding, Method enable, Field configured) {
@@ -62,19 +62,32 @@ final class ClockBlurMotion {
             this.configured = configured;
         }
 
+        private boolean blurEnabled(View clock) {
+            try {
+                Object manager = binding.manager.get(clock);
+                return manager != null && Boolean.TRUE.equals(binding.enabled.invoke(manager));
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+                return false;
+            }
+        }
+
         boolean update(View clock) throws IllegalAccessException {
             float amount = doze.getOrDefault(clock, 0f);
             boolean visible = clock.isAttachedToWindow() && clock.isShown()
                     && Boolean.TRUE.equals(configured.get(clock));
-            boolean keepAod = visible && aodFields != null && amount == 1f
+            boolean keepAod = visible && aodFields != null && aodFields.wallpaperSupported != null
+                    && amount == 1f
                     && reasons.contains("DOZE_ACTIVE")
                     && allows(reasons, amount, dashboardReturn, true)
                     && useWallpaperAod(clock, aodFields.wallpaperSupported);
-            if (keepAod) aodFields.active.setBoolean(clock, true);
-            else if (aod) aodFields.active.setBoolean(clock,
-                    !aodFields.dozing.getBoolean(clock) && Boolean.TRUE.equals(configured.get(clock)));
-            aod = keepAod;
             moving = visible && allows(reasons, amount, dashboardReturn);
+            boolean holdActive = aodFields != null
+                    && keepBlurActive(keepAod, moving, blurEnabled(clock));
+            if (holdActive) aodFields.active.setBoolean(clock, true);
+            else if (activeHeld) aodFields.active.setBoolean(clock,
+                    !aodFields.dozing.getBoolean(clock) && Boolean.TRUE.equals(configured.get(clock)));
+            activeHeld = holdActive;
+            aod = keepAod;
             if (moving && !aod) LockscreenFrameBoost.pulse(clock, 240L);
             if (moving || aod) {
                 if (movingClocks.add(clock)) ClockBlurSync.syncHook();
@@ -89,8 +102,13 @@ final class ClockBlurMotion {
             if (moving && !aod) LockscreenFrameBoost.pulse(clock, 200L);
             try {
                 Object manager = binding.manager.get(clock);
-                if (!Boolean.TRUE.equals(binding.enabled.invoke(manager)))
+                if (!Boolean.TRUE.equals(binding.enabled.invoke(manager))) {
                     enable.invoke(clock, scale, false);
+                    // Enabling transitions blur false -> true and already submits via
+                    // ClockBlurPropertyDelegate (starting the reveal fade). Avoid an
+                    // immediate forced resubmit on top of frame 0 of that animation.
+                    if (Boolean.TRUE.equals(binding.enabled.invoke(manager))) return;
+                }
                 Reflect.call(clock, "setClockTextBlur");
             } catch (ReflectiveOperationException | RuntimeException error) {
                 moving = false;
@@ -98,6 +116,20 @@ final class ClockBlurMotion {
                 DressroomModule.note("Moving clock blur refresh", error);
             }
         }
+    }
+
+    static boolean keepBlurActive(boolean keepAod, boolean moving, boolean blurLive) {
+        return keepAod || (moving && blurLive);
+    }
+
+    static boolean skipMinuteTransition(boolean aodState, float dozeAmount) {
+        return aodState || (Float.isFinite(dozeAmount) && dozeAmount >= 1f);
+    }
+
+    static boolean inAod(View clock) {
+        if (clock == null) return false;
+        State state = states.get(clock);
+        return skipMinuteTransition(state != null && state.aod, doze.getOrDefault(clock, 0f));
     }
 
     static boolean allows(Set<String> reasons, float amount) {
@@ -216,8 +248,10 @@ final class ClockBlurMotion {
                             Object result = chain.proceed();
                             if (keep) queue(clock, state);
                             if (state.aod) observeAod(clock.getContext());
-                            if (state.reasons.isEmpty() && state.shadeSurfaces != null)
-                                restoreAfterShade(clock, state);
+                            if (state.reasons.isEmpty()) {
+                                ClockBlurContinuity.syncLiveTextAlpha(clock, state.binding);
+                                if (state.shadeSurfaces != null) restoreAfterShade(clock, state);
+                            }
                             return result;
                         } finally {
                             if (previous == null) retained.remove();
@@ -243,15 +277,30 @@ final class ClockBlurMotion {
                         State state = states.get(clock);
                         boolean wasMoving = state != null && (state.moving || state.aod);
                         doze.put(clock, ((Number) chain.getArg(0)).floatValue());
+                        boolean clearedBefore = false;
+                        if (state != null) {
+                            // Keep mIsBlurActive synced (and clear settled non-AOD blur)
+                            // BEFORE AbsClockView.setDozeAmount blends colors / calls refreshColor().
+                            if (!state.update(clock) && wasMoving
+                                    && state.reasons.contains("DOZE_ACTIVE")) {
+                                clear.invoke(clock);
+                                clearedBefore = true;
+                            }
+                        }
                         Object result = chain.proceed();
                         state = states.get(clock);
                         if (state != null) {
                             if (state.update(clock)) {
+                                // AbsClockView.setDozeAmount -> DigitalClockBaseView overwrites
+                                // digit and weather-icon alpha with Samsung's blend alpha.
+                                // Restore live target alpha synchronously before drawing.
+                                ClockBlurContinuity.syncLiveTextAlpha(clock, state.binding);
                                 queue(clock, state);
                                 if (state.aod) observeAod(clock.getContext());
-                            }
-                            else if (wasMoving && state.reasons.contains("DOZE_ACTIVE"))
+                            } else if (!clearedBefore && wasMoving
+                                    && state.reasons.contains("DOZE_ACTIVE")) {
                                 clear.invoke(clock);
+                            }
                         }
                         return result;
                     })::unhook);
@@ -261,8 +310,10 @@ final class ClockBlurMotion {
                             Object result = chain.proceed();
                             View clock = (View) chain.getThisObject();
                             State state = states.get(clock);
-                            if (state != null && doze.getOrDefault(clock, 0f) == 1f
-                                    && state.update(clock)) queue(clock, state);
+                            if (state != null && state.update(clock)) {
+                                ClockBlurContinuity.syncLiveTextAlpha(clock, state.binding);
+                                if (doze.getOrDefault(clock, 0f) == 1f) queue(clock, state);
+                            }
                             return result;
                         })::unhook);
                 module.deoptimize(setDozing);
@@ -292,7 +343,7 @@ final class ClockBlurMotion {
 
     private static AodFields aodFields(DressroomModule module, Class<?> base, Method amount,
             Method setDozing) {
-        if (module.inEditorProcess() || !WallpaperAod.supported()) return null;
+        if (module.inEditorProcess()) return null;
         try {
             String owner = DexSignatures.descriptor(base);
             var colors = DexSignatures.body(amount).calls().stream().filter(call ->
@@ -301,19 +352,21 @@ final class ClockBlurMotion {
             if (colors.size() != 1) return null;
             ClassLoader loader = base.getClassLoader();
             Method palette = colors.get(0).method(loader);
-            String helper =
-                    "Lcom/samsung/android/app/aodservice/common/utils/settings/SettingsHelper;";
-            var supportChecks = DexSignatures.findInClass(loader, helper, Set.of(WallpaperAod.MAIN)).stream()
-                    .filter(body -> body.owner().equals(helper) && body.parameters().isEmpty()
-                            && body.result().equals("Z") && body.anchors().containsKey(WallpaperAod.MAIN))
-                    .flatMap(body -> body.calls().stream())
-                    .filter(call -> call.isStatic() && call.parameters().isEmpty()
-                            && call.result().equals("Z")).toList();
-            if (supportChecks.size() != 1) return null;
-            return new AodFields(DexSignatures.body(palette).uniqueRead(owner, "Z", null)
-                    .field(loader),
-                    DexSignatures.body(setDozing).uniqueRead(owner, "Z", null)
-                            .field(loader), supportChecks.get(0).method(loader));
+            Field active = DexSignatures.body(palette).uniqueRead(owner, "Z", null).field(loader);
+            Field dozing = DexSignatures.body(setDozing).uniqueRead(owner, "Z", null).field(loader);
+            Method wallpaperSupported = null;
+            if (WallpaperAod.supported()) {
+                String helper =
+                        "Lcom/samsung/android/app/aodservice/common/utils/settings/SettingsHelper;";
+                var supportChecks = DexSignatures.findInClass(loader, helper, Set.of(WallpaperAod.MAIN)).stream()
+                        .filter(body -> body.owner().equals(helper) && body.parameters().isEmpty()
+                                && body.result().equals("Z") && body.anchors().containsKey(WallpaperAod.MAIN))
+                        .flatMap(body -> body.calls().stream())
+                        .filter(call -> call.isStatic() && call.parameters().isEmpty()
+                                && call.result().equals("Z")).toList();
+                if (supportChecks.size() == 1) wallpaperSupported = supportChecks.get(0).method(loader);
+            }
+            return new AodFields(active, dozing, wallpaperSupported);
         } catch (ReflectiveOperationException | java.io.IOException | RuntimeException unavailable) {
             module.report("Optional wallpaper AOD clock blur unavailable", unavailable);
             return null;
@@ -321,6 +374,7 @@ final class ClockBlurMotion {
     }
 
     private static boolean useWallpaperAod(View clock, Method wallpaperSupported) {
+        if (wallpaperSupported == null) return false;
         try {
             var context = clock.getContext();
             return RuntimeExtras.enabled(context, WallpaperAod.CLOCK_BLUR)
@@ -811,12 +865,16 @@ final class ClockBlurMotion {
         State state = states.get(clock);
         if (state != null) {
             state.moving = false;
-            if (state.aod) {
-                state.aod = false;
-                try {
-                    state.aodFields.active.setBoolean(clock, !state.aodFields.dozing.getBoolean(clock)
-                            && Boolean.TRUE.equals(state.configured.get(clock)));
-                } catch (IllegalAccessException ignored) {
+            state.aod = false;
+            if (state.activeHeld) {
+                state.activeHeld = false;
+                if (state.aodFields != null) {
+                    try {
+                        state.aodFields.active.setBoolean(clock,
+                                !state.aodFields.dozing.getBoolean(clock)
+                                        && Boolean.TRUE.equals(state.configured.get(clock)));
+                    } catch (IllegalAccessException ignored) {
+                    }
                 }
             }
         }

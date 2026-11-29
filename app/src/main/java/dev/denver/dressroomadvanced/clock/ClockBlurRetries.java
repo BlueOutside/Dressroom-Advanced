@@ -105,17 +105,43 @@ final class ClockBlurRetries {
                                 // failed-readiness alpha (127), then snap to the final alpha.
                                 // Rebuild after this draw instead; first render and unsupported
                                 // backends retain Samsung's initial submission and timer retries.
-                                if (queued && retain) return null;
+                                if (queued && retain) {
+                                    // AbsClockView.applyTextColorBatch already wrote blended ink
+                                    // alpha (128..255) before this deferred submit. Restore the
+                                    // live target alpha so the intervening draw never flashes ink.
+                                    ClockBlurContinuity.syncManagerTextAlpha(
+                                            clock, manager, binding.enabled);
+                                    return null;
+                                }
                             }
                         }
                         // Samsung's explicit force argument permits a geometry refresh during
                         // reveal without ending the animator (and running its finalizer early).
                         // Only use it after our draw barrier on an already live native surface.
-                        if (Boolean.FALSE.equals(chain.getArg(2))
-                                && lifecycle.forceAfterDraw(clock, manager))
-                            return chain.proceed(new Object[] {
-                                    chain.getArg(0), chain.getArg(1), true});
-                        return chain.proceed();
+                        boolean forceSubmit = Boolean.FALSE.equals(chain.getArg(2))
+                                && lifecycle.forceAfterDraw(clock, manager);
+                        boolean revealingBefore = ClockBlurContinuity.isRevealing(manager);
+                        View revealHost = revealingBefore ? lifecycle.resolveHost(manager) : null;
+                        int hostAlphaBefore = revealingBefore ? windowDrawableAlpha(revealHost) : -1;
+                        Object previousSubmit = ClockBlurContinuity.enterSubmit(manager);
+                        try {
+                            Object result = forceSubmit
+                                    ? chain.proceed(new Object[] {
+                                            chain.getArg(0), chain.getArg(1), true})
+                                    : chain.proceed();
+                            if (revealingBefore
+                                    && hostAlphaBefore >= 0
+                                    && hostAlphaBefore < 255
+                                    && revealHost != null
+                                    && ClockBlurContinuity.isRevealing(manager)
+                                    && BlurAppearance.hasWindowDrawable(revealHost)
+                                    && revealHost.getBackground().getAlpha() != hostAlphaBefore) {
+                                revealHost.getBackground().setAlpha(hostAlphaBefore);
+                            }
+                            return result;
+                        } finally {
+                            ClockBlurContinuity.exitSubmit(previousSubmit);
+                        }
                     })::unhook);
 
             if (binding.task != null) {
@@ -226,6 +252,22 @@ final class ClockBlurRetries {
         } catch (ReflectiveOperationException | RuntimeException unavailable) {
             return false;
         }
+    }
+
+    private View resolveHost(Object manager) {
+        if (blurHost == null || manager == null) return null;
+        try {
+            Object strategy = binding.strategy.get(manager);
+            if (strategy == null) return null;
+            return blurHost.invoke(strategy) instanceof View host ? host : null;
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private static int windowDrawableAlpha(View host) {
+        if (host == null || !BlurAppearance.hasWindowDrawable(host)) return -1;
+        return host.getBackground().getAlpha();
     }
 
     private void cancelClock(View clock) {

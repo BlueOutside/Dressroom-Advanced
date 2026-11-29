@@ -154,6 +154,8 @@ final class RuntimeClockHooks {
             }
             AodTweaksRuntime.installStretchPhysics(module, loader);
             DiyNowBarEffects.install(module, loader, !binding.early);
+            if (!binding.early && !binding.clockStyle)
+                LiveWallpaperBlur.installRuntime(module, loader);
             ShadowEffects.install(module);
             DigitAlignmentFix.install(module, loader);
             if (!binding.legacy) {
@@ -1119,5 +1121,6 @@ final class RuntimeClockHooks {
         boolean aodView = aodCategory(view);
         DepthEffects.apply(view, enabled, mask, hideOnAod, aodView);
         DepthEffects.applyDigits(view, enabled, mask, hideOnAod, aodView);
+        DepthEffects.configureDynamicRuntime(view, enabled ? profile : null);
     }
 }

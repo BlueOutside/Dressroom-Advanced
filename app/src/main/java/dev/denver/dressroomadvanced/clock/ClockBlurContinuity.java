@@ -5,8 +5,10 @@ import android.view.View;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /** Keep geometry fresh without committing native animation endpoints early. */
 final class ClockBlurContinuity {
@@ -14,6 +16,66 @@ final class ClockBlurContinuity {
 
     private static final String DASHBOARD_FADE = "startDashBoardBlurOnAnimation: Starting blur animation";
     private record Fade(Field animator, boolean dashboard) {}
+    private record AlphaContract(
+            Method applyAlpha, Field targetAlpha, Field revealAnimator, Field dashboardAnimator) {}
+
+    private static final Map<Class<?>, AlphaContract> alphaContracts =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Object> submittingManager = new ThreadLocal<>();
+
+    static int revealTextAlpha(int targetAlpha, float fraction) {
+        float clamped = Float.isFinite(fraction) ? Math.max(0f, Math.min(1f, fraction)) : 1f;
+        return Math.round(127f + (targetAlpha - 127f) * clamped);
+    }
+
+    static Object enterSubmit(Object manager) {
+        Object previous = submittingManager.get();
+        submittingManager.set(manager);
+        return previous;
+    }
+
+    static void exitSubmit(Object previous) {
+        if (previous == null) submittingManager.remove();
+        else submittingManager.set(previous);
+    }
+
+    static boolean isRevealing(Object manager) {
+        if (manager == null) return false;
+        AlphaContract contract = alphaContracts.get(manager.getClass());
+        if (contract == null) return false;
+        try {
+            if (contract.revealAnimator != null
+                    && contract.revealAnimator.get(manager) instanceof ValueAnimator reveal
+                    && reveal.isRunning()) return true;
+            if (contract.dashboardAnimator != null
+                    && contract.dashboardAnimator.get(manager) instanceof ValueAnimator dash
+                    && dash.isRunning()) return true;
+        } catch (IllegalAccessException | RuntimeException ignored) {
+        }
+        return false;
+    }
+
+    static void syncLiveTextAlpha(View clock, ClockBlurRetryBinding binding) {
+        if (clock == null || binding == null || binding.enabled == null
+                || !clock.isAttachedToWindow() || !clock.isShown()
+                || ClockBlurMotion.returning(clock)) return;
+        try {
+            syncManagerTextAlpha(clock, binding.manager.get(clock), binding.enabled);
+        } catch (IllegalAccessException | RuntimeException ignored) {
+        }
+    }
+
+    static void syncManagerTextAlpha(View clock, Object manager, Method enabledReader) {
+        if (manager == null || enabledReader == null
+                || (clock != null && ClockBlurMotion.returning(clock))) return;
+        AlphaContract contract = alphaContracts.get(manager.getClass());
+        if (contract == null || contract.targetAlpha == null || isRevealing(manager)) return;
+        try {
+            if (!Boolean.TRUE.equals(enabledReader.invoke(manager))) return;
+            contract.applyAlpha.invoke(manager, contract.targetAlpha.getInt(manager));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        }
+    }
 
     static void install(DressroomModule module, ClockBlurRetryBinding binding)
             throws ReflectiveOperationException, java.io.IOException {
@@ -41,13 +103,13 @@ final class ClockBlurContinuity {
         if (fades.isEmpty() || fades.size() > 2) throw new NoSuchMethodException("Ambiguous blur fade entries");
         Field dashboardAnimator = fades.values().stream().filter(Fade::dashboard)
                 .map(Fade::animator).findFirst().orElse(null);
-        if (dashboardAnimator != null) {
-            try (HookTransaction alpha = new HookTransaction()) {
-                installDashboardAlpha(module, manager, submitCalls, dashboardAnimator, binding, alpha);
-                alpha.commit();
-            } catch (ReflectiveOperationException | java.io.IOException | RuntimeException error) {
-                module.report("Optional seconds-view live fade alpha unavailable", error);
-            }
+        Field revealAnimator = fades.values().stream().filter(fade -> !fade.dashboard)
+                .map(Fade::animator).findFirst().orElse(null);
+        try (HookTransaction alpha = new HookTransaction()) {
+            installLiveAlpha(module, manager, submitCalls, revealAnimator, dashboardAnimator, binding, alpha);
+            alpha.commit();
+        } catch (ReflectiveOperationException | java.io.IOException | RuntimeException error) {
+            module.report("Optional live clock blur alpha sync unavailable", error);
         }
         try (HookTransaction hooks = new HookTransaction()) {
             for (Map.Entry<Method, Fade> entry : fades.entrySet()) {
@@ -88,11 +150,40 @@ final class ClockBlurContinuity {
         } catch (ReflectiveOperationException | RuntimeException | java.io.IOException error) {
             module.report("Optional moving clock blur unavailable", error);
         }
+        try {
+            installAodTickSteady(module, binding);
+        } catch (ReflectiveOperationException | RuntimeException | java.io.IOException error) {
+            module.report("Optional AOD minute-tick blur stability unavailable", error);
+        }
         android.util.Log.i(DressroomModule.TAG, "Continuous native clock blur installed");
     }
 
-    private static void installDashboardAlpha(DressroomModule module, Class<?> manager,
-            java.util.List<DexSignatures.Call> calls, Field animator, ClockBlurRetryBinding binding,
+    private static void installAodTickSteady(DressroomModule module, ClockBlurRetryBinding binding)
+            throws ReflectiveOperationException, java.io.IOException {
+        if (module.inEditorProcess() || android.os.Build.VERSION.SDK_INT < 37) return;
+        Class<?> strategy = binding.strategy.getType();
+        Method transition = NativeContract.findMethod(
+                strategy, null, void.class, int.class, android.widget.ImageView.class);
+        ClockBlurBinding owner = ClockBlurBinding.resolve(binding.manager.getDeclaringClass());
+        try (HookTransaction hooks = new HookTransaction()) {
+            hooks.add(module.hook(transition)
+                    .setId("dressroom-advanced.aod-steady-minute-blur")
+                    .intercept(chain -> {
+                        try {
+                            View clock = owner.clock(chain.getThisObject());
+                            if (ClockBlurMotion.inAod(clock)) return null;
+                        } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        }
+                        return chain.proceed();
+                    })::unhook);
+            module.deoptimize(transition);
+            hooks.commit();
+        }
+    }
+
+    private static void installLiveAlpha(DressroomModule module, Class<?> manager,
+            java.util.List<DexSignatures.Call> calls, Field revealAnimator,
+            Field dashboardAnimator, ClockBlurRetryBinding binding,
             HookTransaction hooks) throws ReflectiveOperationException, java.io.IOException {
         String owner = DexSignatures.descriptor(manager);
         Set<Method> methods = new java.util.HashSet<>();
@@ -109,23 +200,50 @@ final class ClockBlurContinuity {
         }
         if (methods.size() != 1) return;
         Method alpha = methods.iterator().next();
+        Field targetAlpha = resolveTargetAlpha(manager, binding.collect, binding.submit);
+        alphaContracts.put(manager,
+                new AlphaContract(alpha, targetAlpha, revealAnimator, dashboardAnimator));
+        if (dashboardAnimator == null && (revealAnimator == null || targetAlpha == null)) return;
         hooks.add(module.hook(alpha).setId("dressroom-advanced.seconds-return-blur-alpha")
                 .intercept(chain -> {
-                    if (!ClockBlurMotion.hasReturningClock()) return chain.proceed();
+                    Object source = chain.getThisObject();
                     Integer value = null;
                     try {
-                        Object source = chain.getThisObject();
-                        if (ClockBlurMotion.returning(binding.clock(source))
-                                && animator.get(source) instanceof ValueAnimator fade
-                                && fade.isRunning() && fade.getAnimatedValue() instanceof Number current)
+                        if (dashboardAnimator != null
+                                && ClockBlurMotion.hasReturningClock()
+                                && ClockBlurMotion.returning(binding.clock(source))
+                                && dashboardAnimator.get(source) instanceof ValueAnimator fade
+                                && fade.isRunning()
+                                && fade.getAnimatedValue() instanceof Number current) {
                             value = current.intValue();
+                        } else if (revealAnimator != null
+                                && targetAlpha != null
+                                && submittingManager.get() == source
+                                && revealAnimator.get(source) instanceof ValueAnimator reveal
+                                && reveal.isRunning()
+                                && reveal.getAnimatedValue() instanceof Number fraction) {
+                            value = revealTextAlpha(targetAlpha.getInt(source), fraction.floatValue());
+                        }
                     } catch (ReflectiveOperationException | RuntimeException error) {
-                        DressroomModule.note("Seconds-view moving blur alpha", error);
+                        DressroomModule.note("Clock moving blur alpha", error);
                     }
                     return value == null || value.equals(chain.getArg(0)) ? chain.proceed()
                             : chain.proceed(new Object[] {value});
                 })::unhook);
         module.deoptimize(alpha);
+    }
+
+    private static Field resolveTargetAlpha(Class<?> manager, Method collect, Method submit) {
+        try {
+            String owner = DexSignatures.descriptor(manager);
+            var field = DexSignatures.body(submit).uniqueRead(owner, "I", null);
+            if (DexSignatures.body(collect).reads().stream()
+                    .noneMatch(read -> read.field().equals(field)))
+                return null;
+            return field.field(manager.getClassLoader());
+        } catch (ReflectiveOperationException | java.io.IOException | RuntimeException unavailable) {
+            return null;
+        }
     }
 
     static void beforeDraw(View clock) {
