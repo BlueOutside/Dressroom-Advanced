@@ -20,10 +20,9 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 /**
- * Pure-Java Spotify Canvas protocol helpers: TOTP anonymous-token auth, Pathfinder v2 track search
- * parsing/ranking, {@code spotify-canva.vercel.app} response parsing, and MediaSession URI
- * unwrapping. Kept free of {@code android.*} and {@code org.json.*} so all logic runs under JVM
- * contract tests.
+ * Pure-Java Spotify Canvas protocol helpers: TOTP token auth (anonymous and {@code sp_dc} session),
+ * Pathfinder v2 track search and {@code canvas} query parsing, and MediaSession URI unwrapping.
+ * Kept free of {@code android.*} and {@code org.json.*} so all logic runs under JVM contract tests.
  */
 final class SpotifyCanvasResolver {
     static final int FALLBACK_TOTP_VERSION = 61;
@@ -33,6 +32,11 @@ final class SpotifyCanvasResolver {
     };
     static final String SEARCH_DESKTOP_HASH =
             "fcad5a3e0d5af727fb76966f06971c19cfa2275e6ff7671196753e008611873c";
+    static final String CANVAS_QUERY_HASH =
+            "575138ab27cd5c1b3e54da54d0a7cc8d85485402de26340c2145f0f6bb5e7a9f";
+    static final String SESSION_COOKIE_NAME = "sp_dc";
+    static final int MIN_SESSION_COOKIE_CHARS = 20;
+    static final int MAX_SESSION_COOKIE_CHARS = 4096;
 
     private static final long TOTP_PERIOD_SECONDS = 30L;
     private static final Pattern SPOTIFY_COLON_TRACK =
@@ -67,7 +71,7 @@ final class SpotifyCanvasResolver {
 
     record TrackCandidate(String trackId, String song, String artist, String album, int score) {}
 
-    record CanvasVideo(String canvasId, String videoUrl, String trackUri) {}
+    record CanvasEntry(String videoUrl, String canvasUri, String fileId, String canvasType) {}
 
     private SpotifyCanvasResolver() {}
 
@@ -393,22 +397,104 @@ final class SpotifyCanvasResolver {
         return ranked.size() <= 4 ? ranked : new ArrayList<>(ranked.subList(0, 4));
     }
 
-    static CanvasVideo parseCanvasResponse(String canvasApiJson) {
-        Object parsed = parseJson(canvasApiJson);
-        Map<?, ?> root = asMap(parsed);
-        if (root == null) return null;
-        List<?> list = asList(root.get("canvasesList"));
-        if (list == null || list.isEmpty()) return null;
-        for (Object itemObj : list) {
-            Map<?, ?> item = asMap(itemObj);
-            if (item == null) continue;
-            String canvasUrl = asString(item.get("canvasUrl"));
-            if (!isSupportedCanvasVideoUrl(canvasUrl)) continue;
-            String canvasId = asString(item.get("id"));
-            String trackUri = asString(item.get("trackUri"));
-            return new CanvasVideo(canvasId, canvasUrl, trackUri);
+    /**
+     * Normalizes a pasted Spotify web cookie down to the bare {@code sp_dc} value. Accepts the raw
+     * value, a {@code sp_dc=...} pair, or a full {@code Cookie} header line, and returns an empty
+     * string for anything that is not a plausible cookie (which also keeps CR/LF out of the header).
+     */
+    static String sanitizeSessionCookie(String raw) {
+        if (raw == null) return "";
+        String value = raw.strip();
+        if (value.isEmpty()) return "";
+        int marker = value.indexOf(SESSION_COOKIE_NAME + "=");
+        if (marker >= 0) value = value.substring(marker + SESSION_COOKIE_NAME.length() + 1);
+        int start = 0;
+        while (start < value.length()) {
+            char c = value.charAt(start);
+            if (c == '"' || c == '\'' || c == ' ' || c == '\t') start++;
+            else break;
         }
-        return null;
+        value = value.substring(start);
+        int stop = value.length();
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == ';' || c == ',' || c == '"' || c == '\'' || c == ' ' || c == '\t' || c < 0x20) {
+                stop = i;
+                break;
+            }
+        }
+        value = value.substring(0, stop);
+        if (value.length() < MIN_SESSION_COOKIE_CHARS || value.length() > MAX_SESSION_COOKIE_CHARS) {
+            return "";
+        }
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            boolean allowed =
+                    (c >= 'a' && c <= 'z')
+                            || (c >= 'A' && c <= 'Z')
+                            || (c >= '0' && c <= '9')
+                            || c == '_'
+                            || c == '-'
+                            || c == '=';
+            if (!allowed) return "";
+        }
+        return value;
+    }
+
+    static String buildSessionCookieHeader(String sanitizedCookie) {
+        String value = sanitizeSessionCookie(sanitizedCookie);
+        return value.isEmpty() ? "" : SESSION_COOKIE_NAME + "=" + value;
+    }
+
+    /** Builds the Pathfinder {@code canvas} operation body for a track id or track URI. */
+    static String buildCanvasQueryRequestBody(String trackIdOrUri) {
+        String trackId = trackIdOrUri == null ? "" : trackIdOrUri.trim();
+        if (!isBase62TrackId(trackId)) trackId = extractSpotifyTrackId(trackId);
+        if (!isBase62TrackId(trackId)) return "";
+        return "{\"variables\":{\"trackUri\":\"spotify:track:"
+                + trackId
+                + "\"},\"operationName\":\"canvas\",\"extensions\":{\"persistedQuery\":"
+                + "{\"version\":1,\"sha256Hash\":\""
+                + CANVAS_QUERY_HASH
+                + "\"}}}";
+    }
+
+    /**
+     * Parses a Pathfinder {@code canvas} answer. Returns {@code null} both for a genuine
+     * {@code canvas: null} (the track has no Canvas) and for unparseable payloads, so callers decide
+     * how to cache the empty answer.
+     */
+    static CanvasEntry parseCanvasQueryResponse(String pathfinderJson) {
+        Map<?, ?> root = asMap(parseJson(pathfinderJson));
+        Map<?, ?> data = asMap(root != null ? root.get("data") : null);
+        Map<?, ?> trackUnion = asMap(data != null ? data.get("trackUnion") : null);
+        Map<?, ?> canvas = asMap(trackUnion != null ? trackUnion.get("canvas") : null);
+        if (canvas == null) return null;
+        String videoUrl = asString(canvas.get("url"));
+        if (!isSupportedCanvasVideoUrl(videoUrl)) return null;
+        return new CanvasEntry(
+                videoUrl,
+                asString(canvas.get("uri")),
+                asString(canvas.get("fileId")),
+                asString(canvas.get("type")));
+    }
+
+    /**
+     * Parses a token response only when it carries a real user session. Anonymous tokens answer
+     * {@code canvas: null} for every track, so they are rejected instead of cached.
+     */
+    static AnonymousToken parseSessionToken(String tokenJson, long nowMs) {
+        Map<?, ?> map = asMap(parseJson(tokenJson));
+        if (map == null) return null;
+        if (!Boolean.FALSE.equals(map.get("isAnonymous"))) return null;
+        String accessToken = asString(map.get("accessToken"));
+        if (accessToken.isEmpty()) return null;
+        long expiresAtMs = nowMs + 300_000L;
+        Object rawExp = map.get("accessTokenExpirationTimestampMs");
+        if (rawExp instanceof Number num && num.longValue() > nowMs) {
+            expiresAtMs = num.longValue();
+        }
+        return new AnonymousToken(accessToken, expiresAtMs);
     }
 
     static String deriveCanvasAssetId(String canvasId, String videoUrl) {

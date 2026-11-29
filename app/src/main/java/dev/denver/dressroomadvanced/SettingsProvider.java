@@ -149,6 +149,19 @@ public final class SettingsProvider extends ContentProvider {
             result.putString("formattedSize", info.formatSize());
             return result;
         }
+        if (SpotifyCookie.READ_METHOD.equals(method)) {
+            checkCaller(false);
+            Bundle result = new Bundle();
+            result.putString(SpotifyCookie.FIELD, SpotifyCookieStore.read(getContext()));
+            return result;
+        }
+        if (SpotifyCookie.COMMIT_METHOD.equals(method)) {
+            checkCaller(true);
+            String value = extras == null ? "" : extras.getString(SpotifyCookie.FIELD, "");
+            Bundle result = new Bundle();
+            result.putBoolean("saved", SpotifyCookieStore.save(getContext(), value));
+            return result;
+        }
         if ("clearLyricsCache".equals(method)) {
             checkCaller(true);
             dev.denver.dressroomadvanced.lyrics.LyricsRepository.getInstance(getContext())

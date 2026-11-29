@@ -521,21 +521,52 @@ public final class LiveCoverContractsTest {
         }
 
         String canvasJson =
-                "{\"canvasesList\":["
-                        + "{\"id\":\"img1\",\"canvasUrl\":\"https://canvaz.scdn.co/upload/still.jpg\",\"trackUri\":\"spotify:track:3333333333333333333333\"},"
-                        + "{\"id\":\"cnv99\",\"canvasUrl\":\"https://canvaz.scdn.co/upload/artist/x/video/loop.cnvs.mp4\",\"trackUri\":\"spotify:track:3333333333333333333333\"}"
-                        + "]}";
-        SpotifyCanvasResolver.CanvasVideo parsedCanvas =
-                SpotifyCanvasResolver.parseCanvasResponse(canvasJson);
+                "{\"data\":{\"trackUnion\":{\"canvas\":{\"fileId\":\"8e5f621458d7399e88feeda2ee8ae10c\","
+                        + "\"type\":\"VIDEO_LOOPING_RANDOM\",\"uri\":\"spotify:canvas:07RYpz7SSBa46PAIiER4St\","
+                        + "\"url\":\"https://canvaz.scdn.co/upload/licensor/5bSw7fRotCnRCcO9br14W5/video/"
+                        + "042bc6517a764186a0f7116ce8b99ed9.cnvs.mp4\"}}}}";
+        SpotifyCanvasResolver.CanvasEntry canvas =
+                SpotifyCanvasResolver.parseCanvasQueryResponse(canvasJson);
         check(
-                parsedCanvas != null
-                        && "cnv99".equals(parsedCanvas.canvasId())
-                        && "https://canvaz.scdn.co/upload/artist/x/video/loop.cnvs.mp4"
-                                .equals(parsedCanvas.videoUrl()),
-                "parseCanvasResponse should skip image URLs and extract .cnvs.mp4");
+                canvas != null
+                        && "8e5f621458d7399e88feeda2ee8ae10c".equals(canvas.fileId())
+                        && "VIDEO_LOOPING_RANDOM".equals(canvas.canvasType())
+                        && "spotify:canvas:07RYpz7SSBa46PAIiER4St".equals(canvas.canvasUri())
+                        && canvas.videoUrl().endsWith("042bc6517a764186a0f7116ce8b99ed9.cnvs.mp4"),
+                "parseCanvasQueryResponse should read the Pathfinder canvas fields");
         check(
-                SpotifyCanvasResolver.parseCanvasResponse("{\"canvasesList\":[]}") == null,
-                "Empty canvasesList should return null");
+                SpotifyCanvasResolver.parseCanvasQueryResponse(
+                                "{\"data\":{\"trackUnion\":{\"canvas\":null}}}")
+                        == null,
+                "A null canvas means the track has no Canvas");
+        check(
+                SpotifyCanvasResolver.parseCanvasQueryResponse("{\"data\":{\"trackUnion\":{}}}")
+                                == null
+                        && SpotifyCanvasResolver.parseCanvasQueryResponse("{\"errors\":[{\"x\":1}]}")
+                                == null
+                        && SpotifyCanvasResolver.parseCanvasQueryResponse("") == null,
+                "Missing canvas payloads must not throw or fabricate a Canvas");
+        check(
+                SpotifyCanvasResolver.parseCanvasQueryResponse(
+                                "{\"data\":{\"trackUnion\":{\"canvas\":{\"url\":"
+                                        + "\"https://canvaz.scdn.co/upload/still.jpg\"}}}}")
+                        == null,
+                "Canvas entries pointing at still images must be rejected");
+
+        String canvasBody =
+                SpotifyCanvasResolver.buildCanvasQueryRequestBody("4LRPiXqCikLlN15c3yImP7");
+        check(
+                canvasBody.contains("spotify:track:4LRPiXqCikLlN15c3yImP7")
+                        && canvasBody.contains("\"operationName\":\"canvas\"")
+                        && canvasBody.contains(SpotifyCanvasResolver.CANVAS_QUERY_HASH),
+                "Canvas query body must carry the track URI and persisted hash");
+        check(
+                SpotifyCanvasResolver.buildCanvasQueryRequestBody(
+                                "spotify:track:4LRPiXqCikLlN15c3yImP7")
+                        .equals(canvasBody)
+                        && SpotifyCanvasResolver.buildCanvasQueryRequestBody("nope").isEmpty()
+                        && SpotifyCanvasResolver.buildCanvasQueryRequestBody(null).isEmpty(),
+                "Canvas query body must accept a track URI and reject invalid ids");
 
         var remixQuery =
                 new AnimatedCoverProvider.TrackQuery(
@@ -546,6 +577,65 @@ public final class LiveCoverContractsTest {
                 "Spotify trackCacheKey should distinguish variant versions such as Remix");
     }
 
+    private static void verifySpotifySessionCookieAndTokens() {
+        String raw = "AQBx".repeat(48) + "abc";
+        check(
+                raw.equals(SpotifyCanvasResolver.sanitizeSessionCookie(raw)),
+                "A bare sp_dc value must survive sanitizing");
+        check(
+                raw.equals(SpotifyCanvasResolver.sanitizeSessionCookie("  " + raw + "\n")),
+                "Surrounding whitespace must be stripped");
+        check(
+                raw.equals(SpotifyCanvasResolver.sanitizeSessionCookie("sp_dc=" + raw)),
+                "A pasted sp_dc= pair must be accepted");
+        check(
+                raw.equals(SpotifyCanvasResolver.sanitizeSessionCookie("sp_dc=" + raw + "; Path=/")),
+                "A full cookie header line must be reduced to the value");
+        check(
+                raw.equals(SpotifyCanvasResolver.sanitizeSessionCookie("\"" + raw + "\"")),
+                "Quoted pastes must be accepted");
+        check(
+                SpotifyCanvasResolver.sanitizeSessionCookie("short").isEmpty()
+                        && SpotifyCanvasResolver.sanitizeSessionCookie(null).isEmpty()
+                        && SpotifyCanvasResolver.sanitizeSessionCookie("   ").isEmpty(),
+                "Empty and truncated values must be rejected");
+        String injected = SpotifyCanvasResolver.sanitizeSessionCookie(raw + "\r\nX-Injected: 1");
+        check(
+                injected.isEmpty() || raw.equals(injected),
+                "Header injection must never survive sanitizing");
+        check(
+                !SpotifyCanvasResolver.buildSessionCookieHeader(raw + "\r\nX-Injected: 1")
+                        .contains("\r"),
+                "Rebuilt cookie headers must stay single-line");
+        check(
+                SpotifyCanvasResolver.sanitizeSessionCookie("AQBx!!" + "a".repeat(40)).isEmpty(),
+                "Values outside the base64url alphabet must be rejected");
+        check(
+                "sp_dc=".concat(raw)
+                        .equals(SpotifyCanvasResolver.buildSessionCookieHeader(raw)),
+                "Cookie header must be rebuilt from the sanitized value");
+        check(
+                SpotifyCanvasResolver.buildSessionCookieHeader("bad").isEmpty(),
+                "Invalid cookies must produce an empty header");
+
+        check(
+                SpotifyCanvasResolver.parseSessionToken(
+                                        "{\"accessToken\":\"tok\",\"accessTokenExpirationTimestampMs\":2000000,"
+                                                + "\"isAnonymous\":false}",
+                                        1000000L)
+                                != null,
+                "A user session token must be parsed");
+        check(
+                SpotifyCanvasResolver.parseSessionToken(
+                                        "{\"accessToken\":\"tok\",\"isAnonymous\":true}", 1000000L)
+                                == null,
+                "Anonymous tokens must not be cached as sessions");
+        check(
+                SpotifyCanvasResolver.parseSessionToken("{\"accessToken\":\"tok\"}", 1000000L) == null
+                        && SpotifyCanvasResolver.parseSessionToken("{}", 1000000L) == null,
+                "Tokens without an explicit user session must be rejected");
+    }
+
     private static void verifyMultiProviderPolicyAndCacheIsolation() throws IOException {
         String albumKey = "album|the weeknd|after hours";
         var t1 =
@@ -554,31 +644,111 @@ public final class LiveCoverContractsTest {
         var t2 =
                 new AnimatedCoverProvider.TrackQuery(
                         "The Weeknd", "Alone Again", "After Hours", "pkg", "", 1080);
-        for (int source : new int[] {-1, 0, 1, 2, 3, 4}) {
-            check(
-                    LiveCoverController.clampSource(source) == LiveCoverController.SOURCE_APPLE_ONLY,
-                    "Old and invalid source selections must use Apple Music while Canvas is disabled");
-            check(
-                    List.of("apple_music")
-                            .equals(
-                                    LiveCoverController.providersForSource(source).stream()
-                                            .map(AnimatedCoverProvider::id)
-                                            .toList()),
-                    "Disabled Spotify provider must never be registered");
-            check(
-                    LiveCoverController.canReuseAlbumAsset(source, "apple_music", albumKey, albumKey)
-                            && !LiveCoverController.canReuseAlbumAsset(
-                                    source, "spotify_canvas", albumKey, albumKey)
-                            && !LiveCoverController.canReuseAlbumAsset(
-                                    source, "apple_music", albumKey, "other album"),
-                    "Only Apple Music assets from the same album may be reused");
-            check(
-                    LiveCoverController.requestFlightKey(t1, source, true)
-                            .equals(LiveCoverController.requestFlightKey(t2, source, true))
-                            && !LiveCoverController.trackRequestKey(t1, source)
-                                    .equals(LiveCoverController.trackRequestKey(t2, source)),
-                    "Album downloads must deduplicate without losing track change detection");
-        }
+        check(
+                LiveCoverController.clampSource(-1) == LiveCoverController.SOURCE_SPOTIFY_FIRST
+                        && LiveCoverController.clampSource(4)
+                                == LiveCoverController.SOURCE_SPOTIFY_FIRST
+                        && LiveCoverController.clampSource(LiveCoverController.SOURCE_APPLE_ONLY)
+                                == LiveCoverController.SOURCE_APPLE_ONLY,
+                "clampSource bounds check failed");
+
+        check(
+                List.of("spotify_canvas", "apple_music")
+                        .equals(
+                                LiveCoverController.providersForSource(
+                                                LiveCoverController.SOURCE_SPOTIFY_FIRST)
+                                        .stream()
+                                        .map(AnimatedCoverProvider::id)
+                                        .toList())
+                        && List.of("apple_music", "spotify_canvas")
+                                .equals(
+                                        LiveCoverController.providersForSource(
+                                                        LiveCoverController.SOURCE_APPLE_FIRST)
+                                                .stream()
+                                                .map(AnimatedCoverProvider::id)
+                                                .toList())
+                        && List.of("spotify_canvas")
+                                .equals(
+                                        LiveCoverController.providersForSource(
+                                                        LiveCoverController.SOURCE_SPOTIFY_ONLY)
+                                                .stream()
+                                                .map(AnimatedCoverProvider::id)
+                                                .toList())
+                        && List.of("apple_music")
+                                .equals(
+                                        LiveCoverController.providersForSource(
+                                                        LiveCoverController.SOURCE_APPLE_ONLY)
+                                                .stream()
+                                                .map(AnimatedCoverProvider::id)
+                                                .toList()),
+                "Artwork source order must follow the selected Spotify/Apple preference");
+
+        check(
+                !LiveCoverController.canReuseAlbumAsset(
+                                LiveCoverController.SOURCE_SPOTIFY_FIRST,
+                                "apple_music",
+                                albumKey,
+                                albumKey)
+                        && !LiveCoverController.canReuseAlbumAsset(
+                                LiveCoverController.SOURCE_SPOTIFY_ONLY,
+                                "spotify_canvas",
+                                albumKey,
+                                albumKey)
+                        && LiveCoverController.canReuseAlbumAsset(
+                                        LiveCoverController.SOURCE_APPLE_FIRST,
+                                        "apple_music",
+                                        albumKey,
+                                        albumKey)
+                                && !LiveCoverController.canReuseAlbumAsset(
+                                        LiveCoverController.SOURCE_APPLE_FIRST,
+                                        "spotify_canvas",
+                                        albumKey,
+                                        albumKey)
+                        && LiveCoverController.canReuseAlbumAsset(
+                                        LiveCoverController.SOURCE_APPLE_ONLY,
+                                        "apple_music",
+                                        albumKey,
+                                        albumKey)
+                        && !LiveCoverController.canReuseAlbumAsset(
+                                        LiveCoverController.SOURCE_APPLE_ONLY,
+                                        "apple_music",
+                                        albumKey,
+                                        "other album"),
+                "Only per-track providers may reuse an album cover across same-album tracks");
+
+        check(
+                !LiveCoverController.requestFlightKey(
+                                t1, LiveCoverController.SOURCE_SPOTIFY_FIRST, true)
+                        .equals(
+                                LiveCoverController.requestFlightKey(
+                                        t2, LiveCoverController.SOURCE_SPOTIFY_FIRST, true))
+                        && !LiveCoverController.requestFlightKey(
+                                        t1, LiveCoverController.SOURCE_APPLE_FIRST, true)
+                                .equals(
+                                        LiveCoverController.requestFlightKey(
+                                                t2,
+                                                LiveCoverController.SOURCE_APPLE_FIRST,
+                                                true))
+                        && !LiveCoverController.requestFlightKey(
+                                        t1, LiveCoverController.SOURCE_SPOTIFY_ONLY, true)
+                                .equals(
+                                        LiveCoverController.requestFlightKey(
+                                                t2,
+                                                LiveCoverController.SOURCE_SPOTIFY_ONLY,
+                                                true))
+                        && LiveCoverController.requestFlightKey(
+                                        t1, LiveCoverController.SOURCE_APPLE_ONLY, true)
+                                .equals(
+                                        LiveCoverController.requestFlightKey(
+                                                t2,
+                                                LiveCoverController.SOURCE_APPLE_ONLY,
+                                                true))
+                        && !LiveCoverController.trackRequestKey(
+                                        t1, LiveCoverController.SOURCE_APPLE_ONLY)
+                                .equals(
+                                        LiveCoverController.trackRequestKey(
+                                                t2, LiveCoverController.SOURCE_APPLE_ONLY)),
+                "Only Apple-only mode may deduplicate downloads per album");
 
         Path tempDir = Files.createTempDirectory("dressroom-provider-isolation-test");
         try {
@@ -624,6 +794,7 @@ public final class LiveCoverContractsTest {
         verifySpotifyCanvasUriAndTrackId();
         verifySpotifyTotpAndAuthParsing();
         verifySpotifySearchAndCanvasParsing();
+        verifySpotifySessionCookieAndTokens();
         verifyMultiProviderPolicyAndCacheIsolation();
         verifyBlurCaptureAndClosingPolicies();
         System.out.println("Live album cover contracts: " + checks + " checks passed");

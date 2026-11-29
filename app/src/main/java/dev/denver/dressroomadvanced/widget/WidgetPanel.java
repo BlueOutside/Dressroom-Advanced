@@ -623,12 +623,30 @@ final class WidgetPanel {
             extraToggle(b, str(R.string.extras_live_animated_art), LiveCoverController.KEY);
             note(str(R.string.extras_live_animated_art_note));
             if (b.getBoolean(LiveCoverController.KEY)) {
+                String[] sources = {
+                    str(R.string.extras_artwork_source_spotify_first),
+                    str(R.string.extras_artwork_source_apple_first),
+                    str(R.string.extras_artwork_source_spotify_only),
+                    str(R.string.extras_artwork_source_apple_only)
+                };
+                int source =
+                        LiveCoverController.clampSource(
+                                b.getInt(
+                                        LiveCoverController.SOURCE,
+                                        LiveCoverController.SOURCE_SPOTIFY_FIRST));
+                choice(
+                        str(R.string.extras_artwork_source),
+                        sources,
+                        source,
+                        (next, value) -> next.putInt(LiveCoverController.SOURCE, value),
+                        false);
                 boolean wifiOnly = b.getBoolean(LiveCoverController.WIFI_ONLY, true);
                 toggle(
                         str(R.string.extras_live_art_wifi_only),
                         wifiOnly,
                         next -> next.putBoolean(LiveCoverController.WIFI_ONLY, !wifiOnly),
                         false);
+                if (source != LiveCoverController.SOURCE_APPLE_ONLY) renderSpotifyCookieSection();
             }
         }
 
@@ -714,6 +732,15 @@ final class WidgetPanel {
                 note(str(R.string.extras_stretch_physics_note));
             }
         }
+
+        PanelRows.heading(label(str(R.string.extras_section_live_depth)));
+        boolean liveNpuDepth = b.getBoolean(LiveNpuDepth.KEY, true);
+        toggle(
+                str(R.string.extras_live_npu_depth),
+                liveNpuDepth,
+                next -> next.putBoolean(LiveNpuDepth.KEY, !liveNpuDepth),
+                false);
+        note(str(R.string.extras_live_npu_depth_note));
 
         PanelRows.heading(label(str(R.string.common_widgets)));
         extraToggle(b, str(R.string.extras_disable_widget_clicks), WidgetClickBlock.KEY);
@@ -1137,6 +1164,70 @@ final class WidgetPanel {
                 error(e);
             }
         });
+    }
+
+    private void renderSpotifyCookieSection() {
+        PanelRows.heading(label(str(R.string.extras_spotify_cookie)));
+        boolean signedIn = !SpotifyCookie.read(context).isEmpty();
+        note(
+                str(
+                        signedIn
+                                ? R.string.extras_spotify_cookie_connected
+                                : R.string.extras_spotify_cookie_missing));
+        if (signedIn) {
+            TextView forget = label(str(R.string.extras_spotify_cookie_clear));
+            PanelRows.action(
+                    forget,
+                    str(R.string.extras_spotify_cookie_clear),
+                    str(R.string.extras_spotify_cookie_connected_summary));
+            forget.setOnClickListener(
+                    v -> {
+                        try {
+                            checkScreen();
+                            SpotifyCookie.clear(context);
+                            render();
+                            setStatus(str(R.string.extras_spotify_cookie_cleared));
+                        } catch (Exception e) {
+                            error(e);
+                        }
+                    });
+            return;
+        }
+
+        android.widget.EditText input = new android.widget.EditText(context);
+        input.setHint(str(R.string.extras_spotify_cookie_hint));
+        input.setSingleLine(true);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        input.setInputType(
+                android.text.InputType.TYPE_CLASS_TEXT
+                        | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        input.setFilters(
+                new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(4096)});
+        input.setContentDescription(str(R.string.extras_spotify_cookie_hint));
+        add(input);
+
+        TextView save = label(str(R.string.extras_spotify_cookie_save));
+        PanelRows.action(
+                save,
+                str(R.string.extras_spotify_cookie_save),
+                str(R.string.extras_spotify_cookie_save_summary));
+        save.setOnClickListener(
+                v -> {
+                    try {
+                        checkScreen();
+                        if (!SpotifyCookie.save(context, String.valueOf(input.getText()))) {
+                            setStatus(str(R.string.extras_spotify_cookie_invalid));
+                            return;
+                        }
+                        input.setText("");
+                        render();
+                        setStatus(str(R.string.extras_spotify_cookie_saved));
+                    } catch (Exception e) {
+                        error(e);
+                    }
+                });
+        note(str(R.string.extras_spotify_cookie_note));
     }
 
     private String diyNowBarSummary() {

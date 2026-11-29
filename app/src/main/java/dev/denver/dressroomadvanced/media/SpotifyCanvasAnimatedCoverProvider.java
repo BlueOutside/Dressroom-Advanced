@@ -20,9 +20,11 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Dormant Spotify Canvas implementation, deliberately unregistered in {@link LiveCoverController}.
- * The public Canvas service is disabled and standalone anonymous requests returned no Canvas.
- * Keep this source for a future provider with a working authentication path.
+ * Spotify Canvas provider. Downloads the per-track Canvas attached to the Spotify MediaSession when
+ * the app publishes one, and otherwise resolves the Canvas through the Pathfinder {@code canvas}
+ * query. That metadata is account-scoped: an anonymous token answers {@code canvas: null} for every
+ * track, so the lookup requires the user's own {@code sp_dc} cookie, exchanged for a session token
+ * on top of the same TOTP challenge.
  */
 final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider {
     static final String PROVIDER_ID = "spotify_canvas";
@@ -33,8 +35,8 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
     private static final String TOKEN_URL_BASE = "https://open.spotify.com/api/token";
     private static final String PATHFINDER_URL =
             "https://api-partner.spotify.com/pathfinder/v2/query";
-    private static final String CANVAS_API_URL_PREFIX =
-            "https://spotify-canva.vercel.app/api/canvas?trackId=";
+    private static final String SESSION_PRODUCT_TYPE = "web-player";
+    private static final String ANONYMOUS_PRODUCT_TYPE = "mobile-web-player";
 
     private static final int CONNECT_TIMEOUT_MS = 3500;
     private static final int READ_TIMEOUT_MS = 6000;
@@ -49,11 +51,40 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
     private static SpotifyCanvasResolver.TotpSecret cachedSecret;
     private static long secretFetchedAtMs;
     private static SpotifyCanvasResolver.AnonymousToken cachedToken;
+    private static volatile String sessionCookie = "";
+    private static SpotifyCanvasResolver.AnonymousToken cachedSessionToken;
+    private static String cachedSessionTokenCookie = "";
 
     private record HttpResult(int status, String body) {
         boolean isOk() {
             return status >= 200 && status < 300 && body != null;
         }
+    }
+
+    /** {@code answerable} is false when no lookup could be made (no session, network failure). */
+    private record CanvasLookup(boolean answerable, SpotifyCanvasResolver.CanvasEntry entry) {
+        static CanvasLookup unavailable() {
+            return new CanvasLookup(false, null);
+        }
+
+        static CanvasLookup answered(SpotifyCanvasResolver.CanvasEntry entry) {
+            return new CanvasLookup(true, entry);
+        }
+    }
+
+    /** Installs the user's {@code sp_dc} cookie; changing it drops the cached session token. */
+    static void setSessionCookie(String rawCookie) {
+        String sanitized = SpotifyCanvasResolver.sanitizeSessionCookie(rawCookie);
+        if (sanitized.equals(sessionCookie)) return;
+        synchronized (AUTH_LOCK) {
+            sessionCookie = sanitized;
+            cachedSessionToken = null;
+            cachedSessionTokenCookie = "";
+        }
+    }
+
+    static boolean hasSessionCookie() {
+        return !sessionCookie.isEmpty();
     }
 
     @Override
@@ -116,6 +147,29 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
             }
         }
 
+        if (!hasSessionCookie()) {
+            // Canvas metadata is account scoped, so no search or lookup can answer without a
+            // session. An asset cached from an earlier session stays usable.
+            if (!directTrackId.isEmpty()) {
+                String cachedIdAlias = PROVIDER_ID + "|id|" + directTrackId;
+                AnimatedCoverAsset cachedById = cache.getByAlias(cachedIdAlias);
+                if (cachedById != null) {
+                    recordAliases(
+                            cache,
+                            trackKey,
+                            cachedIdAlias,
+                            directTrackAlias,
+                            directUriAlias,
+                            cachedById.cacheKey());
+                    return cachedById;
+                }
+            }
+            Log.i(
+                    DressroomModule.TAG,
+                    "Spotify Canvas lookup skipped: no sp_dc cookie is saved");
+            return null;
+        }
+
         Set<String> candidateTrackIds = new LinkedHashSet<>();
         if (!directTrackId.isEmpty()) {
             candidateTrackIds.add(directTrackId);
@@ -160,20 +214,12 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
                 return byId;
             }
 
-            HttpResult canvasResult =
-                    httpGet(
-                            CANVAS_API_URL_PREFIX + trackId,
-                            null,
-                            null,
-                            "application/json",
-                            MAX_JSON_BYTES);
-            if (canvasResult == null || !canvasResult.isOk()) {
+            CanvasLookup lookup = queryCanvas(trackId);
+            if (!lookup.answerable()) {
                 hadTransientError = true;
                 continue;
             }
-
-            SpotifyCanvasResolver.CanvasVideo canvas =
-                    SpotifyCanvasResolver.parseCanvasResponse(canvasResult.body());
+            SpotifyCanvasResolver.CanvasEntry canvas = lookup.entry();
             if (canvas == null) {
                 confirmedEmptyCount++;
                 continue;
@@ -183,7 +229,7 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
                     PROVIDER_ID
                             + ":"
                             + SpotifyCanvasResolver.deriveCanvasAssetId(
-                                    canvas.canvasId(), canvas.videoUrl());
+                                    canvas.fileId(), canvas.videoUrl());
             AnimatedCoverAsset asset =
                     obtainOrDownloadCanvas(canvas.videoUrl(), assetKey, cache);
             if (asset != null) {
@@ -324,22 +370,45 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
         String body = SpotifyCanvasResolver.buildPathfinderSearchRequestBody(searchTerm, 5);
         SpotifyCanvasResolver.AnonymousToken token = getAnonymousToken(false);
         if (token == null) return null;
-        HttpResult result = postPathfinder(body, token.accessToken());
+        HttpResult result = postPathfinder(body, token.accessToken(), false);
         if (result != null && result.status() == 401) {
             SpotifyCanvasResolver.AnonymousToken refreshed = getAnonymousToken(true);
             if (refreshed == null) return result;
-            result = postPathfinder(body, refreshed.accessToken());
+            result = postPathfinder(body, refreshed.accessToken(), false);
         }
         return result;
     }
 
-    private static HttpResult postPathfinder(String jsonBody, String accessToken) {
+    /**
+     * Resolves Canvas metadata for one track. Canvas metadata is account-scoped, so without a stored
+     * session cookie the lookup stays unanswered instead of caching a false "no Canvas" answer.
+     */
+    private static CanvasLookup queryCanvas(String trackId) {
+        if (sessionCookie.isEmpty()) return CanvasLookup.unavailable();
+        String body = SpotifyCanvasResolver.buildCanvasQueryRequestBody(trackId);
+        if (body.isEmpty()) return CanvasLookup.unavailable();
+        for (int attempt = 0; attempt < 2; attempt++) {
+            SpotifyCanvasResolver.AnonymousToken token = getSessionToken(attempt > 0);
+            if (token == null) return CanvasLookup.unavailable();
+            HttpResult result = postPathfinder(body, token.accessToken(), true);
+            if (result != null && result.isOk()) {
+                return CanvasLookup.answered(
+                        SpotifyCanvasResolver.parseCanvasQueryResponse(result.body()));
+            }
+            if (result == null || result.status() != 401) return CanvasLookup.unavailable();
+        }
+        return CanvasLookup.unavailable();
+    }
+
+    private static HttpResult postPathfinder(
+            String jsonBody, String accessToken, boolean webPlayer) {
         return httpPostJson(
                 PATHFINDER_URL,
                 jsonBody,
                 "Bearer " + accessToken,
                 "https://open.spotify.com",
                 "https://open.spotify.com/",
+                webPlayer ? "WebPlayer" : "",
                 MAX_JSON_BYTES);
     }
 
@@ -351,34 +420,64 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
                     && now + TOKEN_REFRESH_MARGIN_MS < cachedToken.expiresAtMs()) {
                 return cachedToken;
             }
-            SpotifyCanvasResolver.TotpSecret secret = obtainSecret(forceRefresh, now);
-            long serverSeconds = fetchServerTimeSeconds(now);
-            String code = SpotifyCanvasResolver.computeTotp(secret.secretBytes(), serverSeconds);
-            if (code.isEmpty()) return null;
-
-            String encodedCode = URLEncoder.encode(code, StandardCharsets.UTF_8);
-            String url =
-                    TOKEN_URL_BASE
-                            + "?reason=init&productType=mobile-web-player&totp="
-                            + encodedCode
-                            + "&totpVer="
-                            + secret.version()
-                            + "&totpServer="
-                            + encodedCode;
-            HttpResult tokenResp =
-                    httpGet(
-                            url,
-                            "https://open.spotify.com/",
-                            "https://open.spotify.com/",
-                            "application/json",
-                            MAX_JSON_BYTES);
-            if (tokenResp == null || !tokenResp.isOk()) return null;
             SpotifyCanvasResolver.AnonymousToken parsed =
-                    SpotifyCanvasResolver.parseAnonymousToken(
-                            tokenResp.body(), System.currentTimeMillis());
+                    requestToken(ANONYMOUS_PRODUCT_TYPE, "", forceRefresh, now);
             if (parsed != null) cachedToken = parsed;
             return parsed;
         }
+    }
+
+    private static SpotifyCanvasResolver.AnonymousToken getSessionToken(boolean forceRefresh) {
+        synchronized (AUTH_LOCK) {
+            String cookie = sessionCookie;
+            if (cookie.isEmpty()) return null;
+            long now = System.currentTimeMillis();
+            if (!forceRefresh
+                    && cachedSessionToken != null
+                    && cookie.equals(cachedSessionTokenCookie)
+                    && now + TOKEN_REFRESH_MARGIN_MS < cachedSessionToken.expiresAtMs()) {
+                return cachedSessionToken;
+            }
+            SpotifyCanvasResolver.AnonymousToken parsed =
+                    requestToken(SESSION_PRODUCT_TYPE, cookie, forceRefresh, now);
+            cachedSessionToken = parsed;
+            cachedSessionTokenCookie = parsed != null ? cookie : "";
+            return parsed;
+        }
+    }
+
+    private static SpotifyCanvasResolver.AnonymousToken requestToken(
+            String productType, String cookie, boolean forceRefresh, long nowMs) {
+        SpotifyCanvasResolver.TotpSecret secret = obtainSecret(forceRefresh, nowMs);
+        long serverSeconds = fetchServerTimeSeconds(nowMs);
+        String code = SpotifyCanvasResolver.computeTotp(secret.secretBytes(), serverSeconds);
+        if (code.isEmpty()) return null;
+
+        String encodedCode = URLEncoder.encode(code, StandardCharsets.UTF_8);
+        String url =
+                TOKEN_URL_BASE
+                        + "?reason=init&productType="
+                        + productType
+                        + "&totp="
+                        + encodedCode
+                        + "&totpVer="
+                        + secret.version()
+                        + "&totpServer="
+                        + encodedCode;
+        HttpResult tokenResp =
+                httpGet(
+                        url,
+                        "https://open.spotify.com/",
+                        "https://open.spotify.com/",
+                        "application/json",
+                        MAX_JSON_BYTES,
+                        SpotifyCanvasResolver.buildSessionCookieHeader(cookie));
+        if (tokenResp == null || !tokenResp.isOk()) return null;
+        return cookie.isEmpty()
+                ? SpotifyCanvasResolver.parseAnonymousToken(
+                        tokenResp.body(), System.currentTimeMillis())
+                : SpotifyCanvasResolver.parseSessionToken(
+                        tokenResp.body(), System.currentTimeMillis());
     }
 
     private static SpotifyCanvasResolver.TotpSecret obtainSecret(boolean forceRefresh, long nowMs) {
@@ -423,10 +522,23 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
 
     private static HttpResult httpGet(
             String urlString, String origin, String referer, String accept, int maxBytes) {
+        return httpGet(urlString, origin, referer, accept, maxBytes, "");
+    }
+
+    private static HttpResult httpGet(
+            String urlString,
+            String origin,
+            String referer,
+            String accept,
+            int maxBytes,
+            String cookieHeader) {
         if (!AppleHlsResolver.isHttpsUrl(urlString)) return null;
         HttpURLConnection conn = null;
         try {
             conn = openHttpsConnection(urlString, "GET", origin, referer, accept);
+            if (cookieHeader != null && !cookieHeader.isEmpty()) {
+                conn.setRequestProperty("Cookie", cookieHeader);
+            }
             int status = conn.getResponseCode();
             if (status < 200 || status >= 300) return new HttpResult(status, null);
             String body = readResponseBody(conn.getInputStream(), maxBytes);
@@ -444,6 +556,7 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
             String authorization,
             String origin,
             String referer,
+            String appPlatform,
             int maxBytes) {
         if (!AppleHlsResolver.isHttpsUrl(urlString)) return null;
         HttpURLConnection conn = null;
@@ -451,6 +564,9 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
             conn = openHttpsConnection(urlString, "POST", origin, referer, "application/json");
             if (authorization != null && !authorization.isEmpty()) {
                 conn.setRequestProperty("Authorization", authorization);
+            }
+            if (appPlatform != null && !appPlatform.isEmpty()) {
+                conn.setRequestProperty("app-platform", appPlatform);
             }
             conn.setRequestProperty("Content-Type", "application/json");
             byte[] payload = jsonBody.getBytes(StandardCharsets.UTF_8);
