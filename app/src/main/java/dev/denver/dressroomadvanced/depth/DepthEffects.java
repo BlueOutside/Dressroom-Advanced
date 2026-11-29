@@ -1506,35 +1506,6 @@ final class DepthEffects {
         }
     }
 
-    /** Builds a subject contour from a normalised alpha box, as the baked track stores it. */
-    static Path buildAlphaContour(byte[] alpha, int width, int height, int offsetX, int offsetY) {
-        try {
-            return DepthGeometry.simplify(
-                    MaskContour.extractAlpha(alpha, width, height, offsetX, offsetY, 127.5f), .75f);
-        } catch (IllegalStateException error) {
-            android.util.Log.w(DressroomModule.TAG, "Alpha contour fallback", error);
-            Region region = new Region();
-            for (int y = 0; y < height; y++) {
-                int row = y * width;
-                int start = -1;
-                for (int x = 0; x <= width; x++) {
-                    boolean inside = x < width && (alpha[row + x] & 0xff) >= 128;
-                    if (inside && start < 0) start = x;
-                    if (!inside && start >= 0) {
-                        region.op(
-                                offsetX + start,
-                                offsetY + y,
-                                offsetX + x,
-                                offsetY + y + 1,
-                                Region.Op.UNION);
-                        start = -1;
-                    }
-                }
-            }
-            return DepthGeometry.simplify(region.getBoundaryPath(), .75f);
-        }
-    }
-
     private static Path contour(Bitmap mask) {
         try {
             return DepthGeometry.simplify(MaskContour.extract(mask, 127.5f), .2f);

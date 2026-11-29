@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.media.Image;
 import android.media.MediaCodec;
@@ -23,20 +24,20 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
- * Offline NPU video wallpaper baker running inside Dressroom.
+ * Offline NPU baker for video wallpapers, run inside Dressroom.
  *
- * <p>Uses a sequential hardware {@link MediaExtractor} + {@link MediaCodec} pass (~1-2 ms/frame) to
- * segment up to native 60 fps (capped at {@value VideoDepthTrack#MAX_FRAMES} frames / 15 s) on
- * Samsung's fast 2-model NPU stack, with adaptive pacing for slower NPUs and automatic {@link
- * MediaMetadataRetriever} fallback.
+ * <p>A sequential hardware {@link MediaExtractor} + {@link MediaCodec} pass yields every decoded
+ * frame at the video's own rate, each one segmented on Samsung's DVS NPU stack and reduced to a
+ * simplified outline. Nothing is subsampled, throttled or cached: the track covers the whole video
+ * at native frame rate, and only its outline payload bounds how long a video may be.
  */
 final class VideoDepthBaker {
-    private static final int MAX_DURATION_MS = 15_000;
-    private static final int MAX_FRAMES = VideoDepthTrack.MAX_FRAMES;
-    private static final int FALLBACK_FPS = 15;
-    private static final int MASK_MAX_LONG_SIDE = 480;
-    private static final int NPU_MAX_LONG_SIDE = 512;
+    /** Safety bound for the detector input; phone panels stay below it, so baking runs native. */
+    private static final int MAX_NPU_LONG_SIDE = 4096;
+
+    private static final float CONTOUR_TOLERANCE = 2.5f;
     private static final long CODEC_TIMEOUT_US = 10_000L;
+    private static final int TRACK_BYTE_BUDGET = 6 * 1024 * 1024;
 
     interface Progress {
         void onProgress(int done, int total);
@@ -67,85 +68,25 @@ final class VideoDepthBaker {
         return "";
     }
 
+    /** Scales {@code viewWidth x viewHeight} down to {@code maxLongSide} at most, never up. */
     static int[] scaledViewport(int viewWidth, int viewHeight, int maxLongSide) {
         int safeW = Math.max(1, viewWidth);
         int safeH = Math.max(1, viewHeight);
         int longSide = Math.max(safeW, safeH);
         float scale = Math.min(1f, (float) maxLongSide / longSide);
         return new int[] {
-            Math.max(16, Math.round(safeW * scale)),
-            Math.max(16, Math.round(safeH * scale))
+            Math.max(16, Math.round(safeW * scale)), Math.max(16, Math.round(safeH * scale))
         };
     }
 
-    /**
-     * Computes adaptive target frame stride (1 = keep every planned frame, 2 = keep every 2nd, etc.)
-     * based on observed average NPU latency so slower devices finish within ~20 s while fast NPUs
-     * keep full native frame rate.
-     */
-    static int adaptiveFrameStride(long avgNpuMs, int remainingFrames) {
-        if (avgNpuMs <= 0L || remainingFrames <= 24) return 1;
-        long projectedMs = avgNpuMs * remainingFrames;
-        if (projectedMs <= 20_000L) return 1;
-        int stride = (int) Math.ceil(projectedMs / 18_000.0);
-        return Math.max(1, Math.min(4, stride));
+    /** Size handed to the detector: the picker viewport itself unless it exceeds the safety bound. */
+    static int[] npuInputSize(int viewportWidth, int viewportHeight) {
+        return scaledViewport(viewportWidth, viewportHeight, MAX_NPU_LONG_SIDE);
     }
 
     /**
-     * Maps a destination pixel {@code (dx, dy)} in a center-cropped {@code dstW x dstH} viewport
-     * back to unrotated source coordinates {@code (sx, sy)} inside {@code srcW x srcH} for the
-     * video's {@code rotationDegrees} ({@code 0, 90, 180, 270}).
-     */
-    static void mapRotatedCenterCrop(
-            int dx,
-            int dy,
-            int dstW,
-            int dstH,
-            int srcW,
-            int srcH,
-            int rotationDegrees,
-            int[] outSrcXY) {
-        int normRot = ((rotationDegrees % 360) + 360) % 360;
-        boolean swapped = normRot == 90 || normRot == 270;
-        int rotW = swapped ? srcH : srcW;
-        int rotH = swapped ? srcW : srcH;
-
-        float scale = Math.max((float) dstW / Math.max(1, rotW), (float) dstH / Math.max(1, rotH));
-        float cropW = dstW / scale;
-        float cropH = dstH / scale;
-        float cropLeft = (rotW - cropW) * 0.5f;
-        float cropTop = (rotH - cropH) * 0.5f;
-
-        int rx = Math.max(0, Math.min(rotW - 1, (int) (cropLeft + (dx + 0.5f) / scale)));
-        int ry = Math.max(0, Math.min(rotH - 1, (int) (cropTop + (dy + 0.5f) / scale)));
-
-        int sx;
-        int sy;
-        switch (normRot) {
-            case 90 -> {
-                sx = ry;
-                sy = srcH - 1 - rx;
-            }
-            case 180 -> {
-                sx = srcW - 1 - rx;
-                sy = srcH - 1 - ry;
-            }
-            case 270 -> {
-                sx = srcW - 1 - ry;
-                sy = rx;
-            }
-            default -> {
-                sx = rx;
-                sy = ry;
-            }
-        }
-        outSrcXY[0] = Math.max(0, Math.min(srcW - 1, sx));
-        outSrcXY[1] = Math.max(0, Math.min(srcH - 1, sy));
-    }
-
-    /**
-     * Runs synchronously on the caller's background thread (expected to be {@link
-     * DepthEffects}'s serialized scan executor so DVS native state is never touched concurrently).
+     * Runs synchronously on the caller's background thread (expected to be {@link DepthEffects}'s
+     * serialized scan executor so DVS native state is never touched concurrently).
      */
     static void bakeSync(
             Context editorContext,
@@ -164,11 +105,10 @@ final class VideoDepthBaker {
         }
         NpuSubjectSegmenter segmenter =
                 new NpuSubjectSegmenter(editorContext == null ? null : editorContext.getClassLoader());
-        Bitmap npuBuffer = null;
-        Bitmap maskBuffer = null;
+        Bitmap input = null;
         try {
             VideoMeta meta = probeMetadata(videoPath);
-            if (meta.durationMs < 250) {
+            if (meta.durationMs() < 250) {
                 callback.onSkipped("Video duration unavailable");
                 return;
             }
@@ -178,53 +118,22 @@ final class VideoDepthBaker {
                 return;
             }
 
-            int[] npuSize = scaledViewport(viewportWidth, viewportHeight, NPU_MAX_LONG_SIDE);
-            int[] maskSize = scaledViewport(viewportWidth, viewportHeight, MASK_MAX_LONG_SIDE);
-            int npuW = npuSize[0], npuH = npuSize[1];
-            int maskW = maskSize[0], maskH = maskSize[1];
-            npuBuffer = Bitmap.createBitmap(npuW, npuH, Bitmap.Config.ARGB_8888);
-            maskBuffer = Bitmap.createBitmap(maskW, maskH, Bitmap.Config.ARGB_8888);
-            Canvas npuCanvas = new Canvas(npuBuffer);
-            Canvas maskCanvas = new Canvas(maskBuffer);
-            Paint filterPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
-            int[] rowPixels = new int[maskW];
-            byte[] fullAlpha = new byte[maskW * maskH];
-
-            int clampedDuration = Math.min(meta.durationMs, MAX_DURATION_MS);
+            int[] inputSize = npuInputSize(viewportWidth, viewportHeight);
+            int inputW = inputSize[0], inputH = inputSize[1];
+            int coordWidth = Math.max(1, viewportWidth);
+            int coordHeight = Math.max(1, viewportHeight);
+            input = Bitmap.createBitmap(inputW, inputH, Bitmap.Config.ARGB_8888);
+            FrameSink sink =
+                    new FrameSink(segmenter, input, coordWidth, coordHeight, meta.fps());
             long startedAt = SystemClock.uptimeMillis();
             List<VideoDepthTrack.RawFrame> bakedFrames =
-                    bakeViaMediaCodec(
-                            videoPath,
-                            meta,
-                            clampedDuration,
-                            segmenter,
-                            npuBuffer,
-                            maskBuffer,
-                            maskCanvas,
-                            filterPaint,
-                            rowPixels,
-                            fullAlpha,
-                            cancelled,
-                            callback);
+                    bakeViaMediaCodec(videoPath, meta, inputW, inputH, sink, cancelled, callback);
             boolean usedCodec = bakedFrames != null && bakedFrames.size() >= 2;
             if (!usedCodec && !cancelled.getAsBoolean()) {
                 Log.i(
                         DressroomModule.TAG,
                         "Sequential MediaCodec bake unavailable; falling back to retriever");
-                bakedFrames =
-                        bakeViaRetriever(
-                                videoPath,
-                                clampedDuration,
-                                segmenter,
-                                npuBuffer,
-                                npuCanvas,
-                                maskBuffer,
-                                maskCanvas,
-                                filterPaint,
-                                rowPixels,
-                                fullAlpha,
-                                cancelled,
-                                callback);
+                bakedFrames = bakeViaRetriever(videoPath, meta, inputW, inputH, sink, cancelled, callback);
             }
             if (cancelled.getAsBoolean()) return;
             if (bakedFrames == null || bakedFrames.isEmpty()) {
@@ -232,42 +141,155 @@ final class VideoDepthBaker {
                 return;
             }
             int nonEmptyFrames = 0;
-            for (VideoDepthTrack.RawFrame f : bakedFrames) {
-                if (!f.isEmpty()) nonEmptyFrames++;
+            for (VideoDepthTrack.RawFrame frame : bakedFrames) {
+                if (!frame.isEmpty()) nonEmptyFrames++;
             }
             if (nonEmptyFrames == 0) {
                 callback.onSkipped("No subject frames segmented");
                 return;
             }
+            int durationMs = bakedFrames.get(bakedFrames.size() - 1).ptsMs();
             byte[] encoded =
-                    VideoDepthTrack.encode(maskW, maskH, clampedDuration, bakedFrames);
-            long elapsedMs = SystemClock.uptimeMillis() - startedAt;
+                    VideoDepthTrack.encode(coordWidth, coordHeight, durationMs, bakedFrames);
             Log.i(
                     DressroomModule.TAG,
                     "NPU video depth baked ("
                             + (usedCodec ? "MediaCodec" : "retriever")
-                            + "): frames="
+                            + ", native fps): frames="
                             + bakedFrames.size()
                             + " nonEmpty="
                             + nonEmptyFrames
-                            + " size="
+                            + " input="
+                            + inputW
+                            + "x"
+                            + inputH
+                            + " track="
                             + (encoded.length / 1024)
                             + "KB elapsed="
-                            + elapsedMs
+                            + (SystemClock.uptimeMillis() - startedAt)
                             + "ms");
-            callback.onComplete(encoded, bakedFrames.size(), clampedDuration);
+            callback.onComplete(encoded, bakedFrames.size(), durationMs);
         } catch (Throwable error) {
             Log.w(DressroomModule.TAG, "NPU video depth bake failed", error);
             callback.onSkipped(
                     error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
         } finally {
             segmenter.release();
-            if (npuBuffer != null && !npuBuffer.isRecycled()) npuBuffer.recycle();
-            if (maskBuffer != null && !maskBuffer.isRecycled()) maskBuffer.recycle();
+            if (input != null && !input.isRecycled()) input.recycle();
         }
     }
 
     private record VideoMeta(int durationMs, float fps, int rotationDegrees) {}
+
+    /** Turns decoded frames into outline frames, tracking the budget for the finished track. */
+    private static final class FrameSink {
+        private final NpuSubjectSegmenter segmenter;
+        private final Bitmap input;
+        private final int coordWidth;
+        private final int coordHeight;
+        private final float scaleX;
+        private final float scaleY;
+        private final int[] row;
+        private final byte[] alpha;
+        private final List<VideoDepthTrack.RawFrame> frames = new ArrayList<>();
+        private int payloadBytes;
+        private boolean budgetReached;
+
+        FrameSink(
+                NpuSubjectSegmenter segmenter,
+                Bitmap input,
+                int coordWidth,
+                int coordHeight,
+                float sourceFps) {
+            this.segmenter = segmenter;
+            this.input = input;
+            this.coordWidth = coordWidth;
+            this.coordHeight = coordHeight;
+            this.scaleX = coordWidth / (float) Math.max(1, input.getWidth());
+            this.scaleY = coordHeight / (float) Math.max(1, input.getHeight());
+            this.row = new int[input.getWidth()];
+            this.alpha = new byte[input.getWidth() * input.getHeight()];
+            this.sourceFps = sourceFps;
+        }
+
+        private final float sourceFps;
+
+        boolean budgetReached() {
+            return budgetReached;
+        }
+
+        int frameCount() {
+            return frames.size();
+        }
+
+        List<VideoDepthTrack.RawFrame> frames() {
+            return frames;
+        }
+
+        /** Planned frame total, used only to size the progress bar. */
+        int expectedFrames(int durationMs) {
+            float fps = Float.isFinite(sourceFps) && sourceFps >= 5f ? sourceFps : 30f;
+            int planned = Math.round((durationMs * fps) / 1000f);
+            return Math.max(1, Math.min(VideoDepthTrack.MAX_FRAMES, planned));
+        }
+
+        void add(int ptsMs) {
+            if (budgetReached) return;
+            if (frames.size() >= VideoDepthTrack.MAX_FRAMES) {
+                budgetReached = true;
+                Log.w(
+                        DressroomModule.TAG,
+                        "Video depth track stopped at " + frames.size() + " frames (frame limit)");
+                return;
+            }
+            VideoDepthTrack.RawFrame frame = segment(ptsMs);
+            if (frame != null) frames.add(frame);
+            payloadBytes += frame == null ? 0 : frame.pointCount() * 4;
+            if (payloadBytes > TRACK_BYTE_BUDGET) {
+                budgetReached = true;
+                Log.w(
+                        DressroomModule.TAG,
+                        "Video depth track stopped at " + frames.size() + " frames (size limit)");
+            }
+        }
+
+        private VideoDepthTrack.RawFrame segment(int ptsMs) {
+            Bitmap mask = segmenter.segment(input, true);
+            if (mask == null || mask.isRecycled()) return new VideoDepthTrack.RawFrame(ptsMs, null);
+            try {
+                int width = Math.min(input.getWidth(), mask.getWidth());
+                int height = Math.min(input.getHeight(), mask.getHeight());
+                extractAlpha(mask, width, height);
+                Path traced = DepthGeometry.alphaContour(alpha, width, height, 0, 0, CONTOUR_TOLERANCE);
+                if (traced == null) return new VideoDepthTrack.RawFrame(ptsMs, null);
+                short[][] contours = VideoDepthTrack.contoursOf(traced, coordWidth, coordHeight);
+                if (contours == null) return new VideoDepthTrack.RawFrame(ptsMs, null);
+                if (scaleX != 1f || scaleY != 1f) scale(contours);
+                return new VideoDepthTrack.RawFrame(ptsMs, contours);
+            } finally {
+                mask.recycle();
+            }
+        }
+
+        private void scale(short[][] contours) {
+            for (short[] contour : contours) {
+                for (int i = 0; i + 1 < contour.length; i += 2) {
+                    int x = Math.round(contour[i] * scaleX);
+                    int y = Math.round(contour[i + 1] * scaleY);
+                    contour[i] = (short) Math.max(0, Math.min(coordWidth, x));
+                    contour[i + 1] = (short) Math.max(0, Math.min(coordHeight, y));
+                }
+            }
+        }
+
+        private void extractAlpha(Bitmap mask, int width, int height) {
+            for (int y = 0; y < height; y++) {
+                mask.getPixels(row, 0, width, 0, y, width, 1);
+                int offset = y * input.getWidth();
+                for (int x = 0; x < width; x++) alpha[offset + x] = (byte) (row[x] >>> 24);
+            }
+        }
+    }
 
     private static VideoMeta probeMetadata(String videoPath) {
         int durationMs = 0;
@@ -282,8 +304,7 @@ final class VideoDepthBaker {
                     retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION);
             if (rotText != null) rotation = parsePositiveInt(rotText);
             String countText =
-                    retriever.extractMetadata(
-                            MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT);
+                    retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_FRAME_COUNT);
             if (countText != null && durationMs > 0) {
                 int count = parsePositiveInt(countText);
                 if (count > 1) {
@@ -301,17 +322,13 @@ final class VideoDepthBaker {
         return new VideoMeta(durationMs, fps, rotation);
     }
 
+    /** Decodes the whole video in order and bakes every frame it emits. */
     private static List<VideoDepthTrack.RawFrame> bakeViaMediaCodec(
             String videoPath,
             VideoMeta meta,
-            int clampedDurationMs,
-            NpuSubjectSegmenter segmenter,
-            Bitmap npuBuffer,
-            Bitmap maskBuffer,
-            Canvas maskCanvas,
-            Paint filterPaint,
-            int[] rowPixels,
-            byte[] fullAlpha,
+            int inputW,
+            int inputH,
+            FrameSink sink,
             BooleanSupplier cancelled,
             Progress callback) {
         MediaExtractor extractor = new MediaExtractor();
@@ -321,43 +338,24 @@ final class VideoDepthBaker {
             int videoTrack = -1;
             MediaFormat format = null;
             for (int i = 0; i < extractor.getTrackCount(); i++) {
-                MediaFormat f = extractor.getTrackFormat(i);
-                String mime = f.getString(MediaFormat.KEY_MIME);
+                MediaFormat candidate = extractor.getTrackFormat(i);
+                String mime = candidate.getString(MediaFormat.KEY_MIME);
                 if (mime != null && mime.startsWith("video/")) {
                     videoTrack = i;
-                    format = f;
+                    format = candidate;
                     break;
                 }
             }
             if (videoTrack < 0 || format == null) return null;
             extractor.selectTrack(videoTrack);
 
-            float fps = meta.fps;
-            if (format.containsKey(MediaFormat.KEY_FRAME_RATE)) {
-                try {
-                    int fRate = format.getInteger(MediaFormat.KEY_FRAME_RATE);
-                    if (fRate >= 5 && fRate <= 120) fps = fRate;
-                } catch (RuntimeException ignored) {
-                    try {
-                        float fRate = format.getFloat(MediaFormat.KEY_FRAME_RATE);
-                        if (fRate >= 5f && fRate <= 120f) fps = fRate;
-                    } catch (RuntimeException ignored2) {
-                    }
-                }
-            }
-            int rotation = meta.rotationDegrees;
+            int rotation = meta.rotationDegrees();
             if (format.containsKey(MediaFormat.KEY_ROTATION)) {
                 try {
                     rotation = format.getInteger(MediaFormat.KEY_ROTATION);
                 } catch (RuntimeException ignored) {
                 }
             }
-
-            List<Integer> plan =
-                    VideoDepthTrack.adaptiveSamplePlan(clampedDurationMs, fps, MAX_FRAMES);
-            if (plan.size() < 2) return null;
-            int totalPlanned = plan.size();
-
             String mime = format.getString(MediaFormat.KEY_MIME);
             if (mime == null) return null;
             format.setInteger(
@@ -367,24 +365,15 @@ final class VideoDepthBaker {
             codec.configure(format, null, null, 0);
             codec.start();
 
-            int npuW = npuBuffer.getWidth();
-            int npuH = npuBuffer.getHeight();
-            int maskW = maskBuffer.getWidth();
-            int maskH = maskBuffer.getHeight();
-            int[] npuPixels = new int[npuW * npuH];
-
-            List<VideoDepthTrack.RawFrame> bakedFrames = new ArrayList<>(totalPlanned);
+            int[] pixels = new int[inputW * inputH];
+            int total = sink.expectedFrames(meta.durationMs());
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             boolean inputDone = false;
             boolean outputDone = false;
-            int nextPlanIdx = 0;
-            int stride = 1;
-            long npuSampleTotalMs = 0L;
-            int npuSampleCount = 0;
-            long maxPtsUs = (clampedDurationMs + 100L) * 1000L;
             int stalledPolls = 0;
+            int lastPtsMs = -1;
 
-            while (!outputDone && nextPlanIdx < totalPlanned) {
+            while (!outputDone && !sink.budgetReached()) {
                 if (cancelled.getAsBoolean()) return null;
 
                 if (!inputDone) {
@@ -393,7 +382,7 @@ final class VideoDepthBaker {
                         ByteBuffer inBuf = codec.getInputBuffer(inIdx);
                         int sampleSize = inBuf == null ? -1 : extractor.readSampleData(inBuf, 0);
                         long samplePtsUs = extractor.getSampleTime();
-                        if (sampleSize < 0 || samplePtsUs > maxPtsUs) {
+                        if (sampleSize < 0 || samplePtsUs < 0) {
                             codec.queueInputBuffer(
                                     inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone = true;
@@ -418,83 +407,35 @@ final class VideoDepthBaker {
 
                 boolean eos = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                 int framePtsMs = (int) Math.max(0L, info.presentationTimeUs / 1000L);
-                boolean shouldTake =
-                        info.size > 0
-                                && nextPlanIdx < totalPlanned
-                                && framePtsMs + 4 >= plan.get(nextPlanIdx);
-
-                if (shouldTake) {
+                boolean take = info.size > 0 && framePtsMs != lastPtsMs;
+                if (take) {
                     Image image = null;
                     boolean copied = false;
                     try {
                         image = codec.getOutputImage(outIdx);
                         if (image != null && image.getFormat() == ImageFormat.YUV_420_888) {
-                            copied =
-                                    yuv420ImageToCenterCropArgb(
-                                            image, rotation, npuW, npuH, npuPixels);
+                            copied = yuv420ImageToCenterCropArgb(image, rotation, inputW, inputH, pixels);
                         }
                     } catch (RuntimeException ignored) {
                     } finally {
                         if (image != null) image.close();
                     }
                     codec.releaseOutputBuffer(outIdx, false);
-
                     if (copied) {
-                        npuBuffer.setPixels(npuPixels, 0, npuW, 0, 0, npuW, npuH);
-                        long t0 = SystemClock.uptimeMillis();
-                        VideoDepthTrack.RawFrame rawFrame =
-                                segmentSingleFrame(
-                                        framePtsMs,
-                                        segmenter,
-                                        npuBuffer,
-                                        maskBuffer,
-                                        maskCanvas,
-                                        filterPaint,
-                                        maskW,
-                                        maskH,
-                                        rowPixels,
-                                        fullAlpha);
-                        long npuMs = SystemClock.uptimeMillis() - t0;
-                        bakedFrames.add(rawFrame);
-
-                        if (npuSampleCount < 6) {
-                            npuSampleTotalMs += npuMs;
-                            npuSampleCount++;
-                            if (npuSampleCount == 6) {
-                                long avgMs = npuSampleTotalMs / npuSampleCount;
-                                stride = adaptiveFrameStride(avgMs, totalPlanned - nextPlanIdx);
-                            }
-                        }
-
-                        // Advance past all planned slots covered by this decoded frame + stride.
-                        nextPlanIdx += stride;
-                        while (nextPlanIdx < totalPlanned && plan.get(nextPlanIdx) <= framePtsMs + 4) {
-                            nextPlanIdx += stride;
-                        }
-                        int doneCount = Math.min(totalPlanned, nextPlanIdx);
-                        if (bakedFrames.size() == 1
-                                || bakedFrames.size() % 4 == 0
-                                || doneCount >= totalPlanned) {
-                            int reportedTotal =
-                                    stride == 1
-                                            ? totalPlanned
-                                            : bakedFrames.size()
-                                                    + Math.max(
-                                                            0,
-                                                            (totalPlanned - nextPlanIdx + stride - 1)
-                                                                    / stride);
-                            callback.onProgress(bakedFrames.size(), Math.max(bakedFrames.size(), reportedTotal));
+                        sink.input.setPixels(pixels, 0, inputW, 0, 0, inputW, inputH);
+                        sink.add(framePtsMs);
+                        lastPtsMs = framePtsMs;
+                        int done = sink.frameCount();
+                        if (done == 1 || done % 8 == 0) {
+                            callback.onProgress(done, Math.max(done, total));
                         }
                     }
                 } else {
                     codec.releaseOutputBuffer(outIdx, false);
                 }
-
-                if (eos || framePtsMs >= clampedDurationMs) {
-                    outputDone = true;
-                }
+                if (eos) outputDone = true;
             }
-            return bakedFrames;
+            return sink.frames();
         } catch (Throwable error) {
             Log.w(DressroomModule.TAG, "MediaCodec video depth decode failed", error);
             return null;
@@ -516,77 +457,59 @@ final class VideoDepthBaker {
         }
     }
 
+    /** Fallback when the hardware decoder path is unavailable: sample at the video's own rate. */
     private static List<VideoDepthTrack.RawFrame> bakeViaRetriever(
             String videoPath,
-            int clampedDurationMs,
-            NpuSubjectSegmenter segmenter,
-            Bitmap npuBuffer,
-            Canvas npuCanvas,
-            Bitmap maskBuffer,
-            Canvas maskCanvas,
-            Paint filterPaint,
-            int[] rowPixels,
-            byte[] fullAlpha,
+            VideoMeta meta,
+            int inputW,
+            int inputH,
+            FrameSink sink,
             BooleanSupplier cancelled,
             Progress callback) {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
         try {
             retriever.setDataSource(videoPath);
             List<Integer> timestamps =
-                    VideoDepthTrack.sampleTimestampsMs(clampedDurationMs, FALLBACK_FPS, 180);
+                    VideoDepthTrack.sampleTimestampsMs(
+                            meta.durationMs(), meta.fps(), VideoDepthTrack.MAX_FRAMES);
             if (timestamps.size() < 2) return null;
-            int npuW = npuBuffer.getWidth();
-            int npuH = npuBuffer.getHeight();
-            int maskW = maskBuffer.getWidth();
-            int maskH = maskBuffer.getHeight();
             int total = timestamps.size();
-            List<VideoDepthTrack.RawFrame> bakedFrames = new ArrayList<>(total);
-
-            for (int i = 0; i < total; i++) {
+            for (int i = 0; i < total && !sink.budgetReached(); i++) {
                 if (cancelled.getAsBoolean()) return null;
                 int ptsMs = timestamps.get(i);
-                long ptsUs = ptsMs * 1000L;
                 Bitmap raw = null;
                 try {
                     raw =
                             retriever.getScaledFrameAtTime(
-                                    ptsUs,
+                                    ptsMs * 1000L,
                                     MediaMetadataRetriever.OPTION_CLOSEST,
-                                    Math.max(npuW, npuH),
-                                    Math.max(npuW, npuH));
+                                    Math.max(inputW, inputH),
+                                    Math.max(inputW, inputH));
                 } catch (RuntimeException ignored) {
                 }
                 if (raw == null) {
                     raw =
                             retriever.getFrameAtTime(
-                                    ptsUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                                    ptsMs * 1000L, MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
                 }
                 if (raw == null || raw.isRecycled()) {
-                    bakedFrames.add(new VideoDepthTrack.RawFrame(ptsMs, 0, 0, 0, 0, new byte[0]));
+                    sink.add(ptsMs);
                     continue;
                 }
                 try {
-                    drawCenterCrop(raw, npuCanvas, npuW, npuH, filterPaint);
+                    new Canvas(sink.input)
+                            .drawBitmap(raw, centerCrop(raw, inputW, inputH), paint);
                 } finally {
                     raw.recycle();
                 }
-                bakedFrames.add(
-                        segmentSingleFrame(
-                                ptsMs,
-                                segmenter,
-                                npuBuffer,
-                                maskBuffer,
-                                maskCanvas,
-                                filterPaint,
-                                maskW,
-                                maskH,
-                                rowPixels,
-                                fullAlpha));
-                if (i == 0 || (i + 1) % 4 == 0 || i + 1 == total) {
-                    callback.onProgress(i + 1, total);
-                }
+                sink.add(ptsMs);
+                if (i == 0 || (i + 1) % 4 == 0 || i + 1 == total) callback.onProgress(i + 1, total);
             }
-            return bakedFrames;
+            return sink.frames();
+        } catch (RuntimeException error) {
+            Log.w(DressroomModule.TAG, "Retriever video depth decode failed", error);
+            return null;
         } finally {
             try {
                 retriever.release();
@@ -595,35 +518,23 @@ final class VideoDepthBaker {
         }
     }
 
-    private static VideoDepthTrack.RawFrame segmentSingleFrame(
-            int ptsMs,
-            NpuSubjectSegmenter segmenter,
-            Bitmap npuBuffer,
-            Bitmap maskBuffer,
-            Canvas maskCanvas,
-            Paint filterPaint,
-            int maskW,
-            int maskH,
-            int[] rowPixels,
-            byte[] fullAlpha) {
-        Bitmap seg = segmenter.segment(npuBuffer, true);
-        if (seg == null || seg.isRecycled()) {
-            return new VideoDepthTrack.RawFrame(ptsMs, 0, 0, 0, 0, new byte[0]);
-        }
-        try {
-            maskBuffer.eraseColor(0);
-            maskCanvas.drawBitmap(seg, null, new Rect(0, 0, maskW, maskH), filterPaint);
-            extractAlpha(maskBuffer, maskW, maskH, rowPixels, fullAlpha);
-            return VideoDepthTrack.cropAlpha(ptsMs, maskW, maskH, fullAlpha);
-        } finally {
-            seg.recycle();
-        }
+    private static Matrix centerCrop(Bitmap source, int dstW, int dstH) {
+        float scale =
+                Math.max(
+                        dstW / (float) Math.max(1, source.getWidth()),
+                        dstH / (float) Math.max(1, source.getHeight()));
+        Matrix matrix = new Matrix();
+        matrix.setScale(scale, scale);
+        matrix.postTranslate(
+                (dstW - source.getWidth() * scale) * 0.5f,
+                (dstH - source.getHeight() * scale) * 0.5f);
+        return matrix;
     }
 
     /**
      * Converts a {@link ImageFormat#YUV_420_888} decoded hardware video frame directly into a
-     * rotation-corrected, center-cropped {@code dstW x dstH} ARGB pixel array in ~1 ms without
-     * allocating an intermediate full-resolution bitmap.
+     * rotation-corrected, center-cropped {@code dstW x dstH} ARGB pixel array without allocating an
+     * intermediate full-resolution bitmap.
      */
     private static boolean yuv420ImageToCenterCropArgb(
             Image image, int rotationDegrees, int dstW, int dstH, int[] outPixels) {
@@ -697,7 +608,12 @@ final class VideoDepthBaker {
                 int uvY = py >> 1;
                 int uIdx = uvY * uRowStride + uvX * uPixStride;
                 int vIdx = uvY * vRowStride + uvX * vPixStride;
-                if (yIdx < 0 || yIdx >= yLimit || uIdx < 0 || uIdx >= uLimit || vIdx < 0 || vIdx >= vLimit) {
+                if (yIdx < 0
+                        || yIdx >= yLimit
+                        || uIdx < 0
+                        || uIdx >= uLimit
+                        || vIdx < 0
+                        || vIdx >= vLimit) {
                     outPixels[dstRow + dx] = 0xff000000;
                     continue;
                 }
@@ -720,31 +636,6 @@ final class VideoDepthBaker {
             }
         }
         return true;
-    }
-
-    private static void drawCenterCrop(
-            Bitmap src, Canvas dstCanvas, int dstW, int dstH, Paint paint) {
-        int srcW = Math.max(1, src.getWidth());
-        int srcH = Math.max(1, src.getHeight());
-        float scale = Math.max((float) dstW / srcW, (float) dstH / srcH);
-        float dx = (dstW - srcW * scale) * 0.5f;
-        float dy = (dstH - srcH * scale) * 0.5f;
-        Matrix matrix = new Matrix();
-        matrix.setScale(scale, scale);
-        matrix.postTranslate(dx, dy);
-        dstCanvas.drawColor(0, android.graphics.PorterDuff.Mode.CLEAR);
-        dstCanvas.drawBitmap(src, matrix, paint);
-    }
-
-    private static void extractAlpha(
-            Bitmap mask, int width, int height, int[] row, byte[] outAlpha) {
-        for (int y = 0; y < height; y++) {
-            mask.getPixels(row, 0, width, 0, y, width, 1);
-            int offset = y * width;
-            for (int x = 0; x < width; x++) {
-                outAlpha[offset + x] = (byte) (row[x] >>> 24);
-            }
-        }
     }
 
     private static int parsePositiveInt(String text) {

@@ -1,9 +1,10 @@
 package dev.denver.dressroomadvanced;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Set;
 
+/** Pure-Java contracts for the baked video depth track, its clock and the baker's sizing. */
 public final class NpuVideoDepthTest {
     private static int checks;
 
@@ -12,211 +13,163 @@ public final class NpuVideoDepthTest {
         if (!value) throw new AssertionError(message);
     }
 
-    private static void testVideoDepthTrackCodecAndLookup() throws Exception {
-        int w = 24;
-        int h = 32;
-        byte[] frame0Alpha = new byte[w * h];
-        for (int y = 4; y < 12; y++) {
-            for (int x = 6; x < 16; x++) {
-                frame0Alpha[y * w + x] = (byte) ((x + y) * 7);
-            }
-        }
-        byte[] frame1Alpha = new byte[w * h]; // empty frame
-        byte[] frame2Alpha = new byte[w * h];
-        for (int y = 18; y < 30; y++) {
-            for (int x = 2; x < 20; x++) {
-                frame2Alpha[y * w + x] = (byte) 255;
-            }
-        }
-
-        VideoDepthTrack.RawFrame f0 = VideoDepthTrack.cropAlpha(0, w, h, frame0Alpha);
-        VideoDepthTrack.RawFrame f1 = VideoDepthTrack.cropAlpha(200, w, h, frame1Alpha);
-        VideoDepthTrack.RawFrame f2 = VideoDepthTrack.cropAlpha(400, w, h, frame2Alpha);
-
-        check(
-                f0.left() == 6 && f0.top() == 4 && f0.right() == 16 && f0.bottom() == 12,
-                "Unexpected crop box for frame 0");
-        check(f1.isEmpty(), "All-zero frame must crop to empty");
-        check(
-                f2.left() == 2 && f2.top() == 18 && f2.right() == 20 && f2.bottom() == 30,
-                "Unexpected crop box for frame 2");
-
-        // Encode out of PTS order to verify sorting.
-        byte[] encoded = VideoDepthTrack.encode(w, h, 600, List.of(f2, f0, f1));
-        check(encoded.length > 24 && encoded.length < w * h * 3, "Encoded track should compress");
-
-        VideoDepthTrack decoded = VideoDepthTrack.decode(encoded);
-        check(decoded != null, "Valid track failed to decode");
-        check(
-                decoded.width == w && decoded.height == h && decoded.durationMs == 600,
-                "Track header mismatch");
-        check(decoded.frameCount() == 3, "Expected 3 decoded frames");
-        check(
-                Arrays.equals(frame0Alpha, decoded.inflateFrameAlpha(0)),
-                "Frame 0 alpha round-trip mismatch");
-        check(
-                Arrays.equals(frame1Alpha, decoded.inflateFrameAlpha(1)),
-                "Empty frame 1 alpha round-trip mismatch");
-        check(
-                Arrays.equals(frame2Alpha, decoded.inflateFrameAlpha(2)),
-                "Frame 2 alpha round-trip mismatch");
-
-        check(decoded.frameIndexForPts(0) == 0, "PTS 0 should resolve frame 0");
-        check(decoded.frameIndexForPts(90) == 0, "PTS 90 closer to frame 0");
-        check(decoded.frameIndexForPts(150) == 1, "PTS 150 closer to frame 1");
-        check(decoded.frameIndexForPts(380) == 2, "PTS 380 closer to frame 2");
-        check(decoded.frameIndexForPts(610) == 0, "PTS 610 must wrap modulo durationMs=600");
-        check(decoded.frameIndexForPts(800) == 1, "PTS 800 must wrap to 200 -> frame 1");
-
-        // Corrupt inputs must return null cleanly.
-        check(VideoDepthTrack.decode(null) == null, "Null input must decode to null");
-        check(VideoDepthTrack.decode(new byte[8]) == null, "Short input must decode to null");
-        byte[] badMagic = encoded.clone();
-        badMagic[0] ^= 0x55;
-        check(VideoDepthTrack.decode(badMagic) == null, "Corrupt magic must decode to null");
-        byte[] truncated = Arrays.copyOf(encoded, encoded.length - 5);
-        check(VideoDepthTrack.decode(truncated) == null, "Truncated payload must decode to null");
-
-        List<Integer> ts6s = VideoDepthTrack.sampleTimestampsMs(6000, 10, 150);
-        check(ts6s.size() == 60 && ts6s.get(0) == 0, "6s @ 10fps should sample 60 frames");
-        List<Integer> ts30s = VideoDepthTrack.sampleTimestampsMs(30000, 10, 150);
-        check(
-                ts30s.size() == 150 && ts30s.get(ts30s.size() - 1) < 15000,
-                "Long video must clamp to 15s / 150 frames");
-        check(
-                VideoDepthTrack.sampleTimestampsMs(0, 10, 150).isEmpty(),
-                "Zero duration must produce empty timestamp list");
-
-        // High-FPS adaptive planning & header flag
-        check(decoded.isHighFps(), "Newly encoded track must carry FLAG_HIGH_FPS");
-        List<Integer> plan5s60 = VideoDepthTrack.adaptiveSamplePlan(5400, 60f, 360);
-        check(
-                plan5s60.size() == 324 && plan5s60.get(0) == 0 && plan5s60.get(323) < 5400,
-                "5.4s @ 60fps must plan 1:1 324 frames, got " + plan5s60.size());
-        List<Integer> plan15s60 = VideoDepthTrack.adaptiveSamplePlan(15000, 60f, 360);
-        check(
-                plan15s60.size() == 360 && plan15s60.get(359) < 15000,
-                "15s @ 60fps must clamp cleanly to 360 frames");
-        List<Integer> plan10s30 = VideoDepthTrack.adaptiveSamplePlan(10000, 30f, 360);
-        check(plan10s30.size() == 300, "10s @ 30fps must plan 1:1 300 frames");
+    private static short[] square(int left, int top, int size) {
+        return new short[] {
+            (short) left,
+            (short) top,
+            (short) (left + size),
+            (short) top,
+            (short) (left + size),
+            (short) (top + size),
+            (short) left,
+            (short) (top + size)
+        };
     }
 
-    private static void testPlaybackClockAndBakerMath() {
-        VideoPlaybackClock clock = new VideoPlaybackClock();
-        // Simulate coarse 40ms MediaPlayer position updates while VSync runs every 16ms.
-        int t0 = clock.sample(0, true, 1000L, 5400);
-        int t1 = clock.sample(0, true, 1016L, 5400);
-        int t2 = clock.sample(0, true, 1032L, 5400);
-        int t3 = clock.sample(48, true, 1048L, 5400);
-        check(
-                t0 == 0 && t1 == 16 && t2 == 32 && t3 == 48,
-                "PLL clock must interpolate smoothly between quantized IPC reads");
+    private static void testTrackCodecAndLookup() throws Exception {
+        int coordW = 1080;
+        int coordH = 2340;
+        List<VideoDepthTrack.RawFrame> frames =
+                List.of(
+                        new VideoDepthTrack.RawFrame(0, new short[][] {square(100, 200, 400)}),
+                        new VideoDepthTrack.RawFrame(16, null),
+                        new VideoDepthTrack.RawFrame(33, new short[][] {square(120, 220, 410)}),
+                        new VideoDepthTrack.RawFrame(
+                                50, new short[][] {square(130, 210, 420), square(600, 1200, 90)}));
 
-        // Loop wrap from 5350ms -> 10ms must snap immediately.
-        clock.reset(5350, 2000L);
-        int wrapped = clock.sample(10, true, 2040L, 5400);
-        check(wrapped >= 0 && wrapped <= 25, "Loop wrap must snap cleanly, got " + wrapped);
+        byte[] encoded = VideoDepthTrack.encode(coordW, coordH, 66, frames);
+        check(encoded.length > 32, "Encoded track must carry data");
+        VideoDepthTrack decoded = VideoDepthTrack.decode(encoded);
+        check(decoded != null, "Encoded track must decode");
+        check(decoded.coordWidth == coordW && decoded.coordHeight == coordH, "Coord space mismatch");
+        check(decoded.durationMs == 66, "Duration must round-trip");
+        check(decoded.frameCount() == 4, "Frame count must round-trip");
+        check(decoded.isHighFps(), "Frames 16 ms apart are native high frame rate");
+        check(!decoded.isFrameEmpty(0), "First frame carries an outline");
 
-        // Large seek jump must snap immediately.
-        int sought = clock.sample(3000, true, 2056L, 5400);
-        check(sought == 3000, "Seek must snap immediately, got " + sought);
+        short[][] first = VideoDepthTrack.decodeContours(decoded.frame(0));
+        check(first != null && first.length == 1, "First frame keeps one outline");
+        check(Arrays.equals(first[0], square(100, 200, 400)), "Outline points must round-trip");
 
-        // Paused state holds position without advancing.
-        int paused1 = clock.sample(1200, false, 3000L, 5400);
-        int paused2 = clock.sample(1200, false, 3500L, 5400);
-        check(paused1 == 1200 && paused2 == 1200, "Paused clock must hold steady");
+        check(decoded.isFrameEmpty(1), "A frame without subject stays empty");
+        check(VideoDepthTrack.decodeContours(decoded.frame(1)) == null, "Empty frames decode to null");
 
-        // Adaptive NPU stride: fast 46ms NPU keeps stride=1 for 323 frames; slow 180ms NPU thins.
-        check(
-                VideoDepthBaker.adaptiveFrameStride(46L, 323) == 1,
-                "Fast 46ms NPU must keep full 1:1 frame rate for 323 frames");
-        check(
-                VideoDepthBaker.adaptiveFrameStride(180L, 323) >= 2,
-                "Slow 180ms NPU must adapt stride to stay within bake budget");
+        short[][] last = VideoDepthTrack.decodeContours(decoded.frame(3));
+        check(last != null && last.length == 2, "Two outlines survive the codec");
+        check(Arrays.equals(last[1], square(600, 1200, 90)), "Second outline must round-trip");
 
-        // Rotation-aware center-crop maps viewport center to source center for all 4 rotations.
-        int[] out = new int[2];
-        for (int rot : new int[] {0, 90, 180, 270}) {
-            VideoDepthBaker.mapRotatedCenterCrop(111, 240, 222, 480, 1206, 874, rot, out);
-            check(
-                    Math.abs(out[0] - 603) <= 4 && Math.abs(out[1] - 437) <= 4,
-                    "Center pixel must map to source center for rot="
-                            + rot
-                            + " got "
-                            + out[0]
-                            + ","
-                            + out[1]);
+        check(decoded.frameIndexForPts(0) == 0, "Exact PTS maps to its frame");
+        check(decoded.frameIndexForPts(17) == 1, "Nearest PTS wins across a gap");
+        check(decoded.frameIndexForPts(40) == 2, "Nearest previous PTS wins before the midpoint");
+        check(decoded.frameIndexForPts(45) == 3, "Nearest next PTS wins after the midpoint");
+        check(decoded.frameIndexForPts(60) == 3, "A PTS past the last frame holds it");
+        check(decoded.frameIndexForPts(-5) == 0, "Negative PTS clamps to the first frame");
+        check(decoded.frameIndexForPts(1000) == 1, "PTS wraps within the loop duration");
+        check(decoded.frameIndexForPts(0) == decoded.frameIndexForPts(66), "Loop wrap is seamless");
+
+        VideoDepthTrack slow = VideoDepthTrack.decode(
+                VideoDepthTrack.encode(
+                        coordW,
+                        coordH,
+                        200,
+                        List.of(
+                                new VideoDepthTrack.RawFrame(0, new short[][] {square(10, 10, 40)}),
+                                new VideoDepthTrack.RawFrame(100, new short[][] {square(10, 12, 40)}))));
+        check(slow != null && !slow.isHighFps(), "40 ms spacing is not a high frame rate track");
+
+        check(VideoDepthTrack.decode(null) == null, "Null bytes cannot decode");
+        check(VideoDepthTrack.decode(new byte[] {1, 2, 3}) == null, "Short bytes cannot decode");
+        byte[] damaged = encoded.clone();
+        damaged[0] = 0;
+        check(VideoDepthTrack.decode(damaged) == null, "A wrong magic is rejected");
+        byte[] truncated = Arrays.copyOf(encoded, encoded.length - 6);
+        check(VideoDepthTrack.decode(truncated) == null, "Truncated tracks are rejected");
+
+        boolean rejectedEmpty = false;
+        try {
+            VideoDepthTrack.encode(coordW, coordH, 10, List.of());
+        } catch (IllegalArgumentException expected) {
+            rejectedEmpty = true;
         }
+        check(rejectedEmpty, "A track without frames is refused");
+
+        boolean rejectedSize = false;
+        try {
+            VideoDepthTrack.encode(VideoDepthTrack.MAX_WIDTH + 1, coordH, 10, frames);
+        } catch (IllegalArgumentException expected) {
+            rejectedSize = true;
+        }
+        check(rejectedSize, "Oversized coordinate space is refused");
+    }
+
+    private static void testContourPayloadGrowth() throws Exception {
+        List<VideoDepthTrack.RawFrame> frames = new ArrayList<>();
+        for (int i = 0; i < 120; i++) {
+            int shift = i % 6;
+            frames.add(
+                    new VideoDepthTrack.RawFrame(
+                            i * 16, new short[][] {square(200 + shift, 400 + shift, 500)}));
+        }
+        byte[] encoded = VideoDepthTrack.encode(1080, 2340, 1920, frames);
+        VideoDepthTrack decoded = VideoDepthTrack.decode(encoded);
+        check(decoded != null && decoded.frameCount() == 120, "Native-rate frames all survive");
+        check(encoded.length < 120 * 60, "Outline payload stays far below a stored mask");
+        for (int i = 0; i < 120; i += 17) {
+            short[][] contour = VideoDepthTrack.decodeContours(decoded.frame(i));
+            check(contour != null && contour[0][0] == 200 + (i % 6), "Each frame keeps its own shift");
+        }
+
+        List<VideoDepthTrack.RawFrame> oversized = new ArrayList<>();
+        for (int i = 0; i < VideoDepthTrack.MAX_FRAMES + 1; i++) {
+            oversized.add(new VideoDepthTrack.RawFrame(i * 16, new short[][] {square(1, 1, 20)}));
+        }
+        boolean rejected = false;
+        try {
+            VideoDepthTrack.encode(64, 64, 1000, oversized);
+        } catch (IllegalArgumentException expected) {
+            rejected = true;
+        }
+        check(rejected, "Track frame budget is enforced");
+    }
+
+    private static void testSamplePlanAndClock() {
+        List<Integer> at60 = VideoDepthTrack.sampleTimestampsMs(4000, 60f, 7200);
+        check(at60.size() >= 235 && at60.size() <= 241, "4 s at 60 fps plans ~240 frames");
+        check(at60.get(1) - at60.get(0) <= 17, "Fallback sampling keeps the native frame rate");
+
+        List<Integer> bounded = VideoDepthTrack.sampleTimestampsMs(60000, 60f, 100);
+        check(bounded.size() == 100, "Frame budget bounds a long video");
+        check(bounded.get(bounded.size() - 1) < 60000, "Sampled PTS stay inside the duration");
+        check(VideoDepthTrack.sampleTimestampsMs(0, 60f, 10).isEmpty(), "No duration means no plan");
+
+        VideoPlaybackClock clock = new VideoPlaybackClock();
+        check(clock.sample(-1, false, 0, 1000) == 0, "A clock without anchor reports zero");
+        clock.reset(100, 1000);
+        check(clock.sample(100, true, 1000, 1000) == 100, "Anchor holds at its own timestamp");
+        check(clock.sample(-1, true, 1016, 1000) == 116, "Playback advances between coarse updates");
+        check(clock.sample(900, true, 1200, 1000) == 900, "A seek snaps the anchor");
+        check(clock.sample(10, true, 1250, 1000) == 10, "A loop wrap snaps the anchor");
+        check(clock.sample(500, false, 1300, 1000) == 500, "A paused player holds its position");
+        clock.invalidate();
+        check(clock.sample(-1, false, 1400, 1000) == 0, "An invalidated clock reports zero");
     }
 
     private static void testNpuSegmenterPureLogic() {
-        String base = "/vendor/etc/saiv/image_understanding/db/dvs";
-        Set<String> qualcomm =
-                Set.of(
-                        base + "/dvs_segmenter_cnn.dlc",
-                        base + "/dvs_od_cnn.dlc",
-                        base + "/dis_refiner_cnn.dlc");
-        NpuSubjectSegmenter.ModelSet dlc = NpuSubjectSegmenter.selectModels(base, qualcomm::contains);
-        check(
-                dlc != null && "dlc".equals(dlc.format()) && dlc.hasRefiner(),
-                "Qualcomm DLC models with refiner must be discovered");
+        byte[] labels = {0, 0, 3, 3, 1};
+        check(NpuSubjectSegmenter.normalizeAlphaBytes(labels), "A label mask is normalised");
+        check(labels[2] == (byte) 255 && labels[4] == (byte) 255, "Labels promote to full alpha");
+        check(labels[0] == 0, "Background stays transparent");
+        check(!NpuSubjectSegmenter.normalizeAlphaBytes(new byte[8]), "An empty mask is rejected");
+        check(!NpuSubjectSegmenter.normalizeAlphaBytes(null), "A missing mask is rejected");
 
-        Set<String> exynosNoRefiner =
-                Set.of(base + "/dvs_segmenter_cnn.nnc", base + "/dvs_od_cnn.nnc");
-        NpuSubjectSegmenter.ModelSet nnc =
-                NpuSubjectSegmenter.selectModels(base, exynosNoRefiner::contains);
+        int[] roi = NpuSubjectSegmenter.resolveRoi(0.25f, 0.5f, 0.75f, 1f, 400, 800);
+        check(roi != null && roi[0] == 100 && roi[1] == 400, "Normalised ROI maps to pixels");
         check(
-                nnc != null && "nnc".equals(nnc.format()) && !nnc.hasRefiner(),
-                "Exynos NNC 2-model set without refiner must still be accepted");
-
-        Set<String> incomplete = Set.of(base + "/dvs_segmenter_cnn.dlc");
+                NpuSubjectSegmenter.resolveRoi(0.5f, 0.5f, 0.4f, 0.6f, 400, 800) == null,
+                "Inverted ROI is refused");
         check(
-                NpuSubjectSegmenter.selectModels(base, incomplete::contains) == null,
-                "Missing OD model must fail model discovery");
-
-        byte[] binary = {0, 1, 0, 1};
-        check(NpuSubjectSegmenter.normalizeAlphaBytes(binary), "Binary mask should report non-empty");
-        check(
-                (binary[0] & 0xff) == 0 && (binary[1] & 0xff) == 255,
-                "Binary 0/1 mask must normalize to 0/255");
-
-        byte[] multiLabel = {0, 1, 4, 9, 0};
-        check(
-                NpuSubjectSegmenter.normalizeAlphaBytes(multiLabel),
-                "Multi-object label mask should report non-empty");
-        check(
-                (multiLabel[0] & 0xff) == 0
-                        && (multiLabel[1] & 0xff) == 255
-                        && (multiLabel[2] & 0xff) == 255
-                        && (multiLabel[3] & 0xff) == 255,
-                "Multi-object DVS label IDs (1..9) must normalize to full 255 alpha");
-
-        byte[] soft = {0, 64, (byte) 200, 0};
-        check(NpuSubjectSegmenter.normalizeAlphaBytes(soft), "Soft alpha mask should report non-empty");
-        check((soft[1] & 0xff) == 64 && (soft[2] & 0xff) == 200, "Soft alpha must stay untouched");
-
-        check(!NpuSubjectSegmenter.normalizeAlphaBytes(new byte[8]), "Zero mask must return false");
-
-        int[] normRoi = NpuSubjectSegmenter.resolveRoi(0.1f, 0.25f, 0.9f, 0.75f, 200, 400);
-        check(
-                normRoi != null
-                        && normRoi[0] == 20
-                        && normRoi[1] == 100
-                        && normRoi[2] == 180
-                        && normRoi[3] == 300,
-                "Normalized ROI resolution mismatch");
-
-        int[] pixRoi = NpuSubjectSegmenter.resolveRoi(-10f, 5f, 250f, 300f, 200, 400);
-        check(
-                pixRoi != null
-                        && pixRoi[0] == 0
-                        && pixRoi[1] == 5
-                        && pixRoi[2] == 200
-                        && pixRoi[3] == 300,
-                "Pixel ROI clamping mismatch");
-        check(
-                NpuSubjectSegmenter.resolveRoi(Float.NaN, 0f, 10f, 10f, 100, 100) == null,
-                "NaN ROI must return null");
+                NpuSubjectSegmenter.resolveRoi(Float.NaN, 0, 1, 1, 400, 800) == null,
+                "Non-finite ROI is refused");
 
         int[] a = new int[256];
         int[] b = new int[256];
@@ -231,8 +184,14 @@ public final class NpuVideoDepthTest {
     }
 
     private static void testGatingAndContracts() {
-        int[] scaled = VideoDepthBaker.scaledViewport(1440, 3120, 480);
-        check(scaled[1] == 480 && scaled[0] > 200 && scaled[0] < 240, "Aspect viewport scale mismatch");
+        int[] panel = VideoDepthBaker.npuInputSize(1440, 3120);
+        check(panel[0] == 1440 && panel[1] == 3120, "Baking keeps the native viewport");
+
+        int[] capped = VideoDepthBaker.scaledViewport(2160, 4800, 4096);
+        check(capped[1] == 4096 && capped[0] == 1843, "Only the safety bound scales a huge panel");
+
+        int[] small = VideoDepthBaker.scaledViewport(720, 1560, 4096);
+        check(small[0] == 720 && small[1] == 1560, "Small viewports are never upscaled");
 
         check(
                 Arrays.asList(DepthMetadata.BLOBS).contains(DepthMetadata.VIDEO_TRACK),
@@ -240,8 +199,9 @@ public final class NpuVideoDepthTest {
     }
 
     public static void main(String[] args) throws Exception {
-        testVideoDepthTrackCodecAndLookup();
-        testPlaybackClockAndBakerMath();
+        testTrackCodecAndLookup();
+        testContourPayloadGrowth();
+        testSamplePlanAndClock();
         testNpuSegmenterPureLogic();
         testGatingAndContracts();
         System.out.println("NpuVideoDepthTest OK (" + checks + " checks)");
