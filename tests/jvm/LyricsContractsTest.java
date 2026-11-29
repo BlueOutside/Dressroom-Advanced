@@ -9,6 +9,7 @@ import dev.denver.dressroomadvanced.lyrics.Lyricsfile;
 import dev.denver.dressroomadvanced.lyrics.LyricScrollMotion;
 import dev.denver.dressroomadvanced.lyrics.LyricsPageLayout;
 import dev.denver.dressroomadvanced.lyrics.LyricsPageLayout.Bounds;
+import dev.denver.dressroomadvanced.lyrics.LyricsTiming;
 
 import org.json.JSONObject;
 
@@ -41,6 +42,9 @@ public final class LyricsContractsTest {
         testPlaybackPositionMath();
         testAppleMusicChoreographyAndHorizontalBounds();
         testPlayerLayoutRegions();
+        testLockIconMatching();
+        testAsideSpansAndLineCompletion();
+        testDistanceBlurCurve();
         System.out.println("Lyrics contracts: " + checks + " checks passed successfully.");
     }
 
@@ -486,5 +490,104 @@ public final class LyricsContractsTest {
         // Standard line-level LRC glow
         LyricLine std = new LyricLine(5_000L, 8_000L, "Standard synced line", List.of(), false, false);
         check(std.emphasisGlowAt(6_500L) > 0.25f, "Active standard line should emit subtle glow");
+    }
+
+    private static void testLockIconMatching() {
+        check(
+                LyricsController.isLockIconView("sec_lock_icon", "SecLockIconView"),
+                "The One UI 9 padlock container must match");
+        check(
+                LyricsController.isLockIconView("lock_icon", "SystemUIImageView"),
+                "The padlock image id must match on its own");
+        check(
+                LyricsController.isLockIconView("unlock_icon_view", "FrameLayout"),
+                "The unlock icon id must match");
+        check(
+                LyricsController.isLockIconView("", "SecLockIconView"),
+                "Class matching must find the padlock when its id is renamed");
+        check(
+                LyricsController.isLockIconView("sub_launcher_lock_icon", "FrameLayout"),
+                "AOD sub-screen lock icon ids must match");
+        for (String other : new String[] {
+            "lock_clock_blur",
+            "lockscreen_shortcut_blur_panel",
+            "keyguard_indication_area",
+            "facewidget_clock_container",
+            "keyguard_header",
+            "keyguard_bottom_shortcut_area"
+        }) {
+            check(
+                    !LyricsController.isLockIconView(other, "FrameLayout"),
+                    "Lyrics hiding must not treat " + other + " as the padlock");
+        }
+        check(
+                !LyricsController.isLockIconView("", "FrameLayout")
+                        && !LyricsController.isLockIconView(null, null),
+                "Unrelated views must not match");
+    }
+
+    private static void testAsideSpansAndLineCompletion() {
+        List<int[]> spans = LrcParser.backgroundSpans("I hear you (hear you too)");
+        check(spans.size() == 1 && spans.get(0)[0] == 11 && spans.get(0)[1] == 25,
+                "Inline aside must cover its brackets, got " + spans.size() + " span(s)");
+        check(LrcParser.backgroundSpans("No asides here").isEmpty(),
+                "Plain lines must not produce aside spans");
+        check(LrcParser.backgroundSpans("").isEmpty() && LrcParser.backgroundSpans(null).isEmpty(),
+                "Empty lines must not produce aside spans");
+        List<int[]> two = LrcParser.backgroundSpans("(one) middle (two)");
+        check(two.size() == 2 && two.get(0)[0] == 0 && two.get(1)[0] == 13,
+                "Two asides in one line must both be found");
+        List<int[]> nested = LrcParser.backgroundSpans("sing (a [b] c) out");
+        check(nested.size() == 1 && nested.get(0)[0] == 5 && nested.get(0)[1] == 14,
+                "Nested brackets must stay inside one outer aside");
+        List<int[]> open = LrcParser.backgroundSpans("sing (unclosed");
+        check(open.size() == 1 && open.get(0)[1] == 14,
+                "An unclosed aside must extend to the end of the line");
+
+        check(LyricsTiming.BACKGROUND_ASIDE_SCALE > 0.5f
+                        && LyricsTiming.BACKGROUND_ASIDE_SCALE < 1f,
+                "Aside scale must shrink without disappearing");
+
+        LyricLine trailing = new LyricLine(1000L, 4000L, "Hello world,",
+                List.of(new LyricLine.Word(1000L, 4000L, 0, 11, "Hello world")), false, false);
+        check(trailing.progressAt(3999L) < 1f,
+                "A word span shorter than the text must not read as complete before the end");
+        check(LyricsTiming.rowProgress(trailing, 4000L) == 1f,
+                "A finished line must read as fully sung at its end");
+        check(LyricsTiming.rowProgress(trailing, 5000L) == 1f,
+                "A finished line must stay complete after its end");
+        check(LyricsTiming.rowProgress(trailing, 999L) == 0f,
+                "A line must not fill before it starts");
+        LyricLine running = new LyricLine(1000L, 5000L, "Hold on tight", List.of(), false, false);
+        check(Math.abs(LyricsTiming.rowProgress(running, 3000L) - .5f) < .001f,
+                "Mid-line progress must keep the steady sweep");
+        check(LyricsTiming.rowProgress(null, 3000L) == 0f,
+                "A null line must not report progress");
+
+        LyricLine aside = new LyricLine(1000L, 5000L, "I hear you (hear you too)", List.of(), false, false);
+        check(LrcParser.findActiveLineIndices(List.of(aside), 1500L).size() == 1,
+                "An inline aside still counts as one lyric window");
+    }
+
+    private static void testDistanceBlurCurve() {
+        check(LyricsTiming.distanceBlurDp(0f, 0f, 0f) == 0f,
+                "The focused line must stay crisp");
+        check(LyricsTiming.distanceBlurDp(3f, 1f, 0f) == 0f,
+                "A fully focused row must stay crisp");
+        float near = LyricsTiming.distanceBlurDp(1f, 0f, 0f);
+        float far = LyricsTiming.distanceBlurDp(3f, 0f, 0f);
+        float limit = LyricsTiming.distanceBlurDp(12f, 0f, 0f);
+        check(near > 0f && far > near,
+                "Distance blur must grow with the distance from the current line");
+        check(Math.abs(limit - LyricsTiming.MAX_DISTANCE_BLUR_DP) < .001f,
+                "Distance blur must stop at the configured maximum, got " + limit);
+        check(LyricsTiming.MAX_DISTANCE_BLUR_DP > 4f,
+                "The stronger distance blur must exceed the previous 4dp ceiling");
+        check(Math.abs(LyricsTiming.distanceBlurDp(4f, 0f, 1f)
+                        - .25f * LyricsTiming.distanceBlurDp(4f, 0f, 0f)) < .01f,
+                "Manual browsing must greatly reduce the distance blur");
+        check(LyricsTiming.distanceBlurDp(4f, 0f, 0.5f)
+                        < LyricsTiming.distanceBlurDp(4f, 0f, 0f),
+                "Partial browsing must still soften the distance blur");
     }
 }

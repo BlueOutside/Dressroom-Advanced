@@ -21,8 +21,11 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.SystemClock;
 import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -96,7 +99,8 @@ public final class LyricsView extends FrameLayout {
     private static final float ALPHA_PAST_BACKING = 0.20f;
     private static final float ALPHA_MANUAL_BROWSE = 0.50f;
     private static final float BLUR_STEP_DP = 0.25f;
-    private static final int MAX_BLUR_BUCKET = 16;
+    private static final int MAX_BLUR_BUCKET =
+            Math.round(LyricsTiming.MAX_DISTANCE_BLUR_DP / BLUR_STEP_DP);
 
     private final RenderEffect backdropBlur;
     private final RenderEffect[] lineBlurEffects = new RenderEffect[MAX_BLUR_BUCKET + 1];
@@ -200,7 +204,6 @@ public final class LyricsView extends FrameLayout {
         // Apple Music spring float lift (-2dp, stiffness=25, damping=0.93)
         float liftY = 0f;
         float liftVelY = 0f;
-        float lastSungProgress;
 
         // Layout-shift tracking for glitch-free interlude expand/collapse
         int lastLaidOutTop = Integer.MIN_VALUE;
@@ -856,7 +859,7 @@ public final class LyricsView extends FrameLayout {
                 } else {
                     LyricLineView lineTv = new LyricLineView(ctx);
                     lineTv.setWordTimings(line.hasWordTimings());
-                    lineTv.setText(line.text());
+                    lineTv.setText(asideStyledText(line.text()));
                     float size = line.isBackgroundVocal() ? textSizeSp * 0.74f : textSizeSp;
                     lineTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
                     lineTv.setTypeface(line.isBackgroundVocal() ? artistTypeface : lyricTypeface);
@@ -1194,20 +1197,11 @@ public final class LyricsView extends FrameLayout {
             }
 
             // Exact karaoke word progress and emphasis glow at audio-synced wordPosMs
-            float progress;
-            float emphasisGlow;
-            if (wordPosMs < line.timestampMs()) {
-                progress = 0f;
-                emphasisGlow = 0f;
-            } else if (wordPosMs >= line.endTimestampMs()) {
-                // Fade the last displayed fill instead of flashing the entire line white.
-                progress = holder.lastSungProgress;
-                emphasisGlow = 0f;
-            } else {
-                progress = line.progressAt(wordPosMs);
-                emphasisGlow = line.emphasisGlowAt(wordPosMs);
-            }
-            if (isActive) holder.lastSungProgress = progress;
+            float progress = LyricsTiming.rowProgress(line, wordPosMs);
+            float emphasisGlow =
+                    wordPosMs < line.timestampMs() || wordPosMs >= line.endTimestampMs()
+                            ? 0f
+                            : line.emphasisGlowAt(wordPosMs);
 
             // Exact Apple Music spring float lift (-2dp while actively singing, 0dp at rest)
             boolean singingNow = isActive && progress > 0.005f && progress < 0.995f;
@@ -1277,12 +1271,30 @@ public final class LyricsView extends FrameLayout {
         }
     }
 
+    /**
+     * Shrinks parenthesised asides inside a line, the tiny second voice that the source still
+     * counts as one lyric. Karaoke sweep, wrap and tap targets are unaffected.
+     */
+    public static CharSequence asideStyledText(String text) {
+        if (text == null || text.isEmpty()) return text == null ? "" : text;
+        List<int[]> spans = LrcParser.backgroundSpans(text);
+        if (spans.isEmpty()) return text;
+        SpannableString styled = new SpannableString(text);
+        for (int[] span : spans) {
+            styled.setSpan(
+                    new RelativeSizeSpan(LyricsTiming.BACKGROUND_ASIDE_SCALE),
+                    span[0],
+                    span[1],
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return styled;
+    }
+
     private void updateLineBlur(RowHolder holder, int index, int focusIndex,
             boolean active, float dt) {
         float distance = Math.abs(index - focusIndex);
         float target = autoScrollEnabled && !active
-                ? Math.min(4f, Math.max(0f, distance - 0.25f) * 0.9f)
-                        * (1f - holder.currentFocus) * (1f - 0.75f * manualBrowseMix)
+                ? LyricsTiming.distanceBlurDp(distance, holder.currentFocus, manualBrowseMix)
                 : 0f;
         holder.blurDp += (target - holder.blurDp) * (1f - (float) Math.exp(-10f * dt));
         if (Math.abs(holder.blurDp - target) < 0.02f) holder.blurDp = target;

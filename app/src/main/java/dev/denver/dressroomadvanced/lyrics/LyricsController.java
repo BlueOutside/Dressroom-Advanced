@@ -96,6 +96,14 @@ public final class LyricsController {
 
     private final Map<View, Float> hiddenByLyrics = new WeakHashMap<>();
 
+    private static final String SYSTEMUI_PACKAGE = "com.android.systemui";
+    private static final String[] LOCK_ICON_IDS = {
+        "sec_lock_icon", "lock_icon", "unlock_icon_view"
+    };
+    private WeakReference<View> lockIconRef = new WeakReference<>(null);
+    private int lockIconVisibility = View.VISIBLE;
+    private float lockIconAlpha = 1f;
+
     private boolean isVisible = false;
     private boolean trackingActive = false;
     private String currentTrackKey = "";
@@ -147,6 +155,7 @@ public final class LyricsController {
             hideIfHostGone();
             if (!isVisible) return;
             updateLyricsBounds();
+            holdLockIcon();
 
             long nowUptimeMs = SystemClock.uptimeMillis();
             float dtSec = lastFrameNanos > 0L
@@ -662,6 +671,77 @@ public final class LyricsController {
         }
     }
 
+    /**
+     * Hides the keyguard padlock over the lyrics page.
+     *
+     * <p>{@code SecLockIconView} is a direct child of the shade panel, outside the media subtree
+     * {@link #hideLockscreenElements} walks, so it has to be looked up from the window root. Its
+     * controller drives {@code setVisibility} and resets alpha to one, so the hold is visibility
+     * based and re-applied while lyrics are open.
+     */
+    private void hideLockIcon(ViewGroup root) {
+        if (root == null) return;
+        View lockIcon = findLockIcon(root);
+        if (lockIcon == null) return;
+        if (lockIconRef.get() != lockIcon) {
+            lockIconRef = new WeakReference<>(lockIcon);
+            lockIconVisibility = lockIcon.getVisibility();
+            lockIconAlpha = lockIcon.getAlpha();
+        }
+        lockIcon.setAlpha(0f);
+        lockIcon.setVisibility(View.INVISIBLE);
+    }
+
+    private void holdLockIcon() {
+        View lockIcon = lockIconRef.get();
+        if (lockIcon == null) return;
+        if (lockIcon.getVisibility() != View.INVISIBLE) lockIcon.setVisibility(View.INVISIBLE);
+        if (lockIcon.getAlpha() != 0f) lockIcon.setAlpha(0f);
+    }
+
+    private void restoreLockIcon() {
+        View lockIcon = lockIconRef.get();
+        lockIconRef.clear();
+        if (lockIcon == null) return;
+        lockIcon.setVisibility(lockIconVisibility);
+        lockIcon.setAlpha(lockIconAlpha);
+    }
+
+    private View findLockIcon(ViewGroup root) {
+        View cached = lockIconRef.get();
+        if (cached != null && cached.isAttachedToWindow()) return cached;
+        Resources resources = root.getContext().getResources();
+        for (String name : LOCK_ICON_IDS) {
+            int id = resources.getIdentifier(name, "id", SYSTEMUI_PACKAGE);
+            if (id == 0) id = resources.getIdentifier(name, "id", null);
+            if (id == 0) continue;
+            View found = root.findViewById(id);
+            if (found != null) return found;
+        }
+        return findLockIconByClass(root, 0);
+    }
+
+    private static View findLockIconByClass(View view, int depth) {
+        if (view == null || depth > 12) return null;
+        if (isLockIconView(resourceEntryName(view), view.getClass().getSimpleName())) return view;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findLockIconByClass(group.getChildAt(i), depth + 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /** Id or class names that identify the keyguard padlock across One UI versions. */
+    public static boolean isLockIconView(String entryName, String className) {
+        if (entryName != null
+                && (entryName.endsWith("lock_icon") || entryName.endsWith("lock_icon_view"))) {
+            return true;
+        }
+        return className != null && className.contains("LockIcon");
+    }
+
     private void restoreLockscreenElements() {
         if (hiddenByLyrics.isEmpty()) return;
         for (Map.Entry<View, Float> entry : hiddenByLyrics.entrySet()) {
@@ -1135,6 +1215,7 @@ public final class LyricsController {
         View control = controlHostRef.get();
         ViewGroup controlRoot = control != null && control.getRootView() instanceof ViewGroup rg ? rg : null;
         hideLockscreenElements(controlRoot);
+        hideLockIcon(controlRoot);
         updateStatusBarClock(true);
 
         toggleButton.bringToFront();
@@ -1172,6 +1253,7 @@ public final class LyricsController {
         hiddenPresentation.clear();
 
         restoreLockscreenElements();
+        restoreLockIcon();
         updateStatusBarClock(false);
 
         toggleButton.setActive(false);
@@ -1342,6 +1424,7 @@ public final class LyricsController {
                 View control = controlHostRef.get();
                 ViewGroup controlRoot = control != null && control.getRootView() instanceof ViewGroup rg ? rg : null;
                 hideLockscreenElements(controlRoot);
+                hideLockIcon(controlRoot);
                 hideNativePresentation(legacyLayout || !MediaFullscreenExtras.isFullscreenBackdropActive());
                 updateStatusBarClock(true);
             }

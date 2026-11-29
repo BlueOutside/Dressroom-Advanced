@@ -170,6 +170,35 @@ public final class LrcParser {
     }
 
     /**
+     * Returns the character ranges covered by parenthesised asides inside one lyric line.
+     *
+     * <p>Sources write the tiny second voice inline, for example
+     * {@code I hear you (hear you too)}, and still treat it as a single lyric. Ranges include the
+     * brackets, are clamped to the text, and nested brackets stay inside their outer range.
+     */
+    public static List<int[]> backgroundSpans(String text) {
+        if (text == null || text.isEmpty()) return Collections.emptyList();
+        List<int[]> spans = new ArrayList<>(2);
+        int depth = 0;
+        int start = -1;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '(' || c == '[') {
+                if (depth == 0) start = i;
+                depth++;
+            } else if ((c == ')' || c == ']') && depth > 0) {
+                depth--;
+                if (depth == 0 && start >= 0) {
+                    spans.add(new int[] {start, i + 1});
+                    start = -1;
+                }
+            }
+        }
+        if (start >= 0) spans.add(new int[] {start, text.length()});
+        return spans;
+    }
+
+    /**
      * Finds the primary (latest-started) active lyric line index for {@code positionMs}.
      * Preserves standard binary-search contract: returns {@code -1} before the first line.
      */
