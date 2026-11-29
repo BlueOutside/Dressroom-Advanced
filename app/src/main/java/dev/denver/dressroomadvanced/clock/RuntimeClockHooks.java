@@ -1121,6 +1121,5 @@ final class RuntimeClockHooks {
         boolean aodView = aodCategory(view);
         DepthEffects.apply(view, enabled, mask, hideOnAod, aodView);
         DepthEffects.applyDigits(view, enabled, mask, hideOnAod, aodView);
-        DepthEffects.configureDynamicRuntime(view, enabled ? profile : null);
     }
 }

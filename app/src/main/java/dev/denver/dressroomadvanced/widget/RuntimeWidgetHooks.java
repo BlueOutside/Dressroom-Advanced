@@ -741,15 +741,11 @@ final class RuntimeWidgetHooks {
                 boolean hideOnAod = WidgetPreferences.depthOffAod(widgets, state.depthProfile);
                 DepthEffects.applyWidgetRoot(
                         root, enabled, WidgetPreferences.mask(widgets, state.depthProfile), hideOnAod);
-                DepthEffects.configureDynamicRuntime(
-                        root,
-                        enabled ? WidgetPreferences.depthSource(widgets, state.depthProfile) : null);
             } else {
                 state.type = state.font = -1;
                 state.fontPath = "";
                 state.depthProfile = null;
                 DepthEffects.applyWidgetRoot(root, false, null);
-                DepthEffects.configureDynamicRuntime(root, null);
             }
             DepthEffects.setDozing(root, state.dozing || state.aodRequested);
             WidgetDepthBlur.blur(root, widgets.getBoolean("blurOff"));
@@ -891,9 +887,6 @@ final class RuntimeWidgetHooks {
                 boolean hideOnAod = WidgetPreferences.depthOffAod(settings, state.depthProfile);
                 byte[] mask = WidgetPreferences.mask(settings, state.depthProfile);
                 DepthEffects.applyWidgetRoot(root, enabled, mask, hideOnAod);
-                DepthEffects.configureDynamicRuntime(
-                        root,
-                        enabled ? WidgetPreferences.depthSource(settings, state.depthProfile) : null);
                 DepthEffects.setDozing(root, state.dozing || state.aodRequested);
                 boolean ready = mask != null;
                 if (!Boolean.valueOf(enabled).equals(state.depthEnabled)

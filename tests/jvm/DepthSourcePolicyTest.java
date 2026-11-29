@@ -62,26 +62,6 @@ public final class DepthSourcePolicyTest {
         check(
                 !DepthSourcePolicy.invalidProfile(true, true, true, "new", "new"),
                 "Reading a stale profile poisoned the next current profile");
-        for (int type : new int[] {1, 3, 5, 7, 8, 9, 10, 11, 13, 15, 202, 403}) {
-            check(
-                    DepthSourcePolicy.capturable(type, 0),
-                    "Non-static renderer should be capturable: " + type);
-            check(
-                    DepthSourcePolicy.supported(type, 0, false),
-                    "Non-static renderer should support depth: " + type);
-        }
-        check(
-                !DepthSourcePolicy.capturable(0, 0),
-                "Still-image wallpaper should stay in still path, not capturable");
-        check(
-                !DepthSourcePolicy.capturable(5, 0, true),
-                "Cover frame still-image should stay in still path");
-        check(
-                DepthSourcePolicy.capturable(0, 8),
-                "Video parent with image child should use captured-frame path");
-        check(
-                !DepthSourcePolicy.capturable(-1, 0) && !DepthSourcePolicy.supported(-1, 0, false),
-                "Negative uninitialized subtype must not be eligible");
         System.out.println("Depth source policy: " + checks + " checks passed");
     }
 }

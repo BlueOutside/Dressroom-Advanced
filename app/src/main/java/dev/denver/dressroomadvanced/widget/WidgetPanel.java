@@ -733,15 +733,6 @@ final class WidgetPanel {
             }
         }
 
-        PanelRows.heading(label(str(R.string.extras_section_live_depth)));
-        boolean liveNpuDepth = b.getBoolean(LiveNpuDepth.KEY, true);
-        toggle(
-                str(R.string.extras_live_npu_depth),
-                liveNpuDepth,
-                next -> next.putBoolean(LiveNpuDepth.KEY, !liveNpuDepth),
-                false);
-        note(str(R.string.extras_live_npu_depth_note));
-
         PanelRows.heading(label(str(R.string.common_widgets)));
         extraToggle(b, str(R.string.extras_disable_widget_clicks), WidgetClickBlock.KEY);
         note(str(R.string.extras_disable_widget_clicks_note));

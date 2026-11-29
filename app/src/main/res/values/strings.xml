@@ -759,12 +759,4 @@
     <string name="nowbar_default_title_live_controls">Live Controls</string>
     <string name="nowbar_default_subtitle_brightness_volume">Brightness &amp; Volume</string>
 
-    <!-- Live wallpaper NPU depth -->
-    <string name="extras_section_live_depth">Live wallpaper depth</string>
-    <string name="extras_live_npu_depth">Live NPU depth tracking</string>
-    <string name="extras_live_npu_depth_note" formatted="false">Tracks moving subjects in real time on the lock screen using the device NPU for interactive, multipack, and unbaked live wallpapers. Pre-baked video wallpapers replay at 0% NPU usage.</string>
-    <!-- %1$d is completed frames, %2$d is total frames -->
-    <string name="depth_status_baking_video">Baking NPU video depth (%1$d/%2$d)...</string>
-    <!-- %1$d is total baked frames -->
-    <string name="depth_status_video_baked">Subject detected &#183; NPU video depth ready (%1$d frames)</string>
 </resources>

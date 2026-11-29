@@ -955,7 +955,24 @@ public final class Mod9ExtrasContractsTest {
         }
     }
 
-    private static void verifyLiveWallpaperBlurAndCaptureContracts(Path tempRoot) throws Exception {
+    public static void main(String[] args) throws Exception {
+        Path tempRoot = Files.createTempDirectory("mod9-extras-contracts-");
+        try {
+            verifyNowBarExtrasEndCallbacks(tempRoot);
+            verifyNowBarCardHierarchyDetection(tempRoot);
+            verifyUnlockBlurBoundaries();
+            verifyNotificationBlurPolicyResolver(tempRoot);
+            verifyNowBriefStyleBoxBlurContract(tempRoot);
+            verifyWidgetClickBlockContracts(tempRoot);
+            verifyDigitAlignmentAndLabsContracts(tempRoot);
+            verifyLiveWallpaperBlurContracts(tempRoot);
+            System.out.println("Mod9 extras contracts: " + checks + " checks passed");
+        } finally {
+            deleteTree(tempRoot);
+        }
+    }
+
+    private static void verifyLiveWallpaperBlurContracts(Path tempRoot) throws Exception {
         check(
                 LiveWallpaperBlur.effectiveWallpaperSupportsBlur(true, false)
                         && LiveWallpaperBlur.effectiveWallpaperSupportsBlur(true, true)
@@ -973,15 +990,6 @@ public final class Mod9ExtrasContractsTest {
                 EditorWallpaperSource.preferWindowBlurForPreview(true)
                         && !EditorWallpaperSource.preferWindowBlurForPreview(false),
                 "Live SurfaceView preview must keep Window blur mode");
-        int[] capped = LiveSubject.capturedFrameSize(3120, 1440);
-        check(
-                capped[0] == 1440 && capped[1] == 665,
-                "Captured frame size cap mismatch: " + capped[0] + "x" + capped[1]);
-        int[] small = LiveSubject.capturedFrameSize(720, 1280);
-        check(
-                small[0] == 720 && small[1] == 1280,
-                "Small viewport should not upscale: " + small[0] + "x" + small[1]);
-
         Map<String, String> src = new LinkedHashMap<>();
         src.put(
                 "com/samsung/android/lockscreen/editor/item/domain/entity/item/clock/WallpaperSupportsBlurData.java",
@@ -1076,20 +1084,4 @@ public final class Mod9ExtrasContractsTest {
         }
     }
 
-    public static void main(String[] args) throws Exception {
-        Path tempRoot = Files.createTempDirectory("mod9-extras-contracts-");
-        try {
-            verifyNowBarExtrasEndCallbacks(tempRoot);
-            verifyNowBarCardHierarchyDetection(tempRoot);
-            verifyUnlockBlurBoundaries();
-            verifyNotificationBlurPolicyResolver(tempRoot);
-            verifyNowBriefStyleBoxBlurContract(tempRoot);
-            verifyWidgetClickBlockContracts(tempRoot);
-            verifyDigitAlignmentAndLabsContracts(tempRoot);
-            verifyLiveWallpaperBlurAndCaptureContracts(tempRoot);
-            System.out.println("Mod9 extras contracts: " + checks + " checks passed");
-        } finally {
-            deleteTree(tempRoot);
-        }
-    }
 }

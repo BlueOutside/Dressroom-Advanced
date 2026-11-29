@@ -13,7 +13,7 @@ Give your lockscreen the renaissance it deserves!
 
 **Typography.** Import TTF, OTF and TTC fonts and drive every axis the font exposes: weight, width, optical size, italic and custom tags. Samsung's per-digit dynamic stretch follows a chosen height axis, with its speed and bounce tunable in Extras. Native fonts keep Samsung's own stretching.
 
-**Depth.** Samsung Object Capture subject detection with a manual rescan, clock behind the subject, widget depth that can follow the clock or run separately per orientation, and crop/zoom tracking while the wallpaper moves.* Interactive, animated and video wallpapers get live depth from on-device NPU segmentation.
+**Depth.** Samsung Object Capture subject detection with a manual rescan, clock behind the subject, widget depth that can follow the clock or run separately per orientation, and crop/zoom tracking while the wallpaper moves.*
 
 **Widgets.** Scale, custom grid with rows and columns, drag placement attached to any clock edge or fully free, gap and along-edge offsets, live background blur, click actions kept or disabled, and a one-tap wipe that resets layout and orphaned hosts.
 

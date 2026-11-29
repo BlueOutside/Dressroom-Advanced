@@ -5,7 +5,6 @@
 - [Architecture](ARCHITECTURE.md): source folders and rendering ownership.
 - [Current validation](VALIDATION.md): what has been checked on each device.
 - [Test suites](../tests/README.md): JVM, Android, native glyph and integration checks.
-- [Live depth tracking](research/LIVE_DEPTH_TRACKING.md): bounded NPU capture and Samsung interactive wallpapers.
 
 ## Compatibility
 

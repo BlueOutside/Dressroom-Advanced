@@ -35,18 +35,10 @@ final class WidgetDepthBlur {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<View> previewLayout =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private record BaseShape(Object original, int width, int height, Path path) {}
-
     private static final Set<View> clippedBlur =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static final Set<View> fastHidden =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static final Map<View, BaseShape> baseShapes =
-            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Set<ClassLoader> deoptimized =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
-    private static volatile WidgetBlurInfo sharedCopies;
-    private static volatile boolean loggedWidgetFastClip;
     private static boolean installed;
     private static boolean separateSurfaces;
 
@@ -72,7 +64,6 @@ final class WidgetDepthBlur {
             if (!installed) {
                 Class<?> info = Class.forName("android.view.SemBlurInfo");
                 WidgetBlurInfo copies = new WidgetBlurInfo(info);
-                sharedCopies = copies;
                 Method submit = View.class.getDeclaredMethod("semSetBlurInfo", info);
                 BlurAppearance.install(info, submit);
                 if (module.inEditorProcess()) {
@@ -96,10 +87,7 @@ final class WidgetDepthBlur {
                                 chain -> {
                                     View view = (View) chain.getThisObject();
                                     Object original = chain.getArg(0);
-                                    if (EditorWidgetBlur.isCanvasRequest(original)
-                                            || DepthBlurHooks.isFastClockBlurSubmitting()) {
-                                        return chain.proceed();
-                                    }
+                                    if (EditorWidgetBlur.isCanvasRequest(original)) return chain.proceed();
                                     if (module.inEditorProcess()) EditorBlurCapture.clear(view);
                                     if (original == null && !NowBarGlass.replacing(view)
                                             && (MediaWidgetFade.holdClear(view)
@@ -138,14 +126,9 @@ final class WidgetDepthBlur {
                                         return result;
                                     }
                                     if (original == null) {
-                                        clearNativeRequest(view);
-                                    } else {
-                                        originals.put(view, original);
-                                        if (fastHidden.remove(view)
-                                                && view.getVisibility() == View.INVISIBLE) {
-                                            view.setVisibility(View.VISIBLE);
-                                        }
-                                    }
+                                        originals.remove(view);
+                                        clippedBlur.remove(view);
+                                    } else originals.put(view, original);
                                     Object submitted = original;
                                     boolean depthClipped = false;
                                     try {
@@ -167,8 +150,8 @@ final class WidgetDepthBlur {
                                                             view.getWidth(),
                                                             view.getHeight(),
                                                             subject);
-                                            if (cover != null && !visible.isEmpty())
-                                                visible = DepthGeometry.subtractFast(visible, cover);
+                                            if (cover != null)
+                                                visible = DepthGeometry.subtract(visible, cover);
                                             if (visible != null) {
                                                 submitted = copies.submission(original, visible);
                                                 depthClipped = true;
@@ -420,127 +403,6 @@ final class WidgetDepthBlur {
         refreshTree(root, false);
     }
 
-    /** Native clears end our temporary cover hide, not Samsung's own visibility policy. */
-    static void clearNativeRequest(View view) {
-        originals.remove(view);
-        clippedBlur.remove(view);
-        baseShapes.remove(view);
-        boolean hiddenByCover = fastHidden.remove(view);
-        if (hiddenByCover && view.getVisibility() == View.INVISIBLE)
-            view.setVisibility(View.VISIBLE);
-    }
-
-    static void updateDynamic(View root) {
-        if (root == null) return;
-        updateDynamicTree(root);
-    }
-
-    private static void updateDynamicTree(View view) {
-        if (isBackground(view)) {
-            updateDynamicBackground(view);
-        }
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                updateDynamicTree(group.getChildAt(i));
-            }
-        }
-    }
-
-    private static Path cachedBaseShape(
-            View view, WidgetBlurInfo copies, Object original, int width, int height)
-            throws ReflectiveOperationException {
-        BaseShape cached = baseShapes.get(view);
-        if (cached != null
-                && cached.original == original
-                && cached.width == width
-                && cached.height == height) {
-            return cached.path;
-        }
-        Path shape = copies.baseShape(original, width, height);
-        baseShapes.put(view, new BaseShape(original, width, height, shape));
-        return shape;
-    }
-
-    private static void logWidgetFastClipOnce() {
-        if (!loggedWidgetFastClip) {
-            loggedWidgetFastClip = true;
-            android.util.Log.i(
-                    DressroomModule.TAG,
-                    "Direct 60fps widget blur fast-clip active (BackgroundBlurDrawable.setClipPath)");
-        }
-    }
-
-    private static void updateDynamicBackground(View view) {
-        int width = view.getWidth();
-        int height = view.getHeight();
-        if (width <= 0 || height <= 0 || blurOff(view)) return;
-        if (!separateSurfaces) WidgetContentClip.refreshIfApplied(view);
-        Object original = originals.get(view);
-        WidgetBlurInfo copies = sharedCopies;
-        if (original == null || copies == null || !copies.supportsPathClip()) return;
-        boolean hasWindowDrawable = BlurAppearance.hasWindowDrawable(view);
-        try {
-            Path subject = separateSurfaces ? null : DepthEffects.localSubjectPath(view);
-            Path cover = WidgetMediaOcclusion.localPath(view);
-            if (subject == null && cover == null) {
-                if (!clippedBlur.contains(view) && !fastHidden.contains(view)) return;
-                boolean wasHidden = fastHidden.remove(view);
-                if (hasWindowDrawable) {
-                    Path originalClip = copies.path(original);
-                    if (DepthBlurHooks.trySetBackgroundBlurClipPath(view, originalClip)) {
-                        if (wasHidden && view.getVisibility() == View.INVISIBLE) {
-                            view.setVisibility(View.VISIBLE);
-                        }
-                        clippedBlur.remove(view);
-                        return;
-                    }
-                }
-                if (wasHidden && view.getVisibility() == View.INVISIBLE) {
-                    view.setVisibility(View.VISIBLE);
-                }
-                clippedBlur.remove(view);
-                Reflect.call(view, "semSetBlurInfo", original);
-                return;
-            }
-            Path visible = cachedBaseShape(view, copies, original, width, height);
-            if (subject != null) visible = DepthGeometry.subtractFast(visible, subject);
-            if (cover != null && !visible.isEmpty()) {
-                visible = DepthGeometry.subtractFast(visible, cover);
-            }
-            if (visible.isEmpty()) {
-                if (hasWindowDrawable) {
-                    if (view.getVisibility() == View.VISIBLE) {
-                        fastHidden.add(view);
-                        view.setVisibility(View.INVISIBLE);
-                    }
-                    clippedBlur.add(view);
-                    logWidgetFastClipOnce();
-                    return;
-                }
-                if (clippedBlur.contains(view)) return;
-                clippedBlur.add(view);
-                Reflect.call(view, "semSetBlurInfo", original);
-                return;
-            }
-            boolean wasHidden = fastHidden.remove(view);
-            if (hasWindowDrawable && DepthBlurHooks.trySetBackgroundBlurClipPath(view, visible)) {
-                if (wasHidden && view.getVisibility() == View.INVISIBLE) {
-                    view.setVisibility(View.VISIBLE);
-                }
-                clippedBlur.add(view);
-                logWidgetFastClipOnce();
-                return;
-            }
-            if (wasHidden && view.getVisibility() == View.INVISIBLE) {
-                view.setVisibility(View.VISIBLE);
-            }
-            Reflect.call(view, "semSetBlurInfo", original);
-        } catch (Exception error) {
-            android.util.Log.w(
-                    DressroomModule.TAG, "Dynamic complication blur clip unavailable", error);
-        }
-    }
-
     private static void refreshTree(View view, boolean clear) {
         if (isBackground(view)) {
             boolean active =
@@ -548,25 +410,13 @@ final class WidgetDepthBlur {
             boolean outlineChanged = !separateSurfaces && WidgetContentClip.apply(view, active);
             Object original = originals.get(view);
             if (clear) {
-                boolean wasClipped = clippedBlur.remove(view);
-                boolean wasHidden = fastHidden.remove(view);
-                baseShapes.remove(view);
-                boolean hadGeometry = geometry.remove(view) != null;
-                if (wasHidden && view.getVisibility() == View.INVISIBLE) {
-                    view.setVisibility(View.VISIBLE);
-                }
-                if ((wasClipped || wasHidden || hadGeometry)
+                clippedBlur.remove(view);
+                if (geometry.remove(view) != null
                         && original != null
                         && view.getWidth() > 0
                         && view.getHeight() > 0) {
                     try {
-                        WidgetBlurInfo copies = sharedCopies;
-                        if (copies == null
-                                || !BlurAppearance.hasWindowDrawable(view)
-                                || !DepthBlurHooks.trySetBackgroundBlurClipPath(
-                                        view, copies.path(original))) {
-                            Reflect.call(view, "semSetBlurInfo", original);
-                        }
+                        Reflect.call(view, "semSetBlurInfo", original);
                     } catch (Exception error) {
                         android.util.Log.w(
                                 DressroomModule.TAG,
@@ -577,12 +427,12 @@ final class WidgetDepthBlur {
             } else if (view.getWidth() > 0 && view.getHeight() > 0) {
                 try {
                     if (!geometryChanged(view) && !outlineChanged) return;
+                    boolean intersects =
+                            (!separateSurfaces && DepthEffects.localSubjectPath(view) != null)
+                                    || WidgetMediaOcclusion.localPath(view) != null;
+                    if (!outlineChanged && !intersects && !clippedBlur.contains(view)) return;
                     if (!separateSurfaces) WidgetContentClip.refresh(view);
-                    if (!outlineChanged) {
-                        updateDynamicBackground(view);
-                    } else if (original != null) {
-                        Reflect.call(view, "semSetBlurInfo", original);
-                    }
+                    if (original != null) Reflect.call(view, "semSetBlurInfo", original);
                 } catch (Exception error) {
                     android.util.Log.w(
                             DressroomModule.TAG,
