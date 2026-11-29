@@ -368,6 +368,12 @@
     <string name="extras_reset_dialog_message">Restore all Extras options on this screen to defaults?</string>
 
     <!-- Updater Dialogs & Download Activity -->
+    <string name="dev_notice_title">Dressroom Advanced dev build</string>
+    <!-- %1$s is the installed version name -->
+    <string name="dev_notice_message">You are running %1$s, an automated build of the dev branch.\n\nDev builds ship unfinished features, can misbehave at any time, and get no support. Switch off Pre-release updates in Advanced &gt; Extras &gt; Updates, or install a stable release from GitHub, when you want a build meant for daily use.</string>
+    <string name="dev_notice_button_ack">I understand</string>
+    <string name="dev_notice_button_mute">Do not show again</string>
+    <string name="dev_notice_message_joke">yo saar, dis dev build, we might uninstall your systemUi if we want to</string>
     <string name="update_already_checking">Already checking for updates</string>
     <string name="update_up_to_date">You are up to date</string>
     <!-- %1$s is the installed version -->

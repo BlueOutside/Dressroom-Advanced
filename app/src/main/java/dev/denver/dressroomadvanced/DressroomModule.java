@@ -660,7 +660,9 @@ public final class DressroomModule extends XposedModule {
                                                     () -> OneUi80WidgetPanel.installToolbarFallback(
                                                             activity, widgets));
                                         activity.getWindow().getDecorView().postDelayed(
-                                                () -> UpdatePrompt.check(activity), 500);
+                                                () -> DevBuildNotice.check(
+                                                        activity, () -> UpdatePrompt.check(activity)),
+                                                500);
                                         return result;
                                     }
                                     return chain.proceed();
@@ -674,6 +676,8 @@ public final class DressroomModule extends XposedModule {
                                 chain -> {
                                     Object result = chain.proceed();
                                     if (editMainActivity.isInstance(chain.getThisObject())) {
+                                        DevBuildNotice.close(
+                                                (android.app.Activity) chain.getThisObject());
                                         UpdatePrompt.close((android.app.Activity) chain.getThisObject());
                                         DepthEffects.resetEditor();
                                         if (depthAuto != null) depthAuto.reset();

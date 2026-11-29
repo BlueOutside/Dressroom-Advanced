@@ -105,6 +105,14 @@ public final class SettingsProvider extends ContentProvider {
             return UpdateRepository.setPrereleaseEnabled(
                     getContext(), extras != null && extras.getBoolean("prerelease"));
         }
+        if ("getDevBuildNotice".equals(method)) {
+            checkCaller(true);
+            return DevBuildNoticeStore.preferences(getContext());
+        }
+        if ("acknowledgeDevBuildNotice".equals(method)) {
+            checkCaller(true);
+            return DevBuildNoticeStore.acknowledge(getContext(), extras);
+        }
         if ("readFoldProfile".equals(method) || "markFoldProfile".equals(method)) {
             checkCaller(false);
             String key = OneUi9FoldProfiles.profileId(argument);

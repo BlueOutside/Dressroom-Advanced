@@ -12,7 +12,7 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `editor/` | Editor panels and Apply/cancel handling |
 | `media/` | Artwork, contrast and media transitions |
 | `blur/` | Blur controls and draw synchronization |
-| `updates/` | Release checks, APK download verification and install prompt |
+| `updates/` | Release checks, APK download verification, install prompt and dev build warning |
 | `compat/shared/` | Editor, clock, depth, widget and Now Bar contracts; shared stack engines |
 | `compat/oneui85/` | Clock Style and experimental AOD 8.5 mappings |
 | `compat/oneui9/` | AOD and Clock Style 9.0 method mappings |
@@ -21,6 +21,16 @@ These are source folders. Classes still share the Java package
 `dev.denver.dressroomadvanced` so package-private access and existing hook names
 stay intact. Version-specific mappings belong in `compat/`; effect logic stays
 in its feature folder. See [the shim map](compatibility/SHIMS.md).
+
+## Updates and the dev build warning
+
+`UpdatePrompt` shows the in-app update dialog in the editor once the host activity has window
+focus, and an outside tap cannot dismiss it. `DevBuildNotice` reuses that same host with the
+same guards for the dev build warning: one dialog per activity, focus wait, and no dismissal by
+an outside tap or the back gesture. It runs the deferred update check only after the warning is
+answered, so the two dialogs never stack. The acknowledgement (the installed `-dev.N` version)
+and the "Do not show again" mute are stored in the module's own preferences through
+`SettingsProvider`, so they survive clearing Dressroom data and reaching every scoped process.
 
 ## Important rendering contracts
 
