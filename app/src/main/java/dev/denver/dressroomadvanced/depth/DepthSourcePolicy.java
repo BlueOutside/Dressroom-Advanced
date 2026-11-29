@@ -43,6 +43,18 @@ final class DepthSourcePolicy {
         return still(type, cover) && (parent <= 0 || still(parent, cover));
     }
 
+    static boolean capturable(int type, int parent) {
+        return capturable(type, parent, false);
+    }
+
+    static boolean capturable(int type, int parent, boolean cover) {
+        return type >= 0 && parent >= 0 && !image(type, parent, cover);
+    }
+
+    static boolean supported(int type, int parent, boolean cover) {
+        return image(type, parent, cover) || capturable(type, parent, cover);
+    }
+
     private static boolean still(int type, boolean cover) {
         return type == 0
                 || type == 12

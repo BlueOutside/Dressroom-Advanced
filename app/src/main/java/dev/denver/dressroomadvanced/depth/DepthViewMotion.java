@@ -25,7 +25,7 @@ final class DepthViewMotion {
             View view = root.get();
             if (view != null
                     && view.isShown()
-                    && geometry.update(view, DepthEffects.subjectIdentity(view), null))
+                    && geometry.update(view, DepthEffects.viewMotionIdentity(view), null))
                 DepthEffects.viewMotionChanged(view);
             return true;
         }

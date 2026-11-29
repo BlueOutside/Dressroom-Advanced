@@ -11,6 +11,8 @@ import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
+import android.os.SystemClock;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -165,17 +167,50 @@ final class EditorBlurCapture {
         }
     }
 
+    private static final long TEXTURE_REFRESH_MS = 40L;
+    private static final long ANIMATED_VIEW_REFRESH_MS = 66L;
+
     private static final class WallpaperSnapshot {
         final CompositeSignature signature;
+        final WeakReference<View> dynamicSource;
+        final int dynamicWidth;
+        final int dynamicHeight;
+        final long capturedAtMs;
         final Bitmap bitmap;
 
         WallpaperSnapshot(CompositeSignature signature, Bitmap bitmap) {
             this.signature = signature;
+            this.dynamicSource = null;
+            this.dynamicWidth = 0;
+            this.dynamicHeight = 0;
+            this.capturedAtMs = 0L;
+            this.bitmap = bitmap;
+        }
+
+        WallpaperSnapshot(View source, int width, int height, long capturedAtMs, Bitmap bitmap) {
+            this.signature = null;
+            this.dynamicSource = new WeakReference<>(source);
+            this.dynamicWidth = width;
+            this.dynamicHeight = height;
+            this.capturedAtMs = capturedAtMs;
             this.bitmap = bitmap;
         }
 
         boolean matches(CompositeSignature current) {
-            return bitmap != null && !bitmap.isRecycled() && signature.matches(current);
+            return bitmap != null
+                    && !bitmap.isRecycled()
+                    && signature != null
+                    && signature.matches(current);
+        }
+
+        boolean matchesDynamic(View source, int width, int height, long nowMs, long maxAgeMs) {
+            return bitmap != null
+                    && !bitmap.isRecycled()
+                    && dynamicSource != null
+                    && dynamicSource.get() == source
+                    && dynamicWidth == width
+                    && dynamicHeight == height
+                    && nowMs - capturedAtMs < maxAgeMs;
         }
     }
 
@@ -183,6 +218,14 @@ final class EditorBlurCapture {
 
     static boolean capturingWallpaper() {
         return capturing.get() != null;
+    }
+
+    static boolean isDynamicCaptureSource(View image, View source) {
+        if (source instanceof TextureView || image instanceof TextureView) return true;
+        return image != null
+                && source != null
+                && !EditorWallpaperSource.isStillCrop(image)
+                && !(source instanceof ImageView);
     }
 
     static void install(DressroomModule module) throws ReflectiveOperationException {
@@ -246,12 +289,31 @@ final class EditorBlurCapture {
     static boolean prepare(View view, boolean clock) {
         if (!installed) return false;
         Capture capture = targets.get(view);
-        if (capture != null) return capture.wallpaper(view) != null;
+        if (capture != null) {
+            View wallpaper = capture.wallpaper(view);
+            if (wallpaper == null) return false;
+            if (!capture.watching && (!clock || capture.isDynamicSource())) capture.watch(view);
+            return true;
+        }
         capture = new Capture(view, clock);
         if (capture.wallpaper(view) == null) return false;
         targets.put(view, capture);
-        if (!clock) capture.watch(view);
+        if (!clock || capture.isDynamicSource()) capture.watch(view);
         return true;
+    }
+
+    /**
+     * When Samsung submits mode-2 canvas blur over a TextureView preview (such as
+     * {@code CropTextureView}), software {@code View.draw(Canvas)} draws transparent. Attach
+     * {@code EditorBlurCapture} so frames come from {@code TextureView.getBitmap(sw, sh)}.
+     */
+    static boolean prepareIfDynamic(View view, boolean clock) {
+        if (!installed || view == null) return false;
+        View preview = previewFrame(view);
+        View scope = preview != null ? preview : view.getRootView();
+        if (scope == null || EditorWallpaperSource.hasVisibleLiveSurface(scope)) return false;
+        View target = EditorWallpaperSource.findCanvasBlurTarget(scope);
+        return target instanceof TextureView && prepare(view, clock);
     }
 
     static void clear(View view) {
@@ -274,6 +336,8 @@ final class EditorBlurCapture {
         final ViewGeometry frameGeometry = new ViewGeometry();
         WeakReference<View> frame = new WeakReference<>(null), image = new WeakReference<>(null);
         WeakReference<ViewTreeObserver> observer = new WeakReference<>(null);
+        boolean watching;
+        long lastDynamicRefreshMs;
         Class<?> cropClass;
         Method cropBounds;
         RectF lastBounds;
@@ -284,9 +348,23 @@ final class EditorBlurCapture {
             this.clock = clock;
         }
 
+        boolean isDynamicSource() {
+            View v = image.get();
+            return isDynamicCaptureSource(v, captureSource(v));
+        }
+
         View wallpaper(View view) {
             View root = view.getRootView();
             View preview = frame.get();
+            View currentPreview = previewFrame(view);
+            View liveScope =
+                    currentPreview != null
+                            ? currentPreview
+                            : (preview != null ? preview : root);
+            if (EditorWallpaperSource.hasVisibleLiveSurface(liveScope)) {
+                image.clear();
+                return null;
+            }
             View crop = image.get();
             if (ready(crop, root) && (clock || (preview != null && inside(view, preview)
                     && inside(crop, preview)))) return crop;
@@ -294,14 +372,20 @@ final class EditorBlurCapture {
                 WeakReference<View> ref = wallpapers.get(root);
                 crop = ref == null ? null : ref.get();
                 if (!ready(crop, root)) {
-                    crop = DepthEffects.findCropView(root);
-                    if (!ready(crop, root)) return null;
+                    crop = EditorWallpaperSource.findCanvasBlurTarget(
+                            currentPreview != null ? currentPreview : root);
+                    if (!ready(crop, root)) {
+                        image.clear();
+                        return null;
+                    }
                     wallpapers.put(root, new WeakReference<>(crop));
                 }
+                if (currentPreview != null) frame = new WeakReference<>(currentPreview);
             } else {
-                preview = previewFrame(view);
-                View wallpaper = preview == null ? null : preview.findViewWithTag("WallpaperPreviewContainer");
-                crop = wallpaper == null ? null : DepthEffects.findCropView(wallpaper);
+                preview = currentPreview;
+                View wallpaper =
+                        preview == null ? null : EditorWallpaperSource.findPreviewContainer(preview);
+                crop = wallpaper == null ? null : EditorWallpaperSource.findCanvasBlurTarget(wallpaper);
                 if (!ready(crop, root)) {
                     image.clear();
                     return null;
@@ -313,10 +397,12 @@ final class EditorBlurCapture {
         }
 
         void watch(View view) {
+            if (watching) return;
             ViewTreeObserver tree = view.getViewTreeObserver();
             observer = new WeakReference<>(tree);
             tree.addOnPreDrawListener(this);
             view.addOnAttachStateChangeListener(this);
+            watching = true;
         }
 
         void moveWatcherToEnd() {
@@ -327,6 +413,7 @@ final class EditorBlurCapture {
         }
 
         void release(View view) {
+            watching = false;
             ViewTreeObserver tree = observer.get();
             if (tree != null && tree.isAlive()) tree.removeOnPreDrawListener(this);
             if (tree != view.getViewTreeObserver()) view.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -346,14 +433,31 @@ final class EditorBlurCapture {
             if (widget == null) {
                 ViewTreeObserver tree = observer.get();
                 if (tree != null && tree.isAlive()) tree.removeOnPreDrawListener(this);
+                watching = false;
                 return true;
             }
             if (!widget.isShown()) return true;
             View crop = wallpaper(widget);
-            View preview = frame.get();
-            if (crop == null || preview == null) return true;
+            if (crop == null) return true;
             View source = captureSource(crop);
             if (source == null) return true;
+            boolean dynamic = isDynamicCaptureSource(crop, source);
+            long cadence = source instanceof TextureView
+                    ? TEXTURE_REFRESH_MS
+                    : ANIMATED_VIEW_REFRESH_MS;
+            if (clock) {
+                if (dynamic) {
+                    long now = SystemClock.uptimeMillis();
+                    if (now - lastDynamicRefreshMs >= cadence
+                            && (!(source instanceof TextureView tv) || tv.isAvailable())) {
+                        lastDynamicRefreshMs = now;
+                        widget.invalidate();
+                    }
+                }
+                return true;
+            }
+            View preview = frame.get();
+            if (preview == null) return true;
             boolean moved = widgetGeometry.update(widget, source, preview);
             moved |= imageGeometry.update(source,
                     source instanceof ImageView imageView ? imageView.getDrawable() : null,
@@ -362,9 +466,18 @@ final class EditorBlurCapture {
             RectF bounds = cropBounds(crop);
             moved |= !Objects.equals(lastBounds, bounds);
             lastBounds = bounds;
-            CompositeSignature signature = CompositeSignature.capture(crop, source, bounds);
-            moved |= lastSignature == null || !lastSignature.matches(signature);
-            lastSignature = signature;
+            if (dynamic) {
+                long now = SystemClock.uptimeMillis();
+                if (now - lastDynamicRefreshMs >= cadence
+                        && (!(source instanceof TextureView tv) || tv.isAvailable())) {
+                    lastDynamicRefreshMs = now;
+                    moved = true;
+                }
+            } else {
+                CompositeSignature signature = CompositeSignature.capture(crop, source, bounds);
+                moved |= lastSignature == null || !lastSignature.matches(signature);
+                lastSignature = signature;
+            }
             if (moved) widget.invalidate();
             return true;
         }
@@ -419,7 +532,10 @@ final class EditorBlurCapture {
     }
 
     private static boolean ready(View image, View root) {
-        if (image == null || image.getRootView() != root || !EditorWallpaperSource.available(image)) {
+        if (image == null
+                || image.getRootView() != root
+                || EditorWallpaperSource.isLiveSurface(image)
+                || !EditorWallpaperSource.available(image)) {
             return false;
         }
         View source = captureSource(image);
@@ -430,13 +546,51 @@ final class EditorBlurCapture {
         int w = source.getWidth();
         int h = source.getHeight();
         if (w <= 0 || h <= 0) return null;
-        CompositeSignature signature = CompositeSignature.capture(image, source, cropBounds);
+        int sw = Math.max(1, (w + 2) / 3);
+        int sh = Math.max(1, (h + 2) / 3);
         WallpaperSnapshot existing = snapshotCache;
+        if (source instanceof TextureView tv) {
+            if (!tv.isAvailable()) return null;
+            long now = SystemClock.uptimeMillis();
+            if (existing != null && existing.matchesDynamic(source, w, h, now, TEXTURE_REFRESH_MS)) {
+                return existing.bitmap;
+            }
+            try {
+                Bitmap bmp = tv.getBitmap(sw, sh);
+                if (bmp == null) return null;
+                if (existing != null && existing.bitmap != null && !existing.bitmap.isRecycled()) {
+                    existing.bitmap.recycle();
+                }
+                snapshotCache = new WallpaperSnapshot(source, w, h, now, bmp);
+                return bmp;
+            } catch (RuntimeException | OutOfMemoryError error) {
+                return null;
+            }
+        }
+        if (isDynamicCaptureSource(image, source)) {
+            long now = SystemClock.uptimeMillis();
+            if (existing != null
+                    && existing.matchesDynamic(source, w, h, now, ANIMATED_VIEW_REFRESH_MS)) {
+                return existing.bitmap;
+            }
+            try {
+                Bitmap bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+                Canvas c = new Canvas(bmp);
+                c.scale((float) sw / w, (float) sh / h);
+                source.draw(c);
+                if (existing != null && existing.bitmap != null && !existing.bitmap.isRecycled()) {
+                    existing.bitmap.recycle();
+                }
+                snapshotCache = new WallpaperSnapshot(source, w, h, now, bmp);
+                return bmp;
+            } catch (RuntimeException | OutOfMemoryError error) {
+                return null;
+            }
+        }
+        CompositeSignature signature = CompositeSignature.capture(image, source, cropBounds);
         if (existing != null && existing.matches(signature)) {
             return existing.bitmap;
         }
-        int sw = Math.max(1, (w + 2) / 3);
-        int sh = Math.max(1, (h + 2) / 3);
         try {
             Bitmap bmp = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
             Canvas c = new Canvas(bmp);

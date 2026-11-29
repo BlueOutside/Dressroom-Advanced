@@ -94,6 +94,7 @@ final class DepthAuto {
         enabled = true;
         View wallpaper = DepthEffects.wallpaper(clock);
         if (EditorWallpaperSource.available(wallpaper)) wallpaper(wallpaper);
+        else schedule(250, false);
     }
 
     void retry() {
@@ -103,6 +104,7 @@ final class DepthAuto {
         revision++;
         settlingRetries = 0;
         jobs.clear();
+        DepthEffects.clearVideoTrack();
         schedule(0, true);
     }
 
@@ -187,6 +189,21 @@ final class DepthAuto {
                     if (!enabled || revision != expected) return;
                     View wallpaper = image.get(), renderer = clock.get();
                     if (renderer == null) return;
+                    if (!EditorWallpaperSource.available(wallpaper)
+                            || wallpaper.getWidth() <= 0
+                            || wallpaper.getHeight() <= 0) {
+                        View discovered = DepthEffects.wallpaper(renderer);
+                        if (EditorWallpaperSource.available(discovered)
+                                && discovered.getWidth() > 0
+                                && discovered.getHeight() > 0) {
+                            wallpaper = discovered;
+                            image = new WeakReference<>(discovered);
+                            try {
+                                stamp = LiveSubject.stamp(discovered);
+                            } catch (Exception ignored) {
+                            }
+                        }
+                    }
                     if (!renderer.isAttachedToWindow()
                             || !EditorWallpaperSource.available(wallpaper)
                             || (wallpaper.getWidth() <= 0 || wallpaper.getHeight() <= 0)) {

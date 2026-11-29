@@ -407,7 +407,13 @@ final class BlurAppearance {
     }
 
     static Object editorCanvas(View view, Object info, boolean clock) throws ReflectiveOperationException {
-        if (!copies.supportsPathClip() || mode.getInt(info) != 0) return info;
+        if (!copies.supportsPathClip()) return info;
+        int backend = mode.getInt(info);
+        if (backend == 2) {
+            EditorBlurCapture.prepareIfDynamic(view, clock);
+            return info;
+        }
+        if (backend != 0) return info;
         var clip = clock ? copies.path(info) : copies.visible(info, view.getWidth(), view.getHeight(), null);
         if (clip == null || clip.isEmpty() || !EditorBlurCapture.prepare(view, clock)) return info;
         Object canvas = copies.clipped(info, clip);

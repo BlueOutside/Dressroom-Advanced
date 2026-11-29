@@ -11,6 +11,7 @@ final class DepthSafety {
         }
         data.remove(DepthMetadata.FINGERPRINT);
         data.remove("depthSourceVersion");
+        data.remove(DepthMetadata.DYNAMIC);
     }
 
     static void disable(Bundle data) {

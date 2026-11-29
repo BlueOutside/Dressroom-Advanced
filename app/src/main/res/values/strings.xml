@@ -224,7 +224,24 @@
     <string name="extras_section_album_artwork">Album artwork</string>
     <string name="extras_fullscreen_album_art">Full-screen album artwork</string>
     <string name="extras_live_animated_art">Live animated artwork</string>
-    <string name="extras_live_animated_art_note">Uses Apple Music motion covers when available.</string>
+    <string name="extras_live_animated_art_note">Uses per-track Spotify Canvas and Apple Music motion covers when available.</string>
+    <string name="extras_artwork_source">Artwork source</string>
+    <string name="extras_artwork_source_spotify_first">Spotify Canvas, then Apple Music</string>
+    <string name="extras_artwork_source_apple_first">Apple Music, then Spotify Canvas</string>
+    <string name="extras_artwork_source_spotify_only">Spotify Canvas only</string>
+    <string name="extras_artwork_source_apple_only">Apple Music only</string>
+    <string name="extras_spotify_cookie">Spotify Canvas sign-in</string>
+    <string name="extras_spotify_cookie_missing">Spotify only returns Canvas metadata to a signed-in session. Paste your sp_dc cookie once below.</string>
+    <string name="extras_spotify_cookie_connected">Canvas metadata comes from your signed-in Spotify session.</string>
+    <string name="extras_spotify_cookie_connected_summary">Signed in</string>
+    <string name="extras_spotify_cookie_hint">sp_dc cookie value</string>
+    <string name="extras_spotify_cookie_save">Save cookie</string>
+    <string name="extras_spotify_cookie_save_summary">Encrypted and stored on this device only</string>
+    <string name="extras_spotify_cookie_clear">Forget cookie</string>
+    <string name="extras_spotify_cookie_saved">Cookie saved</string>
+    <string name="extras_spotify_cookie_cleared">Cookie forgotten</string>
+    <string name="extras_spotify_cookie_invalid">That does not look like an sp_dc cookie</string>
+    <string name="extras_spotify_cookie_note">Log in at open.spotify.com in a desktop browser, copy the sp_dc cookie from the developer tools, and keep it private: it is a full account session.</string>
     <string name="extras_live_art_wifi_only">Only download on Wi-Fi</string>
     <string name="extras_section_expanded_player">Expanded player</string>
     <string name="extras_hide_clock_expanded_player">Hide clock in expanded player</string>
@@ -735,4 +752,13 @@
     <string name="nowbar_default_task_messages">Reply to messages</string>
     <string name="nowbar_default_title_live_controls">Live Controls</string>
     <string name="nowbar_default_subtitle_brightness_volume">Brightness &amp; Volume</string>
+
+    <!-- Live wallpaper NPU depth -->
+    <string name="extras_section_live_depth">Live wallpaper depth</string>
+    <string name="extras_live_npu_depth">Live NPU depth tracking</string>
+    <string name="extras_live_npu_depth_note" formatted="false">Tracks moving subjects in real time on the lock screen using the device NPU for interactive, multipack, and unbaked live wallpapers. Pre-baked video wallpapers replay at 0% NPU usage.</string>
+    <!-- %1$d is completed frames, %2$d is total frames -->
+    <string name="depth_status_baking_video">Baking NPU video depth (%1$d/%2$d)...</string>
+    <!-- %1$d is total baked frames -->
+    <string name="depth_status_video_baked">Subject detected &#183; NPU video depth ready (%1$d frames)</string>
 </resources>

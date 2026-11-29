@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 final class EditorDepthSources {
     static final class State {
         final DepthSourcePolicy source = new DepthSourcePolicy();
-        boolean known, image, reset;
+        boolean known, image, still, reset;
         long revision;
         String primaryUri = "", externalUri = "";
         void invalidate() { revision++; reset = true; }
@@ -21,7 +21,8 @@ final class EditorDepthSources {
 
         boolean observe(WallpaperSourceBinding.Source next) {
             String original = next.externalUri();
-            boolean sameImage = next.image() && (original.isEmpty() || externalUri.isEmpty()
+            boolean eligible = next.depthEligible();
+            boolean sameImage = eligible && (original.isEmpty() || externalUri.isEmpty()
                     ? (next.key().equals(primaryUri) || next.key().equals(externalUri)
                             || (!original.isEmpty() && original.equals(primaryUri)))
                     : original.equals(externalUri));
@@ -57,6 +58,9 @@ final class EditorDepthSources {
             return;
         }
         State state = screens.get(ScreenIdentity.value(snapshot));
-        if (state != null && state.known) snapshot.putString("depthImageKey", state.imageKey());
+        if (state != null && state.known) {
+            snapshot.putString("depthImageKey", state.imageKey());
+            if (!state.still) snapshot.putBoolean(DepthMetadata.DYNAMIC, true);
+        }
     }
 }

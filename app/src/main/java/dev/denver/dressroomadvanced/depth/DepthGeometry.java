@@ -63,6 +63,47 @@ final class DepthGeometry {
         return visible;
     }
 
+    /**
+     * Lock-free, low-latency difference for high-FPS video depth blur clipping. Prefers Skia's
+     * native {@link Path.Op#DIFFERENCE} on simplified video contours and falls back to 1x-scale
+     * {@link Region} subtraction so background precomputation never blocks the UI thread.
+     */
+    static Path subtractFast(Path original, Path subject) {
+        if (original == null) return null;
+        if (subject == null) return new Path(original);
+        if (!original.isInverseFillType() && !subject.isInverseFillType()) {
+            RectF contentBounds = new RectF(), subjectBounds = new RectF();
+            original.computeBounds(contentBounds, true);
+            subject.computeBounds(subjectBounds, true);
+            if (original.isEmpty()
+                    || subject.isEmpty()
+                    || !RectF.intersects(contentBounds, subjectBounds)) {
+                return new Path(original);
+            }
+        }
+        Path visible = new Path(original);
+        if (!visible.op(subject, Path.Op.DIFFERENCE)) {
+            visible = subtractRegion1x(original, subject);
+        }
+        return visible;
+    }
+
+    private static Path subtractRegion1x(Path original, Path subject) {
+        RectF bounds = new RectF();
+        original.computeBounds(bounds, true);
+        Region clip =
+                new Region(
+                        (int) Math.floor(bounds.left) - 1,
+                        (int) Math.floor(bounds.top) - 1,
+                        (int) Math.ceil(bounds.right) + 1,
+                        (int) Math.ceil(bounds.bottom) + 1);
+        Region content = new Region(), hidden = new Region();
+        content.setPath(original, clip);
+        hidden.setPath(subject, clip);
+        content.op(hidden, Region.Op.DIFFERENCE);
+        return simplify(content.getBoundaryPath(), .5f);
+    }
+
     static Path simplify(Path source, float tolerance) {
         float[] points = source.approximate(.1f);
         Path result = new Path();

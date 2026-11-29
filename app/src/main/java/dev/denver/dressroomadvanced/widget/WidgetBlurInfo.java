@@ -49,19 +49,23 @@ final class WidgetBlurInfo {
         return clip == null ? null : (Path) clip.get(info);
     }
 
+    Path baseShape(Object info, float width, float height) throws ReflectiveOperationException {
+        Path original = path(info);
+        if (original != null) return new Path(original);
+        Path result = new Path();
+        float tl = corner(info, "mCornerRadiusTL"), tr = corner(info, "mCornerRadiusTR");
+        float br = corner(info, "mCornerRadiusBR"), bl = corner(info, "mCornerRadiusBL");
+        result.addRoundRect(
+                new RectF(0, 0, width, height),
+                new float[] {tl, tl, tr, tr, br, br, bl, bl},
+                Path.Direction.CW);
+        return result;
+    }
+
     Path visible(Object info, float width, float height, Path subject)
             throws ReflectiveOperationException {
-        Path original = path(info);
-        Path result = original == null ? new Path() : new Path(original);
-        if (original == null) {
-            float tl = corner(info, "mCornerRadiusTL"), tr = corner(info, "mCornerRadiusTR");
-            float br = corner(info, "mCornerRadiusBR"), bl = corner(info, "mCornerRadiusBL");
-            result.addRoundRect(
-                    new RectF(0, 0, width, height),
-                    new float[] {tl, tl, tr, tr, br, br, bl, bl},
-                    Path.Direction.CW);
-        }
-        return subject == null ? result : DepthGeometry.subtract(result, subject);
+        Path result = baseShape(info, width, height);
+        return subject == null ? result : DepthGeometry.subtractFast(result, subject);
     }
 
     private float corner(Object info, String name) throws ReflectiveOperationException {

@@ -955,6 +955,127 @@ public final class Mod9ExtrasContractsTest {
         }
     }
 
+    private static void verifyLiveWallpaperBlurAndCaptureContracts(Path tempRoot) throws Exception {
+        check(
+                LiveWallpaperBlur.effectiveWallpaperSupportsBlur(true, false)
+                        && LiveWallpaperBlur.effectiveWallpaperSupportsBlur(true, true)
+                        && LiveWallpaperBlur.effectiveWallpaperSupportsBlur(false, true)
+                        && !LiveWallpaperBlur.effectiveWallpaperSupportsBlur(false, false),
+                "WallpaperSupportsBlur truth table mismatch");
+        check(
+                LiveWallpaperBlur.shouldApplyWidgetFallback(false, null, null, true)
+                        && !LiveWallpaperBlur.shouldApplyWidgetFallback(true, null, null, true)
+                        && !LiveWallpaperBlur.shouldApplyWidgetFallback(false, "TYPE", null, true)
+                        && !LiveWallpaperBlur.shouldApplyWidgetFallback(false, null, 1, true)
+                        && !LiveWallpaperBlur.shouldApplyWidgetFallback(false, null, null, false),
+                "3rd-party live wallpaper widget blur fallback truth table mismatch");
+        check(
+                EditorWallpaperSource.preferWindowBlurForPreview(true)
+                        && !EditorWallpaperSource.preferWindowBlurForPreview(false),
+                "Live SurfaceView preview must keep Window blur mode");
+        int[] capped = LiveSubject.capturedFrameSize(3120, 1440);
+        check(
+                capped[0] == 1440 && capped[1] == 665,
+                "Captured frame size cap mismatch: " + capped[0] + "x" + capped[1]);
+        int[] small = LiveSubject.capturedFrameSize(720, 1280);
+        check(
+                small[0] == 720 && small[1] == 1280,
+                "Small viewport should not upscale: " + small[0] + "x" + small[1]);
+
+        Map<String, String> src = new LinkedHashMap<>();
+        src.put(
+                "com/samsung/android/lockscreen/editor/item/domain/entity/item/clock/WallpaperSupportsBlurData.java",
+                "package com.samsung.android.lockscreen.editor.item.domain.entity.item.clock;\n"
+                        + "public final class WallpaperSupportsBlurData {\n"
+                        + "    private boolean wallpaperSupportsBlur;\n"
+                        + "    public boolean getWallpaperSupportsBlur() { return wallpaperSupportsBlur; }\n"
+                        + "    public boolean component1() { return wallpaperSupportsBlur; }\n"
+                        + "    public void setWallpaperSupportsBlur(boolean v) { wallpaperSupportsBlur = v; }\n"
+                        + "}\n");
+        src.put(
+                "com/samsung/android/lockscreen/editor/item/domain/entity/profile/sublauncher/SubProfileData.java",
+                "package com.samsung.android.lockscreen.editor.item.domain.entity.profile.sublauncher;\n"
+                        + "public final class SubProfileData {\n"
+                        + "    public void setWallpaperSupportsBlur(boolean v) {}\n"
+                        + "}\n");
+        src.put(
+                "aod/SubBlurCtrl.java",
+                "package aod;\n"
+                        + "public final class SubBlurCtrl {\n"
+                        + "    public final boolean a(int clockType, boolean blur, boolean supportsBlur, boolean minBat) {\n"
+                        + "        return supportsBlur && blur && !minBat;\n"
+                        + "    }\n"
+                        + "}\n");
+        src.put(
+                "com/samsung/android/app/facewidget/complication/BlurEffectManager.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.content.Context;\n"
+                        + "public final class BlurEffectManager {\n"
+                        + "    private Context context;\n"
+                        + "    private boolean musicExpanded;\n"
+                        + "    private Object lastAppliedWidgetBlurType;\n"
+                        + "    private Integer lastAppliedClockColor;\n"
+                        + "    private double lastWallpaperBrightness;\n"
+                        + "    public final void changeBlurType(int clockColor) {}\n"
+                        + "    private final void applyBlurTypeIfNeeded(int clockColor, double brightness) {}\n"
+                        + "}\n");
+
+        try (URLClassLoader loader = compileFixture(tempRoot.resolve("live_blur"), src)) {
+            LiveWallpaperBlur.EditorContract editorContract =
+                    LiveWallpaperBlur.resolveEditorGates(loader);
+            check(
+                    editorContract != null
+                            && editorContract.getSupportsBlur() != null
+                            && editorContract.component1() != null
+                            && editorContract.setSupportsBlur() != null
+                            && editorContract.setSubProfileSupportsBlur() != null,
+                    "Editor live wallpaper blur gates must resolve");
+
+            DexSignatures.Body subBody =
+                    body(
+                            "Laod/SubBlurCtrl;",
+                            "a",
+                            List.of("I", "Z", "Z", "Z"),
+                            "Z",
+                            LiveWallpaperBlur.SUB_BLUR_ANCHOR,
+                            List.of());
+            Method subGate =
+                    LiveWallpaperBlur.resolveSubLauncherGate(loader, anchors -> List.of(subBody));
+            check(
+                    subGate != null && "a".equals(subGate.getName()),
+                    "SubLauncherClockBlurController wallpaper blur gate must resolve structurally");
+            check(
+                    LiveWallpaperBlur.resolveSubLauncherGate(loader, anchors -> List.of()) == null,
+                    "Absent SubLauncher gate must return null cleanly");
+            fails(
+                    () ->
+                            LiveWallpaperBlur.resolveSubLauncherGate(
+                                    loader, anchors -> List.of(subBody, subBody)),
+                    NoSuchMethodException.class,
+                    "Ambiguous SubLauncher blur gate must fail closed");
+
+            LiveWallpaperBlur.WidgetFallbackContract widgetContract =
+                    LiveWallpaperBlur.resolveWidgetFallback(loader);
+            check(
+                    widgetContract != null
+                            && "changeBlurType".equals(widgetContract.changeBlurType().getName())
+                            && "applyBlurTypeIfNeeded"
+                                    .equals(widgetContract.applyBlurTypeIfNeeded().getName()),
+                    "BlurEffectManager fallback contract must resolve");
+        }
+
+        // Absent classes must degrade cleanly to null without throwing
+        try (URLClassLoader empty =
+                compileFixture(tempRoot.resolve("live_blur_empty"), Map.of("x/Dummy.java", "package x; public class Dummy {}"))) {
+            check(
+                    LiveWallpaperBlur.resolveEditorGates(empty) == null,
+                    "Missing editor blur classes must return null");
+            check(
+                    LiveWallpaperBlur.resolveWidgetFallback(empty) == null,
+                    "Missing BlurEffectManager must return null");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path tempRoot = Files.createTempDirectory("mod9-extras-contracts-");
         try {
@@ -965,6 +1086,7 @@ public final class Mod9ExtrasContractsTest {
             verifyNowBriefStyleBoxBlurContract(tempRoot);
             verifyWidgetClickBlockContracts(tempRoot);
             verifyDigitAlignmentAndLabsContracts(tempRoot);
+            verifyLiveWallpaperBlurAndCaptureContracts(tempRoot);
             System.out.println("Mod9 extras contracts: " + checks + " checks passed");
         } finally {
             deleteTree(tempRoot);

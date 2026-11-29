@@ -5,8 +5,11 @@ import android.os.Bundle;
 import org.json.JSONObject;
 
 final class DepthMetadata {
-    static final String SOURCE = "depthSourceMask", FINGERPRINT = "depthSourceFingerprint";
-    static final String[] BLOBS = {"depthMask", SOURCE};
+    static final String SOURCE = "depthSourceMask",
+            FINGERPRINT = "depthSourceFingerprint",
+            VIDEO_TRACK = "depthVideoTrack",
+            DYNAMIC = "depthDynamic";
+    static final String[] BLOBS = {"depthMask", SOURCE, VIDEO_TRACK};
 
     static void copy(Bundle from, Bundle to) {
         if (from == null) return;
@@ -14,20 +17,25 @@ final class DepthMetadata {
                 new String[] {
                     SOURCE,
                     SOURCE + "Ref",
+                    VIDEO_TRACK,
+                    VIDEO_TRACK + "Ref",
                     "depthSourceFingerprint",
                     "depthSourceVersion",
-                    "depthImageKey"
+                    "depthImageKey",
+                    DYNAMIC
                 }) {
             Object value = from.get(field);
             if (value instanceof byte[] bytes) to.putByteArray(field, bytes.clone());
             else if (value instanceof String text) to.putString(field, text);
             else if (value instanceof Integer number) to.putInt(field, number);
+            else if (value instanceof Boolean flag) to.putBoolean(field, flag);
         }
     }
 
     static void write(JSONObject json, Bundle data) throws org.json.JSONException {
         if (data.containsKey("depthImageKey"))
             json.put("depthImageKey", data.getString("depthImageKey", ""));
+        if (data.containsKey(DYNAMIC)) json.put(DYNAMIC, data.getBoolean(DYNAMIC));
         for (String field : BLOBS) {
             String reference = data.getString(field + "Ref");
             byte[] bytes = data.getByteArray(field);
@@ -46,6 +54,7 @@ final class DepthMetadata {
     static void read(JSONObject json, Bundle data) throws org.json.JSONException {
         if (json.has("depthImageKey"))
             data.putString("depthImageKey", json.getString("depthImageKey"));
+        if (json.has(DYNAMIC)) data.putBoolean(DYNAMIC, json.optBoolean(DYNAMIC));
         for (String field : BLOBS) {
             String reference = json.optString(field + "Ref", "");
             if (!reference.isEmpty()) data.putString(field + "Ref", reference);

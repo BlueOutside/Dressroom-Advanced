@@ -27,7 +27,7 @@ public final class ExtrasPreferences {
     static final String[] DEFAULT_TRUE_FLAGS = {
         ClockInlineSeconds.KEY, LiveCoverController.WIFI_ONLY, "lockscreenLyrics",
         "lyricsSyncedHighlight", NowBarAodOption.ENABLED_KEY,
-        AodTweaks.LOW_LIGHT_SHOW_DATE, AodTweaks.LOW_LIGHT_BURN_IN
+        AodTweaks.LOW_LIGHT_SHOW_DATE, AodTweaks.LOW_LIGHT_BURN_IN, LiveNpuDepth.KEY
     };
 
     private ExtrasPreferences() {}

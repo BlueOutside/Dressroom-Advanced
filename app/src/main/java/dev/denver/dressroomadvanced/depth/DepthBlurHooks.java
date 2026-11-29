@@ -2,11 +2,15 @@ package dev.denver.dressroomadvanced;
 
 import android.graphics.Path;
 import android.graphics.PointF;
+import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
@@ -14,14 +18,66 @@ final class DepthBlurHooks {
     private static final Set<ClassLoader> installed =
             Collections.newSetFromMap(new WeakHashMap<>());
     private static final ThreadLocal<Scope> current = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> fastClockSubmitting =
+            ThreadLocal.withInitial(() -> false);
     private static final Set<View> verified = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<View, FastClockState> fastStates =
+            Collections.synchronizedMap(new WeakHashMap<>());
+
+    private static volatile boolean loggedFastClipActive;
+    private static volatile boolean setClipPathLookedUp;
+    private static volatile Method backgroundBlurSetClipPath;
+    private static volatile boolean fallbackBlurLookedUp;
+    private static volatile WidgetBlurInfo fallbackBlurInfo;
+    private static volatile Method fallbackSetBlurInfo;
+
+    static final class FastClockTarget {
+        final PointF origin;
+        final Path originalPath;
+        final Object originalKey;
+
+        FastClockTarget(PointF origin, Path originalPath, Object originalKey) {
+            this.origin = origin;
+            this.originalPath = originalPath;
+            this.originalKey = originalKey;
+        }
+    }
+
+    private static final class FastClockState {
+        final WeakReference<View> host;
+        final PointF origin;
+        final Path originalPath;
+        final float[] originalShape;
+        final Object originalKey;
+        final Object baseBlurInfo;
+        final boolean editor;
+
+        FastClockState(
+                View host,
+                PointF origin,
+                Path originalPath,
+                float[] originalShape,
+                Object originalKey,
+                Object baseBlurInfo,
+                boolean editor) {
+            this.host = new WeakReference<>(host);
+            this.origin = new PointF(origin.x, origin.y);
+            this.originalPath = originalPath;
+            this.originalShape = originalShape;
+            this.originalKey = originalKey;
+            this.baseBlurInfo = baseBlurInfo;
+            this.editor = editor;
+        }
+    }
 
     private static final class Scope {
         final Object strategy;
         final View clock;
         final android.widget.ImageView icon;
         final Object weather;
+        ViewGroup host;
         PointF origin;
+        Path originalPath;
 
         Scope(Object strategy, View clock, android.widget.ImageView icon, Object weather) {
             this.strategy = strategy;
@@ -37,10 +93,198 @@ final class DepthBlurHooks {
         return installed.contains(loader);
     }
 
+    static boolean isFastClockBlurSubmitting() {
+        return Boolean.TRUE.equals(fastClockSubmitting.get());
+    }
+
+    static FastClockTarget fastClockTarget(View clock) {
+        if (clock == null) return null;
+        FastClockState state = fastStates.get(clock);
+        if (state == null || state.originalPath == null) return null;
+        View host = state.host.get();
+        if (host == null || !host.isAttachedToWindow()) return null;
+        if (!BlurAppearance.hasWindowDrawable(host) && state.baseBlurInfo == null) return null;
+        return new FastClockTarget(state.origin, state.originalPath, state.originalKey);
+    }
+
     static void clockBlurSubmitted(View host, Object info) {
-        if (info == null || !"lock_clock_blur".equals(host.getTag())) return;
+        if (host == null || !WidgetDepthBlur.isClockBlurHost(host)) return;
         Scope scope = current.get();
-        if (scope != null) ClockBlurMotion.submitted(scope.clock);
+        if (info == null) {
+            if (scope != null && scope.clock != null) fastStates.remove(scope.clock);
+            return;
+        }
+        if ("lock_clock_blur".equals(host.getTag()) && scope != null) {
+            ClockBlurMotion.submitted(scope.clock);
+        }
+        if (scope == null || scope.clock == null || scope.origin == null || scope.originalPath == null) {
+            return;
+        }
+        boolean isEditor = "lock_clock_blur_on_lockeditor".equals(host.getTag());
+        FastClockState prev = fastStates.get(scope.clock);
+        float[] shape = scope.originalPath.approximate(0.5f);
+        boolean sameGeometry =
+                prev != null
+                        && prev.origin.x == scope.origin.x
+                        && prev.origin.y == scope.origin.y
+                        && Arrays.equals(prev.originalShape, shape);
+        Object originalKey = sameGeometry ? prev.originalKey : new Object();
+        Object clonedInfo = cloneBlurInfoSafe(info);
+        fastStates.put(
+                scope.clock,
+                new FastClockState(
+                        host,
+                        scope.origin,
+                        sameGeometry ? prev.originalPath : scope.originalPath,
+                        sameGeometry ? prev.originalShape : shape,
+                        originalKey,
+                        clonedInfo,
+                        isEditor));
+        if (!sameGeometry) {
+            if (isEditor) {
+                EditorVideoDepthPreview.onBlurTargetUpdated();
+            } else {
+                BuiltInVideoDepthSync.onBlurTargetUpdated();
+            }
+        }
+    }
+
+    /**
+     * Updates the clock blur layer's clip path synchronously inside {@code Choreographer.doFrame}
+     * without invoking Samsung's full {@code setClockTextBlur()} rebuild pipeline.
+     *
+     * @return {@code true} if the live blur clip was updated directly, or {@code false} if the
+     *     caller should fall back to {@code setClockTextBlur()}.
+     */
+    static boolean updateDynamicClockBlur(View clock) {
+        if (clock == null) return false;
+        FastClockState state = fastStates.get(clock);
+        if (state == null) return false;
+        View host = state.host.get();
+        if (host == null || !host.isAttachedToWindow()) {
+            fastStates.remove(clock);
+            return false;
+        }
+        if (ClockBlurSync.pending(clock) || ClockBlurMotion.outgoing(clock)) return false;
+
+        boolean hasWindowDrawable = BlurAppearance.hasWindowDrawable(host);
+        if (!hasWindowDrawable && state.baseBlurInfo == null) return false;
+        // Editor canvas mode (mode == 2) renders into a captured bitmap, not BackgroundBlurDrawable.
+        if (state.editor && !hasWindowDrawable) return false;
+
+        Path visible =
+                DepthEffects.resolveDynamicClockBlurPath(
+                        clock,
+                        state.origin.x,
+                        state.origin.y,
+                        state.originalPath,
+                        state.originalKey);
+        if (visible == null) return false;
+
+        if (visible.isEmpty()) {
+            if (host.getVisibility() != View.INVISIBLE) host.setVisibility(View.INVISIBLE);
+            return true;
+        }
+        if (host.getVisibility() != View.VISIBLE) host.setVisibility(View.VISIBLE);
+
+        // Primary path: update BackgroundBlurDrawable.mClipPath directly (4 instructions, ~0.05 ms).
+        if (hasWindowDrawable && trySetBackgroundBlurClipPath(host, visible)) {
+            logFastClipOnce("BackgroundBlurDrawable.setClipPath");
+            return true;
+        }
+
+        // Secondary fast path: clone SemBlurInfo with new mClipPath and invoke View.semSetBlurInfo
+        // directly (bypasses ClockBlurManager / ClockBlurSync while using public SDK/TEST-API).
+        if (state.baseBlurInfo != null && ensureFallbackBlur()) {
+            try {
+                int prevAlpha =
+                        hasWindowDrawable && host.getBackground() != null
+                                ? host.getBackground().getAlpha()
+                                : -1;
+                Object clipped = fallbackBlurInfo.clipped(state.baseBlurInfo, visible);
+                fastClockSubmitting.set(true);
+                try {
+                    fallbackSetBlurInfo.invoke(host, clipped);
+                } finally {
+                    fastClockSubmitting.set(false);
+                }
+                if (prevAlpha >= 0
+                        && prevAlpha < 255
+                        && BlurAppearance.hasWindowDrawable(host)
+                        && host.getBackground().getAlpha() != prevAlpha) {
+                    host.getBackground().setAlpha(prevAlpha);
+                }
+                logFastClipOnce("SemBlurInfo.mClipPath");
+                return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static void logFastClipOnce(String mode) {
+        if (!loggedFastClipActive) {
+            loggedFastClipActive = true;
+            android.util.Log.i(
+                    DressroomModule.TAG, "Direct 60fps clock blur fast-clip active (" + mode + ")");
+        }
+    }
+
+    static boolean trySetBackgroundBlurClipPath(View host, Path clip) {
+        if (host == null || !BlurAppearance.hasWindowDrawable(host)) return false;
+        Drawable bg = host.getBackground();
+        Method setClip = resolveBackgroundBlurSetClipPath(bg.getClass());
+        if (setClip == null) return false;
+        try {
+            setClip.invoke(bg, clip);
+            return true;
+        } catch (Throwable ignored) {
+            backgroundBlurSetClipPath = null;
+            return false;
+        }
+    }
+
+    private static Method resolveBackgroundBlurSetClipPath(Class<?> drawableClass) {
+        if (!setClipPathLookedUp) {
+            setClipPathLookedUp = true;
+            try {
+                Method m = drawableClass.getDeclaredMethod("setClipPath", Path.class);
+                m.setAccessible(true);
+                backgroundBlurSetClipPath = m;
+            } catch (Throwable ignored) {
+                backgroundBlurSetClipPath = null;
+            }
+        }
+        return backgroundBlurSetClipPath;
+    }
+
+    private static boolean ensureFallbackBlur() {
+        if (!fallbackBlurLookedUp) {
+            fallbackBlurLookedUp = true;
+            try {
+                Class<?> infoClass = Class.forName("android.view.SemBlurInfo");
+                WidgetBlurInfo info = new WidgetBlurInfo(infoClass);
+                if (info.supportsPathClip()) {
+                    Method setter = View.class.getDeclaredMethod("semSetBlurInfo", infoClass);
+                    setter.setAccessible(true);
+                    fallbackBlurInfo = info;
+                    fallbackSetBlurInfo = setter;
+                }
+            } catch (Throwable ignored) {
+                fallbackBlurInfo = null;
+                fallbackSetBlurInfo = null;
+            }
+        }
+        return fallbackBlurInfo != null && fallbackSetBlurInfo != null;
+    }
+
+    private static Object cloneBlurInfoSafe(Object info) {
+        if (info == null || !ensureFallbackBlur()) return null;
+        try {
+            return fallbackBlurInfo.copy(info);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     static synchronized void install(DressroomModule module, Class<?> base) {
@@ -103,8 +347,10 @@ final class DepthBlurHooks {
                                         if (scope != null && scope.strategy == chain.getThisObject()
                                                 && chain.getArg(0) instanceof ViewGroup host
                                                 && result instanceof PointF point
-                                                && Float.isFinite(point.x) && Float.isFinite(point.y))
+                                                && Float.isFinite(point.x) && Float.isFinite(point.y)) {
+                                            scope.host = host;
                                             scope.origin = UnlockBlur.hostOrigin(scope.clock, host, point);
+                                        }
                                         return result;
                                     }));
             handles.add(
@@ -118,6 +364,7 @@ final class DepthBlurHooks {
                                         Path original = UnlockBlur.liveClockPath(
                                                 scope.clock, scope.origin, scope.icon, scope.weather,
                                                 supplied, glyphOutline);
+                                        scope.originalPath = original == null ? null : new Path(original);
                                         Path visible = original;
                                         try {
                                             MediaFullscreenExtras.clockPath(
@@ -171,7 +418,10 @@ final class DepthBlurHooks {
                                             return chain.proceed();
                                         }
                                         Object result = chain.proceed();
-                                        if (clock != null) MediaFullscreenExtras.clockPath(clock, 0, 0, null);
+                                        if (clock != null) {
+                                            fastStates.remove(clock);
+                                            MediaFullscreenExtras.clockPath(clock, 0, 0, null);
+                                        }
                                         return result;
                                     }));
             module.deoptimize(clear);

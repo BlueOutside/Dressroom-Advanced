@@ -151,3 +151,29 @@ models its installed draw hook; a standalone app_process has no Xposed dispatche
 The preview7 motion-policy experiment was removed after the focused player trace
 identified the module fullscreen handoff instead. No temporary DRBlurState or
 DRClockAudit trace code remains in the production tree.
+
+### Fullscreen media blur return (2026-11-29)
+
+Reported on a static wallpaper with the fullscreen-cover player: widget blur
+backgrounds remained absent after collapsing the player. The fast drawable clip
+path can temporarily make a fully covered surface INVISIBLE and records that
+ownership in `fastHidden`. A subsequent native `semSetBlurInfo(null)` discarded
+the ownership flag without restoring visibility. Later non-null requests could
+therefore rebuild blur on a still-invisible surface.
+
+Native-clear cleanup now releases a cover-owned INVISIBLE state before forgetting
+the request and clip caches. Unowned INVISIBLE, native GONE and native alpha are
+preserved; no stale blur request is replayed. The NPU/video depth implementation
+and native media animation remain unchanged.
+
+Validation: signed 2.0.6-widget-blur-return preview built; all 33 JVM suites passed.
+On the connected One UI 9 phone, WidgetMediaBlurReturnProbe passed eight checks,
+WidgetDepthClipProbe passed 19 and BlurAppearanceProbe passed 95. Two additional
+detached-view placement probes could not execute placement because the current
+placement path requires shown views; these are not passing coverage for this
+change. The full Android runner also has a pre-existing MediaReturnProbe compile
+mismatch with the current manualHeights API, so the three passing probes used a
+targeted harness. Preview installed and SystemUI reloaded; the user confirmed
+the fullscreen open/close widget-background regression is fixed. Layout checks
+and diff whitespace checks passed. The repository text check still flags existing
+em dashes in AOD_9_ALIASES.md, HIDDEN_FEATURES.md and JADX_RENAME_LOG.md.

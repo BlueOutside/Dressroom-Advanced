@@ -219,4 +219,11 @@ final class WidgetPreferences {
         byte[] mask = widgets.getByteArray("depthMask");
         return mask != null ? mask : clock == null ? null : clock.getByteArray("depthMask");
     }
+
+    static Bundle depthSource(Bundle widgets, Bundle clock) {
+        if (widgets.getInt("depth") == 0 && clock != null) return clock;
+        if (widgets.getByteArray(DepthMetadata.VIDEO_TRACK) != null
+                || widgets.getBoolean(DepthMetadata.DYNAMIC)) return widgets;
+        return clock != null ? clock : widgets;
+    }
 }

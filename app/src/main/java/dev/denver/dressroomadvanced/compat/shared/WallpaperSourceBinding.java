@@ -15,13 +15,27 @@ import java.util.Set;
 
 /** Resolves the editor's active wallpaper controller and {@code EditorData} source slot. */
 final class WallpaperSourceBinding {
-    record Source(Object data, String key, boolean image, boolean effectApplied, String externalUri) {
+    record Source(
+            Object data,
+            String key,
+            boolean image,
+            boolean effectApplied,
+            String externalUri,
+            boolean capturable) {
         Source(Object data, String key, boolean image) {
-            this(data, key, image, false, "");
+            this(data, key, image, false, "", false);
         }
 
         Source(Object data, String key, boolean image, boolean effectApplied) {
-            this(data, key, image, effectApplied, "");
+            this(data, key, image, effectApplied, "", false);
+        }
+
+        Source(Object data, String key, boolean image, boolean effectApplied, String externalUri) {
+            this(data, key, image, effectApplied, externalUri, false);
+        }
+
+        boolean depthEligible() {
+            return (image || capturable) && key != null && !key.isEmpty();
         }
     }
 
@@ -414,6 +428,7 @@ final class WallpaperSourceBinding {
         int parent = parentType == null ? type : ((Number) parentType.invoke(data)).intValue();
         boolean cover = Boolean.TRUE.equals(optionalCall(data, "getIsCover"));
         boolean imageType = DepthSourcePolicy.image(type, parent, cover);
+        boolean capturableType = DepthSourcePolicy.capturable(type, parent, cover);
 
         String key = nonEmpty(Reflect.call(data, "getOriginalUri"));
         if (key.isEmpty()) key = nonEmpty(Reflect.call(data, "getUri"));
@@ -423,12 +438,11 @@ final class WallpaperSourceBinding {
         if (key.isEmpty()) key = nonEmpty(optionalCall(data, "getPreviewPath"));
         if (key.isEmpty()) key = nonEmpty(optionalCall(data, "getFileName"));
         if (key.isEmpty() && type == 402) {
-            String weatherId = nonEmpty(optionalCall(data, "getWeatherId"));
-            if (!weatherId.isEmpty()
-                    && !"-1".equals(weatherId)
-                    && !"null".equalsIgnoreCase(weatherId)) {
-                key = "weather:" + weatherId;
-            }
+            String weatherId = validId(optionalCall(data, "getWeatherId"));
+            if (!weatherId.isEmpty()) key = "weather:" + weatherId;
+        }
+        if (key.isEmpty() && capturableType) {
+            key = nonStaticKey(data, type, parent);
         }
         boolean effectApplied = Boolean.TRUE.equals(optionalCall(data, "isApplyEffect"));
         if (!effectApplied) {
@@ -438,8 +452,85 @@ final class WallpaperSourceBinding {
             }
         }
         if (imageType && key.isEmpty()) return null;
-        return new Source(data, key, imageType && !key.isEmpty(), effectApplied,
-                imageType ? nonEmpty(optionalCall(data, "getExternalOriginalUri")) : "");
+        return new Source(
+                data,
+                key,
+                imageType && !key.isEmpty(),
+                effectApplied,
+                imageType ? nonEmpty(optionalCall(data, "getExternalOriginalUri")) : "",
+                capturableType && !key.isEmpty());
+    }
+
+    static String nonStaticKey(Object data, int type, int parent)
+            throws ReflectiveOperationException {
+        for (String getter :
+                new String[] {
+                    "getVideoEditingPath",
+                    "getVideoOriginalFilePath",
+                    "getVideoOriginGifFilePath",
+                    "getVideoPreviewBgPath",
+                    "getMotionPhotoPath",
+                    "getMotionPhotoUri",
+                    "getLivePreviewFilePath",
+                    "getDownloadedContentFilePath"
+                }) {
+            String value = nonEmpty(optionalCall(data, getter));
+            if (!value.isEmpty()) return value;
+        }
+        String liveContentId = validId(optionalCall(data, "getLiveContentId"));
+        if (!liveContentId.isEmpty()) return "live:" + liveContentId;
+        String componentString = nonEmpty(optionalCall(data, "getComponentNameString"));
+        if (!componentString.isEmpty()) return "component:" + componentString;
+        Object component = optionalCall(data, "getComponentName");
+        if (component != null) {
+            String flattened = nonEmpty(optionalCall(component, "flattenToShortString"));
+            if (flattened.isEmpty()) flattened = nonEmpty(component);
+            if (!flattened.isEmpty()) return "component:" + flattened;
+        }
+        Object liveInfo = optionalCall(data, "getLiveWallpaperInfo");
+        if (liveInfo != null) {
+            Object infoComponent = optionalCall(liveInfo, "getComponent");
+            String flattened =
+                    infoComponent == null
+                            ? ""
+                            : nonEmpty(optionalCall(infoComponent, "flattenToShortString"));
+            if (flattened.isEmpty()) flattened = nonEmpty(infoComponent);
+            if (!flattened.isEmpty()) return "liveinfo:" + flattened;
+        }
+        String contentId = validId(optionalCall(data, "getContentId"));
+        if (!contentId.isEmpty()) return "content:" + contentId;
+        String multiPackUri = nonEmpty(optionalCall(data, "getMultiPackUri"));
+        if (!multiPackUri.isEmpty()) return "multipack:" + multiPackUri;
+        Object multiPackList = optionalCall(data, "getMultiPackUriList");
+        if (multiPackList instanceof List<?> items && !items.isEmpty()) {
+            StringBuilder joined = new StringBuilder("multipack:");
+            for (Object item : items) {
+                String value = nonEmpty(item);
+                if (!value.isEmpty()) {
+                    if (joined.length() > 10) joined.append('|');
+                    joined.append(value);
+                }
+            }
+            if (joined.length() > 10) return joined.toString();
+        }
+        String downloadedKey = validId(optionalCall(data, "getDownloadedContentKey"));
+        if (!downloadedKey.isEmpty()) return "download:" + downloadedKey;
+        String downloadedPkg = validId(optionalCall(data, "getDownloadedContentPkgName"));
+        if (!downloadedPkg.isEmpty()) return "downloadpkg:" + downloadedPkg;
+        String gradientTheme = validId(optionalCall(data, "getGradientTheme"));
+        String gradientStyle = validId(optionalCall(data, "getGradientStyle"));
+        if (!gradientTheme.isEmpty() || !gradientStyle.isEmpty()) {
+            return "gradient:" + gradientTheme + ":" + gradientStyle;
+        }
+        String callingPkg = validId(optionalCall(data, "getLiveCallingPkg"));
+        if (!callingPkg.isEmpty()) return "livepkg:" + callingPkg;
+        return type > 0 ? "subtype:" + type + ":" + parent : "";
+    }
+
+    private static String validId(Object value) {
+        String text = nonEmpty(value);
+        if (text.isEmpty() || "-1".equals(text) || "null".equalsIgnoreCase(text)) return "";
+        return text;
     }
 
     private static Object optionalCall(Object target, String name)

@@ -1066,6 +1066,167 @@ public final class DepthContractsTest {
         }
     }
 
+    private static void verifyNonStaticSourceContracts(Path tempRoot) throws Exception {
+        Map<String, String> src = commonDressroomSources();
+        src.put(
+                "com/samsung/android/app/dressroom/data/profile/wallpaper/EditorData.java",
+                "package com.samsung.android.app.dressroom.data.profile.wallpaper;\n"
+                        + "import android.net.Uri;\n"
+                        + "import java.util.List;\n"
+                        + "public class EditorData {\n"
+                        + "    public Uri originalUri;\n"
+                        + "    public Uri uri;\n"
+                        + "    public String path;\n"
+                        + "    public int subType;\n"
+                        + "    public int parentSubType;\n"
+                        + "    public String videoEditingPath;\n"
+                        + "    public String videoOriginalFilePath;\n"
+                        + "    public String videoOriginGifFilePath;\n"
+                        + "    public String liveContentId;\n"
+                        + "    public String componentNameString;\n"
+                        + "    public String gradientTheme;\n"
+                        + "    public String gradientStyle;\n"
+                        + "    public List<String> multiPackUriList;\n"
+                        + "    public Uri getOriginalUri() { return originalUri; }\n"
+                        + "    public Uri getUri() { return uri; }\n"
+                        + "    public String getStorageFilePath() { return path; }\n"
+                        + "    public int getWallpaperSubType() { return subType; }\n"
+                        + "    public int getWallpaperParentSubType() { return parentSubType; }\n"
+                        + "    public String getVideoEditingPath() { return videoEditingPath; }\n"
+                        + "    public String getVideoOriginalFilePath() { return videoOriginalFilePath; }\n"
+                        + "    public String getVideoOriginGifFilePath() { return videoOriginGifFilePath; }\n"
+                        + "    public String getLiveContentId() { return liveContentId; }\n"
+                        + "    public String getComponentNameString() { return componentNameString; }\n"
+                        + "    public String getGradientTheme() { return gradientTheme; }\n"
+                        + "    public String getGradientStyle() { return gradientStyle; }\n"
+                        + "    public List<String> getMultiPackUriList() { return multiPackUriList; }\n"
+                        + "}\n");
+        src.put(
+                "com/nonstatic/Ctrl.java",
+                "package com.nonstatic;\n"
+                        + "import com.samsung.android.app.dressroom.data.profile.wallpaper.EditorData;\n"
+                        + "public class Ctrl {\n"
+                        + "    public EditorData slot;\n"
+                        + "    public void setSlot(EditorData d) { this.slot = d; }\n"
+                        + "}\n");
+        src.put(
+                "com/nonstatic/Host.java",
+                "package com.nonstatic;\n" + "public class Host { public Ctrl ctrl = new Ctrl(); }\n");
+        src.put(
+                "com/nonstatic/Entry.java",
+                "package com.nonstatic;\n" + "public class Entry { public Host host = new Host(); }\n");
+        src.put(
+                "com/samsung/android/app/dressroom/presentation/preview/activity/EditBaseActivity.java",
+                "package com.samsung.android.app.dressroom.presentation.preview.activity;\n"
+                        + "public class EditBaseActivity { public com.nonstatic.Entry entry = new com.nonstatic.Entry(); }\n");
+
+        WallpaperSourceBinding.DexResolver emptyDex =
+                new WallpaperSourceBinding.DexResolver() {
+                    @Override
+                    public List<DexSignatures.Body> find(Set<String> anchors) {
+                        return List.of();
+                    }
+
+                    @Override
+                    public DexSignatures.Body body(Method method) {
+                        throw new UnsupportedOperationException("No DEX bodies");
+                    }
+                };
+
+        try (URLClassLoader loader = compileFixture(tempRoot.resolve("nonstatic"), src)) {
+            WallpaperSourceBinding binding = new WallpaperSourceBinding(loader, false, emptyDex);
+            Object activity =
+                    loader.loadClass(
+                                    "com.samsung.android.app.dressroom.presentation.preview.activity.EditBaseActivity")
+                            .getDeclaredConstructor()
+                            .newInstance();
+            Object entry = activity.getClass().getField("entry").get(activity);
+            Object host = entry.getClass().getField("host").get(entry);
+            Object ctrl = host.getClass().getField("ctrl").get(host);
+            Object data = binding.dataType.getDeclaredConstructor().newInstance();
+            binding.changed.invoke(ctrl, data);
+
+            // Video wallpaper (subType=8)
+            binding.dataType.getField("subType").setInt(data, 8);
+            binding.dataType.getField("videoEditingPath").set(data, "/data/video_edit.mp4");
+            WallpaperSourceBinding.Source video = binding.read(activity);
+            check(
+                    video != null
+                            && !video.image()
+                            && video.capturable()
+                            && video.depthEligible()
+                            && "/data/video_edit.mp4".equals(video.key()),
+                    "Video wallpaper must resolve as capturable depth source");
+
+            // Interactive/live wallpaper (subType=10) via liveContentId
+            binding.dataType.getField("videoEditingPath").set(data, "");
+            binding.dataType.getField("subType").setInt(data, 10);
+            binding.dataType.getField("liveContentId").set(data, "galaxy_live_01");
+            WallpaperSourceBinding.Source live = binding.read(activity);
+            check(
+                    live != null
+                            && !live.image()
+                            && live.capturable()
+                            && live.depthEligible()
+                            && "live:galaxy_live_01".equals(live.key()),
+                    "Live wallpaper must resolve liveContentId key");
+
+            // 3rd-party WallpaperService via componentNameString
+            binding.dataType.getField("liveContentId").set(data, "-1");
+            binding.dataType.getField("componentNameString").set(data, "com.example/.LiveService");
+            WallpaperSourceBinding.Source thirdParty = binding.read(activity);
+            check(
+                    thirdParty != null
+                            && thirdParty.depthEligible()
+                            && "component:com.example/.LiveService".equals(thirdParty.key()),
+                    "3rd-party live wallpaper must resolve componentNameString key");
+
+            // Daily gradient (subType=11)
+            binding.dataType.getField("componentNameString").set(data, "");
+            binding.dataType.getField("subType").setInt(data, 11);
+            binding.dataType.getField("gradientTheme").set(data, "sunset");
+            binding.dataType.getField("gradientStyle").set(data, "radial");
+            WallpaperSourceBinding.Source gradient = binding.read(activity);
+            check(
+                    gradient != null
+                            && gradient.depthEligible()
+                            && "gradient:sunset:radial".equals(gradient.key()),
+                    "Daily gradient must resolve theme+style key");
+
+            // Multipack URI list (subType=5)
+            binding.dataType.getField("gradientTheme").set(data, "");
+            binding.dataType.getField("gradientStyle").set(data, "");
+            binding.dataType.getField("subType").setInt(data, 5);
+            binding.dataType
+                    .getField("multiPackUriList")
+                    .set(data, List.of("content://pack/1", "content://pack/2"));
+            WallpaperSourceBinding.Source multipack = binding.read(activity);
+            check(
+                    multipack != null
+                            && multipack.depthEligible()
+                            && "multipack:content://pack/1|content://pack/2"
+                                    .equals(multipack.key()),
+                    "Multipack must resolve joined URI list key");
+
+            // Fallback subtype key when non-static metadata is empty
+            binding.dataType.getField("multiPackUriList").set(data, null);
+            binding.dataType.getField("subType").setInt(data, 13);
+            WallpaperSourceBinding.Source fallback = binding.read(activity);
+            check(
+                    fallback != null
+                            && fallback.depthEligible()
+                            && "subtype:13:0".equals(fallback.key()),
+                    "Non-static subtype fallback key must be produced");
+
+            // EditorDepthSources stability for repeated live source vs wallpaper switch
+            EditorDepthSources.State state = new EditorDepthSources.State();
+            check(!state.observe(video), "Initial video observation must not flag replacement");
+            check(!state.observe(video), "Repeated same video observation must not flag replacement");
+            check(state.observe(live), "Switching from video to live wallpaper must invalidate depth");
+            check(!state.observe(live), "Repeated same live observation must stay valid");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path tempRoot = Files.createTempDirectory("depth-contracts-");
         try {
@@ -1073,6 +1234,7 @@ public final class DepthContractsTest {
             verifySubclassPruningAndTieBreaker(tempRoot);
             verifyRenamedMultiSegmentAndWeatherHooks(tempRoot);
             verifyEffectSourceContracts(tempRoot);
+            verifyNonStaticSourceContracts(tempRoot);
         } finally {
             deleteTree(tempRoot);
         }

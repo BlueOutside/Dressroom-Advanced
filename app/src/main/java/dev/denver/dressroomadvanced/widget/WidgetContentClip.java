@@ -71,6 +71,10 @@ final class WidgetContentClip extends ViewOutlineProvider {
         view.invalidate();
     }
 
+    static void refreshIfApplied(View view) {
+        if (clips.containsKey(view)) refresh(view);
+    }
+
     @Override
     public void getOutline(View view, Outline outline) {
         Path subject = DepthEffects.localSubjectPath(view);
@@ -107,8 +111,8 @@ final class WidgetContentClip extends ViewOutlineProvider {
             visible = new Path();
             visible.addRect(left, top, right, bottom, Path.Direction.CW);
         }
-        if (subject != null) visible = DepthGeometry.subtract(visible, subject);
-        if (cover != null) visible = DepthGeometry.subtract(visible, cover);
+        if (subject != null) visible = DepthGeometry.subtractFast(visible, subject);
+        if (cover != null && !visible.isEmpty()) visible = DepthGeometry.subtractFast(visible, cover);
         DepthGeometry.outline(outline, visible);
         if (nativeOutline != null) outline.setAlpha(nativeOutline.getAlpha());
     }
