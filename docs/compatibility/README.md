@@ -180,11 +180,20 @@ Studio checks that stamp on resume as a fallback for missed/stopped-app broadcas
 fresh installs and already handled replacements do not reload hosts. Failures keep
 the installation pending and log the root result, with a retry cooldown on resume.
 
-The root command snapshots `ps` once, matches each scoped package exactly or with
-its colon process suffix, and sends TERM to those PIDs. Providers/editor/wallpaper
-precede SystemUI. A process already gone is harmless; denied kills and enumeration
-failures return nonzero. Running services restart through Android; idle activities
-load the new module on their next launch. No force-stop flag is applied.
+The root command snapshots `ps -A -o PID,ARGS` once, matches each scoped package
+exactly or with its colon process suffix, and sends TERM to those PIDs.
+Providers/editor/wallpaper precede SystemUI. A process already gone is harmless;
+denied kills and enumeration failures return nonzero. Running services restart
+through Android; idle activities load the new module on their next launch. No
+force-stop flag is applied and no `killall` is involved.
+
+`ARGS` matters: `NAME` is the fifteen-character comm on several Android 16/17
+builds, so a package comparison against it silently matched nothing and the hosts
+kept the loaded module. PIDs are selected by `awk` on the snapshot instead of a
+shell loop reading a heredoc, because mksh writes heredocs to a temporary file and
+fails under a restricted shell. A process that outlives TERM is polled for up to
+1.5 seconds and then sent KILL, and a package with no running process is reported
+as `No process for <package>` instead of being skipped quietly.
 
 Validation of `2.0.6-update-reload-fix` (`20006020`): 29 JVM suites passed, plus
 21 read-only Android update/depth checks. The Android shell tests replace `ps` and
@@ -194,3 +203,11 @@ connected One UI 9 phone automatically changed SystemUI PID 14156 to 16858,
 wallpaper PID 19592 to 16895, and the AOD provider PID 30906 to 17469. Dressroom
 and idle AOD were stopped. The success stamp was persisted; opening Studio kept
 SystemUI at PID 16858. No manual restart command was used for that test.
+
+The `ARGS`/awk rewrite of the same command ran on the connected One UI 9 phone
+with the real hosts: SystemUI 19660 to 2434, the live wallpaper 22636 to 2628 and
+the AOD provider back at 3101, while Dressroom stayed stopped until its next
+launch and ClockPack reported `No process` because it is not installed there. The
+27-check `UpdateProbe` fixtures cover scoped subprocesses, lookalike names, the
+module itself, a missing package, lingering processes escalated to KILL, denied
+kills and enumeration failure.

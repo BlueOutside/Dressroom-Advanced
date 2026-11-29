@@ -93,7 +93,8 @@ public final class UpdateProbe {
     }
 
     private static void verifyReloadShell() throws Exception {
-        String fixture = "ps() { printf '%s\\n' 'PID NAME' "
+        // TERM succeeds and the process leaves; the fixture keeps the header row and lookalikes.
+        String fixture = "ps() { printf '%s\\n' 'PID ARGS' "
                 + "'101 com.android.systemui' '102 com.android.systemui:screenshot' "
                 + "'103 com.samsung.android.app.dressroom' "
                 + "'104 com.samsung.android.app.aodservice:provider' "
@@ -101,7 +102,7 @@ public final class UpdateProbe {
                 + "'106 com.samsung.android.app.clockpack:provider' "
                 + "'107 com.samsung.android.wallpaper.live:wallpaper' "
                 + "'108 com.android.systemui.other' '109 dev.denver.dressroomadvanced'; }\n"
-                + "kill() { return 0; }\n";
+                + "kill() { case \"$1\" in -0) return 1 ;; *) return 0 ;; esac; }\n";
         ShellResult result = shell(fixture);
         check(result.exit == 0, "Scoped reload script failed: " + result.output);
         for (int pid = 101; pid <= 107; pid++)
@@ -110,16 +111,39 @@ public final class UpdateProbe {
                 "Reload matched a lookalike package or the module itself");
         check(result.output.indexOf("pid 103") < result.output.indexOf("pid 101"),
                 "SystemUI reloads before its providers");
+        check(!result.output.contains("Force-stopped"),
+                "A process that left on TERM was killed again");
+
+        // A TERM the process survives is escalated once instead of being reported as restarted.
+        ShellResult lingering = shell("""
+                ps() { printf '%s\\n' 'PID ARGS' '101 com.android.systemui'; }
+                kill() { return 0; }
+                """);
+        check(lingering.exit == 0, "Escalated reload reported failure: " + lingering.output);
+        check(lingering.output.contains("Restarted com.android.systemui (pid 101)"),
+                "Lingering process was not restarted first");
+        check(lingering.output.contains("Force-stopped com.android.systemui (pid 101)"),
+                "Lingering process survived TERM without escalation");
+
+        // A scoped package that is not running is named, not silently skipped.
+        ShellResult idle = shell("""
+                ps() { printf '%s\\n' 'PID ARGS' '101 init'; }
+                kill() { return 0; }
+                """);
+        check(idle.exit == 0, "Idle reload reported failure: " + idle.output);
+        check(idle.output.contains("No process for com.android.systemui"),
+                "Missing scoped process was not reported");
+
         check(shell("ps() { return 1; }\nkill() { return 0; }").exit != 0,
                 "Process enumeration failure reported success");
         ShellResult denied = shell("""
-                ps() { printf '%s\\n' 'PID NAME' '101 com.android.systemui'; }
+                ps() { printf '%s\\n' 'PID ARGS' '101 com.android.systemui'; }
                 kill() { if [ "$1" = '-0' ]; then return 0; else return 1; fi; }
                 """);
         check(denied.exit != 0 && denied.output.contains("Could not stop com.android.systemui"),
                 "A denied kill is silently reported as success");
         check(shell("""
-                ps() { printf '%s\\n' 'PID NAME' '101 com.android.systemui'; }
+                ps() { printf '%s\\n' 'PID ARGS' '101 com.android.systemui'; }
                 kill() { return 1; }
                 """).exit == 0, "A process that already exited is reported as a failed kill");
     }

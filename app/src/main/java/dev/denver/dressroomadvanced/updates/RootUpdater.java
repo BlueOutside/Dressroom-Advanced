@@ -43,26 +43,67 @@ final class RootUpdater {
         return "cat " + shellQuote(apkPath) + " | cmd package install -r -S " + sizeBytes + " -";
     }
 
+    /**
+     * Stops every process of the scoped host packages so they load the new module.
+     *
+     * <p>The listing asks for {@code ARGS}, the full command line, rather than {@code NAME}: NAME
+     * is the fifteen-character comm on several Android 16/17 builds, so a package match against
+     * it silently found nothing and the hosts kept the old module. PIDs come from awk instead of a
+     * shell loop reading a heredoc, because mksh needs a writable temporary directory for a
+     * heredoc and fails under a restricted shell. A process that outlives TERM is escalated to
+     * KILL instead of being reported as restarted.
+     */
     static String relaunchCommand() {
-        String packages = String.join(" ", HOOKED_PACKAGES.stream().map(RootUpdater::shellQuote).toList());
-        return "proc_list=$(ps -A -o PID,NAME) || exit 1\nfailed=0\nfor target in " + packages + "\ndo\n" + """
-                while read -r pid name; do
-                    case "$pid" in ''|*[!0-9]*) continue ;; esac
-                    case "$name" in "$target"|"$target":*)
+        String packages =
+                String.join(" ", HOOKED_PACKAGES.stream().map(RootUpdater::shellQuote).toList());
+        return """
+                proc_list=$(ps -A -o PID,ARGS) || exit 1
+                failed=0
+                pending=
+                for target in @PACKAGES@
+                do
+                    pids=$(printf '%s\\n' "$proc_list" | awk -v t="$target" '$1 ~ /^[0-9]+$/ && ($2 == t || index($2, t ":") == 1) { print $1 }')
+                    if [ -z "$pids" ]; then
+                        printf 'No process for %s\\n' "$target"
+                        continue
+                    fi
+                    for pid in $pids
+                    do
                         if kill -TERM "$pid" 2>/dev/null; then
-                            printf 'Restarted %s (pid %s)\n' "$name" "$pid"
+                            printf 'Restarted %s (pid %s)\\n' "$target" "$pid"
+                            pending="$pending $pid:$target"
                         elif kill -0 "$pid" 2>/dev/null; then
-                            printf 'Could not stop %s (pid %s)\n' "$name" "$pid"
+                            printf 'Could not stop %s (pid %s)\\n' "$target" "$pid"
                             failed=1
                         fi
-                        ;;
-                    esac
-                done <<PROCESSES
-                $proc_list
-                PROCESSES
+                    done
+                done
+                tries=0
+                while [ -n "$pending" ] && [ "$tries" -lt 6 ]
+                do
+                    sleep 0.25
+                    tries=$((tries + 1))
+                    alive=
+                    for entry in $pending
+                    do
+                        if kill -0 "${entry%%:*}" 2>/dev/null; then alive="$alive $entry"; fi
+                    done
+                    pending=$alive
+                done
+                for entry in $pending
+                do
+                    pid=${entry%%:*}
+                    target=${entry#*:}
+                    if kill -KILL "$pid" 2>/dev/null; then
+                        printf 'Force-stopped %s (pid %s)\\n' "$target" "$pid"
+                    else
+                        printf 'Could not stop %s (pid %s)\\n' "$target" "$pid"
+                        failed=1
+                    fi
                 done
                 exit "$failed"
-                """;
+                """
+                .replace("@PACKAGES@", packages);
     }
 
     static boolean isRootOutput(CommandResult result) {
