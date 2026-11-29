@@ -1405,12 +1405,33 @@ public final class MediaContractsTest {
                 "Null battery tag must be rejected");
     }
 
+    private static void verifyShortcutCoverage() {
+        // Artwork 0..1000 wide reaching the bottom row, twin shortcuts near the bottom corners.
+        check(MediaFullscreenExtras.coversShortcut(0, 0, 1000, 3000, 20, 2700, 220, 2900),
+                "Artwork over a bottom shortcut must hide it");
+        check(MediaFullscreenExtras.coversShortcut(0, 0, 1000, 3000, 780, 2700, 980, 2900),
+                "Right shortcut under the artwork must hide too");
+        check(!MediaFullscreenExtras.coversShortcut(0, 1500, 1000, 2600, 20, 2700, 220, 2900),
+                "Artwork ending above the shortcut row must leave it usable");
+        check(!MediaFullscreenExtras.coversShortcut(300, 1500, 700, 2600, 20, 2700, 220, 2900),
+                "Narrow artwork beside a shortcut must not hide it");
+        check(!MediaFullscreenExtras.coversShortcut(0, 0, 1000, 2702, 20, 2700, 220, 2900),
+                "A one-pixel graze must not remove a shortcut");
+        check(!MediaFullscreenExtras.coversShortcut(0, 0, 1000, 3000, 20, 3000, 220, 3000),
+                "Collapsed shortcut bounds must not be hidden");
+        check(!MediaFullscreenExtras.coversShortcut(0, 0, 1000, 3000, 0, 0, 0, 0),
+                "Unmeasured shortcut must not be hidden");
+        check(!MediaFullscreenExtras.coversShortcut(Float.NaN, 0, 1000, 3000, 20, 2700, 220, 2900),
+                "Invalid artwork bounds must not hide a shortcut");
+    }
+
     public static void main(String[] args) throws Exception {
         verifyOneUi9BodyMatchers();
         verifyOutlineMemberResolution();
         verifyResolveMaskingResource();
         verifyDexStaticReadWritesAndConstructorIntArg();
         verifyClockGlassContrastPolicy();
+        verifyShortcutCoverage();
         verifyArtworkUrlUpgrades();
         verifyBlurCacheSizingAndAmbientClosePolicy();
         System.out.println("Media contracts: " + checks + " checks passed");

@@ -402,6 +402,10 @@ public final class OneUi85FullscreenArt {
         final RectF paletteBounds = new RectF();
         WeakReference<ViewTreeObserver> observer = new WeakReference<>(null);
         final Set<View> held = Collections.newSetFromMap(new WeakHashMap<>());
+        final Set<View> shortcutViews = Collections.newSetFromMap(new WeakHashMap<>());
+        final Set<View> shortcutHeld = Collections.newSetFromMap(new WeakHashMap<>());
+        final Map<View, Blank> shortcutBackgrounds = new WeakHashMap<>();
+        boolean shortcutsHeld;
         final Set<View> clockBlurHosts = Collections.newSetFromMap(new WeakHashMap<>());
         final Map<View, Object> clockBlurRequests = new WeakHashMap<>();
         final Map<View, Blank> backgrounds = new WeakHashMap<>();
@@ -787,9 +791,11 @@ public final class OneUi85FullscreenArt {
                     if (host == null) host = find(parent, "lock_clock_blur");
                     if (host != null) holdClockBlur(host);
                 }
+                holdShortcuts();
             } else {
                 MediaWallpaperBlur.release(wallpaperHost.get(), 0);
                 releaseClockBlur();
+                releaseShortcuts();
             }
             if (coverAlpha != alpha) {
                 coverAlpha = alpha;
@@ -826,6 +832,55 @@ public final class OneUi85FullscreenArt {
             }
             clockBlurHosts.clear();
             clockBlurRequests.clear();
+        }
+
+        /**
+         * Blanks and hides the lock screen shortcut glass while the cover fills the player.
+         *
+         * <p>One UI 8.x keeps the round shortcut surfaces while the buttons themselves go away, so
+         * the glass keeps sampling the wallpaper and reads as a circular cut in the artwork. Only
+         * visible with the full screen player, because the compact card has nothing to cut.
+         */
+        private void holdShortcuts() {
+            if (shortcutsHeld) return;
+            ViewGroup parent = root.get();
+            if (parent == null) return;
+            if (shortcutViews.isEmpty()) collectShortcuts(parent, 0);
+            if (shortcutViews.isEmpty()) return;
+            for (View shortcut : shortcutViews) {
+                if (shortcutHeld.add(shortcut)) MediaBlurHost.hold(shortcut);
+                Drawable background = shortcut.getBackground();
+                if (background != null && !(background instanceof Blank)) {
+                    Blank blank = new Blank(background);
+                    shortcutBackgrounds.put(shortcut, blank);
+                    shortcut.setBackground(blank);
+                }
+            }
+            shortcutsHeld = true;
+        }
+
+        private void releaseShortcuts() {
+            if (!shortcutsHeld && shortcutHeld.isEmpty() && shortcutBackgrounds.isEmpty()) return;
+            shortcutsHeld = false;
+            shortcutViews.clear();
+            for (View shortcut : shortcutHeld) MediaBlurHost.release(shortcut);
+            shortcutHeld.clear();
+            for (var entry : shortcutBackgrounds.entrySet()) {
+                if (entry.getKey().getBackground() == entry.getValue()) {
+                    entry.getKey().setBackground(entry.getValue().original);
+                }
+            }
+            shortcutBackgrounds.clear();
+        }
+
+        private void collectShortcuts(View view, int depth) {
+            if (view == null || depth > 18) return;
+            if (name(view).contains("shortcut")) shortcutViews.add(view);
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    collectShortcuts(group.getChildAt(i), depth + 1);
+                }
+            }
         }
 
         void hide() {
@@ -1062,6 +1117,7 @@ public final class OneUi85FullscreenArt {
         }
 
         void restore() {
+            releaseShortcuts();
             MediaWallpaperBlur.release(wallpaperHost.get(), nativeFade ? nativeAlpha : 1);
             for (View view : held) MediaBlurHost.release(view);
             held.clear();

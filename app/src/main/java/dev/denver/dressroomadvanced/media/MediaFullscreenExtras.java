@@ -493,6 +493,22 @@ public final class MediaFullscreenExtras {
         }
     }
 
+    /**
+     * True when the painted artwork really overlaps a bottom shortcut instead of grazing it.
+     *
+     * <p>The margin keeps a one-pixel layout difference from hiding a usable button.
+     */
+    static boolean coversShortcut(float artLeft, float artTop, float artRight, float artBottom,
+            int left, int top, int right, int bottom) {
+        if (!(artRight > artLeft) || !(artBottom > artTop)) return false;
+        final float margin = 4f;
+        float innerLeft = left + margin, innerTop = top + margin;
+        float innerRight = right - margin, innerBottom = bottom - margin;
+        if (innerRight <= innerLeft || innerBottom <= innerTop) return false;
+        return artLeft < innerRight && artRight > innerLeft
+                && artTop < innerBottom && artBottom > innerTop;
+    }
+
     private static final class Backdrop extends FrameLayout {
         final WeakReference<ViewGroup> root;
         private final android.view.ViewTreeObserver.OnPreDrawListener redraw = () -> {
@@ -502,10 +518,13 @@ public final class MediaFullscreenExtras {
         private android.view.ViewTreeObserver observer;
         final Map<View, Saved> hidden = new WeakHashMap<>();
         final Map<View, Boolean> shortcuts = new WeakHashMap<>(), revealHeld = new WeakHashMap<>();
+        final Map<View, Integer> shortcutVisibility = new WeakHashMap<>();
+        final Map<View, EmptyBackground> shortcutBackgrounds = new WeakHashMap<>();
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         final RectF destination = new RectF(), cover = new RectF(), next = new RectF();
         final RectF nativeArtBounds = new RectF();
         final RectF controlRect = new RectF();
+        final int[] shortcutLocation = new int[2], backdropLocation = new int[2];
         final Path nativeCover = new Path(), nativeLocal = new Path();
         final android.graphics.Outline nativeOutline = new android.graphics.Outline();
         final android.graphics.Rect nativeRect = new android.graphics.Rect();
@@ -975,6 +994,7 @@ public final class MediaFullscreenExtras {
                 float reveal = compactReveal(p);
                 for (View shortcut : shortcuts.keySet()) {
                     MediaBlurHost.fade(shortcut, reveal);
+                    releaseShortcut(shortcut);
                     revealHeld.put(shortcut, true);
                 }
                 View normal = best.normalContent.get();
@@ -983,6 +1003,7 @@ public final class MediaFullscreenExtras {
                     revealHeld.put(normal, true);
                 }
             } else releaseReveal();
+            holdCoveredShortcuts(best.closing || best.small.get() != null);
             next.set(
                     next.left * (1 - p),
                     next.top * (1 - p),
@@ -1279,6 +1300,83 @@ public final class MediaFullscreenExtras {
             }
         }
 
+        /**
+         * Keeps the bottom lockscreen shortcuts out of the artwork.
+         *
+         * <p>The artwork backdrop replaces the background that normally covers those buttons,
+         * so their tint still samples the wallpaper and they read as dark circles over the
+         * cover. A tracked view is held only while the painted artwork actually reaches its
+         * bounds, which leaves layouts that place the buttons below the card untouched.
+         *
+         * <p>Alpha alone is not trusted: a build can keep a shortcut-shaped window into the
+         * wallpaper while the button draws nothing. Blanking the background and holding the
+         * blur host removes that region too.
+         */
+        private void holdCoveredShortcuts(boolean collapsing) {
+            if (shortcuts.isEmpty()) return;
+            boolean painted = showing && !destination.isEmpty();
+            if (painted) getLocationOnScreen(backdropLocation);
+            for (View shortcut : shortcuts.keySet()) {
+                if (!painted || !inThisWindow(shortcut) || !coversArtwork(shortcut)) {
+                    if (!collapsing) {
+                        releaseShortcut(shortcut);
+                        MediaBlurHost.release(shortcut);
+                        revealHeld.remove(shortcut);
+                    }
+                    continue;
+                }
+                MediaBlurHost.fade(shortcut, 0f);
+                holdShortcut(shortcut);
+                revealHeld.put(shortcut, true);
+            }
+        }
+
+        private boolean inThisWindow(View view) {
+            return view.isAttachedToWindow()
+                    && view.getWindowToken() != null
+                    && view.getWindowToken() == getWindowToken();
+        }
+
+        private void holdShortcut(View shortcut) {
+            Drawable background = shortcut.getBackground();
+            if (background != null && !(background instanceof EmptyBackground)) {
+                EmptyBackground empty = new EmptyBackground(background);
+                shortcutBackgrounds.put(shortcut, empty);
+                shortcut.setBackground(empty);
+            }
+            if (shortcutVisibility.containsKey(shortcut)) {
+                if (shortcut.getVisibility() != INVISIBLE) shortcut.setVisibility(INVISIBLE);
+                return;
+            }
+            shortcutVisibility.put(shortcut, shortcut.getVisibility());
+            shortcut.setVisibility(INVISIBLE);
+        }
+
+        private void releaseShortcut(View shortcut) {
+            EmptyBackground empty = shortcutBackgrounds.remove(shortcut);
+            if (empty != null && shortcut.getBackground() == empty) {
+                shortcut.setBackground(empty.original);
+            }
+            Integer saved = shortcutVisibility.remove(shortcut);
+            if (saved != null && shortcut.getVisibility() != saved) shortcut.setVisibility(saved);
+        }
+
+        private void releaseShortcuts() {
+            for (View shortcut : new ArrayList<>(shortcutVisibility.keySet())) {
+                releaseShortcut(shortcut);
+            }
+        }
+
+        private boolean coversArtwork(View shortcut) {
+            int width = shortcut.getWidth(), height = shortcut.getHeight();
+            if (width <= 0 || height <= 0) return false;
+            shortcut.getLocationOnScreen(shortcutLocation);
+            int left = shortcutLocation[0] - backdropLocation[0];
+            int top = shortcutLocation[1] - backdropLocation[1];
+            return coversShortcut(destination.left, destination.top, destination.right,
+                    destination.bottom, left, top, left + width, top + height);
+        }
+
         private static boolean contributesClockMask(View clock, ViewGroup parent) {
             return clock.isShown() && clock.getAlpha() > 0f
                     && clock.getWindowToken() == parent.getWindowToken()
@@ -1288,7 +1386,10 @@ public final class MediaFullscreenExtras {
         void collect(View view, View mediaCard) {
             if (view != mediaCard && BlurAppearance.isNowBarCardType(view.getClass())) return;
             String n = name(view);
-            if (n.equals("left_shortcut_area") || n.equals("right_shortcut_area"))
+            if (n.equals("left_shortcut_area")
+                    || n.equals("right_shortcut_area")
+                    || n.equals("keyguard_bottom_shortcut_area")
+                    || n.equals("lockscreen_shortcut_blur_panel"))
                 shortcuts.put(view, true);
             boolean pixels = isArtworkImage(n);
             boolean whole =
@@ -1362,6 +1463,7 @@ public final class MediaFullscreenExtras {
         private void releaseReveal() {
             for (View view : revealHeld.keySet()) MediaBlurHost.release(view);
             revealHeld.clear();
+            releaseShortcuts();
         }
 
         void restore() {
