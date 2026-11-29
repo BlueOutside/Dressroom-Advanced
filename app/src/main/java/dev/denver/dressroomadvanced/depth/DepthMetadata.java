@@ -5,8 +5,11 @@ import android.os.Bundle;
 import org.json.JSONObject;
 
 final class DepthMetadata {
-    static final String SOURCE = "depthSourceMask", FINGERPRINT = "depthSourceFingerprint";
-    static final String[] BLOBS = {"depthMask", SOURCE};
+    static final String SOURCE = "depthSourceMask",
+            FINGERPRINT = "depthSourceFingerprint",
+            VIDEO_TRACK = "depthVideoTrack",
+            DYNAMIC = "depthDynamic";
+    static final String[] BLOBS = {"depthMask", SOURCE, VIDEO_TRACK};
 
     static void copy(Bundle from, Bundle to) {
         if (from == null) return;
@@ -14,6 +17,8 @@ final class DepthMetadata {
                 new String[] {
                     SOURCE,
                     SOURCE + "Ref",
+                    VIDEO_TRACK,
+                    VIDEO_TRACK + "Ref",
                     "depthSourceFingerprint",
                     "depthSourceVersion",
                     "depthImageKey"

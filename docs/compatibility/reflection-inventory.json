@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 274,
+  "sourceFiles": 281,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -1917,6 +1917,36 @@
       "target": "getOriginalDrawable"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/NpuSubjectSegmenter.java",
+      "line": 370,
+      "kind": "class",
+      "target": "srib.vizinsight.dvs.DVS"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/NpuSubjectSegmenter.java",
+      "line": 373,
+      "kind": "declared-method",
+      "target": "initJni"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/NpuSubjectSegmenter.java",
+      "line": 383,
+      "kind": "declared-method",
+      "target": "detectSegmentJni"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/NpuSubjectSegmenter.java",
+      "line": 392,
+      "kind": "declared-method",
+      "target": "getSegmentInfoJni"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/NpuSubjectSegmenter.java",
+      "line": 393,
+      "kind": "declared-method",
+      "target": "deInitJni"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/ObjectCaptureBackend.java",
       "line": 35,
       "kind": "public-method",
@@ -3475,6 +3505,12 @@
       "line": 744,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.profile.ProfileData"
+    },
+    {
+      "file": "app/src/main/java/srib/vizinsight/dvs/DVS.java",
+      "line": 60,
+      "kind": "declared-method",
+      "target": "loadLibrary0"
     }
   ]
 }
