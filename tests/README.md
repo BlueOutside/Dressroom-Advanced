@@ -5,11 +5,6 @@ cover clipping temporarily hides a widget blur surface. Its eight Android checks
 cover independent surfaces, ownership cleanup, native INVISIBLE/GONE states and
 retaining native alpha. It installs no hooks and changes no saved settings.
 
-`NpuVideoDepthTest` covers the baked video track: contour encoding and decoding,
-frame lookup by presentation time (including loop wrap), size and frame budgets,
-malformed payloads, the fixed-point playback clock, and the detector input sizing
-that keeps baking at the picker's own resolution.
-
 `FoldSupportTest` checks model-independent One UI 9 capability gating: book and
 clamshell policies, both supported Android API levels, and rejection of
 non-fold/unknown hardware and other platform versions. Current fold eligibility
@@ -59,15 +54,11 @@ and changes no settings.
 | `integration/` | Older manual provider/APK contracts; requires their documented fixtures | Not part of the default suites |
 | `benchmarks/` | Isolated lookup/allocation experiments | Not an animation FPS test |
 
-The Android suite runs three shared JVM cases plus platform checks across 33 configured suites, and the 34 JVM suites total 2455 checks; counts overlap and must not be added as distinct coverage. `suites.json` is the authoritative list. The adapter suite checks wrong-type name collisions, exact signatures, partial hook rollback and per-request save ownership. OrientationProfileProbe uses detached contexts and in-memory preferences to check layout isolation, migration without reusing the wrong baked mask, orientation retained through a late Apply and shared widget-depth policy without overwriting layout-specific scale. It does not rotate the device or write real profiles. EditorScrollProbe uses real nested Android views to verify scrolling through a viewport clipped by its parent, including the final row and repeated sheet resizing.
+The Android suite runs three shared JVM cases plus platform checks across 33 configured suites, and the 23 JVM suites total 587 checks; counts overlap and must not be added as distinct coverage. `suites.json` is the authoritative list. The adapter suite checks wrong-type name collisions, exact signatures, partial hook rollback and per-request save ownership. OrientationProfileProbe uses detached contexts and in-memory preferences to check layout isolation, migration without reusing the wrong baked mask, orientation retained through a late Apply and shared widget-depth policy without overwriting layout-specific scale. It does not rotate the device or write real profiles. EditorScrollProbe uses real nested Android views to verify scrolling through a viewport clipped by its parent, including the final row and repeated sheet resizing.
 
 `integration/VersionBindingProbe.java` resolves the editor/provider bindings against APK paths on Android without installing hooks. It takes `editor.apk provider.apk editorVersionCode`. Resolution is an ABI check, not a test of preview rendering or native Apply durability.
 
 Use `-SkipBuild` after a successful module build. Generated classes, DEX, test APKs and result files live under `.build/tests/`. The Android runner uses the connected rooted test phone's system UID, starts no SystemUI service, and changes no saved profiles. The native glyph runner temporarily installs its dedicated instrumentation package and removes it in `finally`; it does not restart SystemUI or install the module.
-
-`DepthContourCostProbe` times the depth matte work the lockscreen repeats: tracing a saved matte into an outline and subtracting it from the clock's blur path. Push a saved matte to `/data/local/tmp/dressroom-matte.png`; it reports a one-off trace cost and a per-rebuild subtract cost, so a slow frame can be blamed on the right piece.
-
-`NpuDepthBakeProbe` measures what one on-device segmentation costs so the bake budget stays honest. With an image pushed to `/data/local/tmp/dressroom-probe.jpg` it reports per-frame time at several input sizes and full panels, plus how much of the frame the subject covers; without one it reads the current wallpaper and only its timings are useful. It is a manual probe outside `suites.json`, so it asserts nothing about device speed.
 
 Manual integration tests may write temporary mask blobs or require specific Samsung APK revisions. Review their source before running them. They are retained as reference contracts, not counted as freshly validated merely because they compile.
 

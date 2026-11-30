@@ -50,13 +50,10 @@ final class DepthEffects {
     private static boolean editorPreviewClip;
     private static float editorScale = 1f, editorOriginX, editorOriginY;
     private static final Paint erase = new Paint(Paint.FILTER_BITMAP_FLAG);
-    private static final Paint erasePath = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static byte[] cachedPng;
     private static Bitmap cachedMask;
-    private static Bitmap cachedDraw;
     private static Path cachedSubject;
     private static Rect cachedAlphaBounds;
-    private static boolean cachedPrepared;
     private static LiveSubject activeSubject;
 
     private record LocalPath(Path screen, Matrix matrix, Path path) {}
@@ -79,7 +76,6 @@ final class DepthEffects {
 
     private static final class DrawScratch {
         final Matrix local = new Matrix();
-        final Matrix mask = new Matrix();
         final Matrix inverse = new Matrix();
         final Matrix transform = new Matrix();
         final RectF bounds = new RectF();
@@ -109,8 +105,6 @@ final class DepthEffects {
 
     static {
         erase.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
-        erasePath.setColor(0xFFFFFFFF);
-        erasePath.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
     }
 
     private DepthEffects() {}
@@ -166,7 +160,8 @@ final class DepthEffects {
                                                         drawingClock.set(true);
                                                         try {
                                                             Object result = chain.proceed();
-                                                            eraseSubject(canvas, entry, mask);
+                                                            canvas.drawBitmap(
+                                                                    entry.mask, mask, erase);
                                                             return result;
                                                         } finally {
                                                             drawingClock.set(previous);
@@ -201,7 +196,8 @@ final class DepthEffects {
                                                         drawingClock.set(true);
                                                         try {
                                                             Object result = chain.proceed();
-                                                            eraseSubject(canvas, entry, mask);
+                                                            canvas.drawBitmap(
+                                                                    entry.mask, mask, erase);
                                                             return result;
                                                         } finally {
                                                             drawingClock.set(previous);
@@ -233,7 +229,8 @@ final class DepthEffects {
                                                         int save = canvas.saveLayer(null, null);
                                                         try {
                                                             Object result = chain.proceed();
-                                                            eraseSubject(canvas, entry, mask);
+                                                            canvas.drawBitmap(
+                                                                    entry.mask, mask, erase);
                                                             return result;
                                                         } finally {
                                                             canvas.restoreToCount(save);
@@ -260,8 +257,7 @@ final class DepthEffects {
     }
 
     private static Matrix visibleMask(Canvas canvas, View view, Entry entry) {
-        Rect subjectBounds = entry.currentBounds();
-        if (subjectBounds.isEmpty()) return null;
+        if (entry.alphaBounds.isEmpty()) return null;
         Matrix source = subjectTransform(view, entry, 0, 0);
         if (source == null) return null;
         DrawScratch scratch = drawScratch.get();
@@ -272,21 +268,10 @@ final class DepthEffects {
         if (!local.invert(inverse)) return null;
         local.setConcat(inverse, source);
         RectF bounds = scratch.bounds;
-        bounds.set(subjectBounds);
+        bounds.set(entry.alphaBounds);
         local.mapRect(bounds);
         // Check against the incoming canvas clip. Grid content can exceed the view bounds.
         return canvas.quickReject(bounds) ? null : local;
-    }
-
-    /** Cuts the subject out of the clock, following the video frame when a track drives it. */
-    private static void eraseSubject(Canvas canvas, Entry entry, Matrix transform) {
-        if (entry.dynamicEmpty) return;
-        if (entry.dynamicFrame != null) {
-            Path visible = entry.transformedOutline(transform);
-            if (visible != null) canvas.drawPath(visible, erasePath);
-            return;
-        }
-        if (entry.mask != null) canvas.drawBitmap(entry.mask, entry.maskMatrix(transform), erase);
     }
 
     static void apply(View view, boolean enabled, byte[] png) {
@@ -312,18 +297,17 @@ final class DepthEffects {
                         : null;
         boolean changed = entry == null || entry.live != binding || !Arrays.equals(entry.png, png);
         if (changed) {
-            Bitmap source;
-            if (Arrays.equals(cachedPng, png) && cachedMask != null) source = cachedMask;
+            Bitmap mask;
+            if (Arrays.equals(cachedPng, png)) mask = cachedMask;
             else {
-                source = BitmapFactory.decodeByteArray(png, 0, png.length);
-                cachedPng = source == null ? null : png;
-                cachedMask = source;
-                cachedDraw = null;
+                Bitmap decoded = BitmapFactory.decodeByteArray(png, 0, png.length);
+                mask = decoded;
+                cachedPng = png;
+                cachedMask = mask;
                 cachedSubject = null;
                 cachedAlphaBounds = null;
-                cachedPrepared = false;
             }
-            if (source == null) {
+            if (mask == null) {
                 ClockContentClip.watch(view, false);
                 DepthViewMotion.watch(view, false);
                 if (entries.remove(view) != null) {
@@ -333,32 +317,7 @@ final class DepthEffects {
                 }
                 return;
             }
-            if (!cachedPrepared) {
-                cachedPrepared = true;
-                if (cachedAlphaBounds == null) cachedAlphaBounds = MaskAlpha.bounds(source);
-                cachedDraw = alphaMask(source, cachedAlphaBounds);
-                if (cachedSubject == null) cachedSubject = contour(source);
-            }
-            if (cachedDraw == null || cachedAlphaBounds.isEmpty()) {
-                ClockContentClip.watch(view, false);
-                DepthViewMotion.watch(view, false);
-                if (entries.remove(view) != null) {
-                    syncDrawHooks();
-                    view.invalidate();
-                    refreshNativeBlur(view);
-                }
-                return;
-            }
-            entry =
-                    new Entry(
-                            png,
-                            cachedDraw,
-                            source.getWidth(),
-                            source.getHeight(),
-                            cachedAlphaBounds.left,
-                            cachedAlphaBounds.top,
-                            cachedAlphaBounds,
-                            cachedSubject);
+            entry = new Entry(png, mask);
             entries.put(view, entry);
             syncDrawHooks();
         }
@@ -389,19 +348,6 @@ final class DepthEffects {
         }
     }
 
-    /** True while a depth-enabled editor clock preview is on screen. */
-    static boolean hasActiveEditorView() {
-        synchronized (entries) {
-            for (Map.Entry<View, Entry> item : entries.entrySet()) {
-                Entry entry = item.getValue();
-                if (entry == null || !entry.editor || !entry.enabled) continue;
-                View view = item.getKey();
-                if (view != null && view.isAttachedToWindow() && view.isShown()) return true;
-            }
-        }
-        return false;
-    }
-
     static void refreshEditorClock(View view) {
         if (!isEditorClock(view)) return;
         view.invalidate();
@@ -410,23 +356,11 @@ final class DepthEffects {
         refreshNativeBlur(view);
     }
 
-    /**
-     * Samsung rebuilds its whole clock blur matte on {@code setClockTextBlur}, which costs tens of
-     * milliseconds. Depth asks for it whenever the subject moved, which on an unlock sweep is every
-     * frame, so space the rebuilds out and let the last request land after the motion stops.
-     */
-    private static final long BLUR_REFRESH_INTERVAL_MS = 120L;
-
-    private static volatile long nextBlurRefreshMs;
-
     private static void refreshNativeBlur(View view) {
         if (withoutNativeBlur.contains(view.getClass())
                 || !isClockView(view) || !blurRefreshPending.add(view)) return;
         java.lang.ref.WeakReference<View> reference = new java.lang.ref.WeakReference<>(view);
-        long now = android.os.SystemClock.uptimeMillis();
-        long delay = Math.max(0L, nextBlurRefreshMs - now);
-        nextBlurRefreshMs = now + delay + BLUR_REFRESH_INTERVAL_MS;
-        Runnable rebuild =
+        view.post(
                 () -> {
                     View current = reference.get();
                     if (current == null) return;
@@ -441,9 +375,7 @@ final class DepthEffects {
                         android.util.Log.w(
                                 DressroomModule.TAG, "Depth blur rebuild unavailable", error);
                     }
-                };
-        if (delay == 0L) view.post(rebuild);
-        else view.postDelayed(rebuild, delay);
+                });
     }
 
     static void viewMotionChanged(View view) {
@@ -545,7 +477,7 @@ final class DepthEffects {
     static Path localSubjectPath(View view) {
         Entry entry = inheritedSubject(view);
         if (entry == null
-                || entry.currentBounds().isEmpty()
+                || entry.alphaBounds.isEmpty()
                 || (entry.editor && sourcePending)
                 || subjectSuppressed(view, entry))
             return null;
@@ -555,7 +487,7 @@ final class DepthEffects {
         Matrix transform = subjectTransform(view, entry, 0, 0);
         if (transform == null) return null;
         if (view.getWidth() > 0 && view.getHeight() > 0) {
-            RectF bounds = new RectF(entry.currentBounds());
+            RectF bounds = new RectF(entry.alphaBounds);
             transform.mapRect(bounds);
             if (bounds.width() > 0 && bounds.height() > 0) {
                 local.mapRect(bounds);
@@ -635,7 +567,7 @@ final class DepthEffects {
         float width = screenWidth * entry.previewScale;
         float height = screenHeight * entry.previewScale;
         RectF source = scratch.sourceRect;
-        source.set(0, 0, entry.sourceWidth(), entry.sourceHeight());
+        source.set(0, 0, entry.mask.getWidth(), entry.mask.getHeight());
         float ratio = width / height;
         if (source.width() / source.height() > ratio) {
             float crop = source.height() * ratio;
@@ -672,11 +604,9 @@ final class DepthEffects {
 
     private static Path screenSubjectPath(Entry entry, Matrix transform) {
         if (transform == null) return null;
-        Path outline = entry.currentSubject();
-        if (outline == null) return null;
         Path cached = entry.paths.get(transform);
         if (cached != null) return cached;
-        Path subject = new Path(outline);
+        Path subject = new Path(entry.subject);
         subject.transform(transform);
         if (entry.paths.size() >= 8) entry.paths.clear();
         entry.paths.put(new Matrix(transform), subject);
@@ -1175,12 +1105,10 @@ final class DepthEffects {
     static void cancelScan() {
         detectionFailure = null;
         scanRequest++;
-        bakeRequest++;
     }
 
     static void clearEditorSubject() {
         cancelScan();
-        clearVideoTrack();
         sourcePending = false;
         if (activeSubject != null) activeSubject.stop();
         activeSubject = null;
@@ -1220,20 +1148,10 @@ final class DepthEffects {
 
     private static volatile String activeSourceKey = "";
     private static volatile boolean activeEffectApplied;
-    private static volatile boolean activeStillSource = true;
-    private static volatile java.lang.ref.WeakReference<Object> activeEditorData =
-            new java.lang.ref.WeakReference<>(null);
-    private static volatile byte[] activeVideoTrack;
-    private static volatile String activeVideoTrackKey = "";
-    private static volatile long bakeRequest;
 
-    static void sourceKey(String key, boolean effectApplied, Object editorData, boolean still) {
-        String normalized = key == null ? "" : key;
-        if (!normalized.equals(activeSourceKey)) clearVideoTrack();
-        activeSourceKey = normalized;
+    static void sourceKey(String key, boolean effectApplied) {
+        activeSourceKey = key == null ? "" : key;
         activeEffectApplied = effectApplied;
-        activeStillSource = still;
-        activeEditorData = new java.lang.ref.WeakReference<>(editorData);
         LiveSubject current = activeSubject;
         if (current != null && !activeSourceKey.isEmpty()) {
             current.adoptSourceKey(activeSourceKey);
@@ -1242,189 +1160,6 @@ final class DepthEffects {
 
     static String currentSourceKey() {
         return activeSourceKey;
-    }
-
-    /** True while the editor preview shows a still wallpaper rather than a video or live one. */
-    static boolean currentStillSource() {
-        return activeStillSource;
-    }
-
-    static Object currentEditorData() {
-        return activeEditorData.get();
-    }
-
-    static boolean hasVideoTrackForCurrentSource() {
-        byte[] track = activeVideoTrack;
-        return track != null
-                && track.length > 0
-                && !activeSourceKey.isEmpty()
-                && activeVideoTrackKey.equals(activeSourceKey);
-    }
-
-    /** Keeps a finished bake for the current source and hands it to the editor preview. */
-    static void attachVideoTrack(String sourceKey, byte[] trackBytes) {
-        if (sourceKey == null || sourceKey.isEmpty() || trackBytes == null || trackBytes.length == 0)
-            return;
-        if (!sourceKey.equals(activeSourceKey)) return;
-        activeVideoTrack = trackBytes;
-        activeVideoTrackKey = sourceKey;
-        EditorVideoDepthPreview.bindTrack(trackBytes);
-    }
-
-    static void clearVideoTrack() {
-        bakeRequest++;
-        activeVideoTrack = null;
-        activeVideoTrackKey = "";
-        EditorVideoDepthPreview.clearTrack();
-        BuiltInVideoDepthSync.clearAll();
-        for (View view : new java.util.ArrayList<>(entries.keySet())) {
-            Entry entry = entries.get(view);
-            if (entry == null || (entry.dynamicFrame == null && !entry.dynamicEmpty)) continue;
-            entry.clearDynamic();
-            view.invalidate();
-        }
-    }
-
-    /**
-     * Bakes the video track for the current wallpaper on the scan thread, dropping the work when
-     * the editor moves on to another source or starts another scan.
-     */
-    static void submitVideoBake(
-            android.content.Context editorContext,
-            String videoPath,
-            int viewportWidth,
-            int viewportHeight,
-            VideoDepthBaker.Progress callback) {
-        final long generation = editorGeneration;
-        final long scan = scanRequest;
-        final long request = ++bakeRequest;
-        scanner.execute(
-                () -> {
-                    java.util.function.BooleanSupplier cancelled =
-                            () ->
-                                    generation != editorGeneration
-                                            || scan != scanRequest
-                                            || request != bakeRequest;
-                    if (cancelled.getAsBoolean()) return;
-                    VideoDepthBaker.bakeSync(
-                            editorContext,
-                            videoPath,
-                            viewportWidth,
-                            viewportHeight,
-                            cancelled,
-                            new VideoDepthBaker.Progress() {
-                                @Override
-                                public void onProgress(int done, int total) {
-                                    if (cancelled.getAsBoolean()) return;
-                                    scanMain.post(
-                                            () -> {
-                                                if (!cancelled.getAsBoolean())
-                                                    callback.onProgress(done, total);
-                                            });
-                                }
-
-                                @Override
-                                public void onComplete(
-                                        byte[] trackBytes, int frameCount, int durationMs) {
-                                    if (cancelled.getAsBoolean()) return;
-                                    scanMain.post(
-                                            () -> {
-                                                if (!cancelled.getAsBoolean())
-                                                    callback.onComplete(
-                                                            trackBytes, frameCount, durationMs);
-                                            });
-                                }
-
-                                @Override
-                                public void onSkipped(String reason) {
-                                    if (cancelled.getAsBoolean()) return;
-                                    scanMain.post(
-                                            () -> {
-                                                if (!cancelled.getAsBoolean())
-                                                    callback.onSkipped(reason);
-                                            });
-                                }
-                            });
-                });
-    }
-
-    /** Binds the baked track a runtime profile carries to the clock that is showing it. */
-    static void bindVideoTrack(View view, byte[] trackBytes) {
-        if (view == null) return;
-        Entry entry = entries.get(view);
-        if (entry == null || entry.editor || !entry.runtimeMotion) return;
-        if (trackBytes == null || trackBytes.length == 0) {
-            if (entry.videoTrack == null && entry.dynamicFrame == null && !entry.dynamicEmpty)
-                return;
-            entry.videoTrack = null;
-            entry.clearDynamic();
-            BuiltInVideoDepthSync.bindTrack(entry.screen, -1, null);
-            view.invalidate();
-            return;
-        }
-        entry.videoTrack = trackBytes;
-        BuiltInVideoDepthSync.bindTrack(entry.screen, entry.wallpaperId, trackBytes);
-    }
-
-    /** Applies the baked frame the wallpaper is showing right now. */
-    static void applyRuntimeFrame(int screen, VideoDepthTrack.DecodedFrame frame) {
-        pushDynamicFrame(frame, screen, false);
-    }
-
-    static void applyEditorFrame(VideoDepthTrack.DecodedFrame frame) {
-        pushDynamicFrame(frame, -1, true);
-    }
-
-    /** Drops the baked frame from the editor preview and returns its clocks to the still mask. */
-    static void clearEditorFrame() {
-        java.util.ArrayList<View> targets = new java.util.ArrayList<>();
-        synchronized (entries) {
-            for (Map.Entry<View, Entry> item : entries.entrySet()) {
-                Entry entry = item.getValue();
-                if (entry == null || !entry.editor) continue;
-                if (entry.dynamicFrame == null && !entry.dynamicEmpty) continue;
-                entry.clearDynamic();
-                View view = item.getKey();
-                if (view != null && view.isAttachedToWindow()) targets.add(view);
-            }
-        }
-        for (View view : targets) {
-            localPaths.remove(view);
-            view.invalidate();
-            if (isClockView(view)) refreshNativeBlur(view);
-        }
-    }
-
-    private static void pushDynamicFrame(
-            VideoDepthTrack.DecodedFrame frame, int screen, boolean editor) {
-        java.util.ArrayList<View> targets = new java.util.ArrayList<>();
-        synchronized (entries) {
-            for (Map.Entry<View, Entry> item : entries.entrySet()) {
-                Entry entry = item.getValue();
-                if (entry == null || !entry.enabled || entry.editor != editor) continue;
-                if (!editor && screen >= 0 && entry.screen != screen) continue;
-                if (frame == null) {
-                    if (!entry.dynamicEmpty && entry.dynamicFrame == null) continue;
-                    entry.setDynamicEmpty();
-                } else {
-                    if (entry.dynamicFrame == frame) continue;
-                    entry.setDynamicFrame(frame);
-                }
-                View view = item.getKey();
-                if (view != null && view.isAttachedToWindow()) targets.add(view);
-            }
-        }
-        for (View view : targets) {
-            Entry entry = entries.get(view);
-            if (entry != null && entry.wholeDraw) {
-                localPaths.remove(view);
-                view.invalidate();
-            } else {
-                invalidateTree(view);
-            }
-            if (entry != null && entry.nodeClip) WidgetContentClip.refresh(view);
-            if (isClockView(view)) refreshNativeBlur(view);
-        }
     }
 
     static boolean effectApplied() {
@@ -1461,14 +1196,6 @@ final class DepthEffects {
             settings.putInt("depthSourceVersion", 2);
             settings.putString(DepthMetadata.FINGERPRINT, activeSubject.fingerprint);
             settings.putByteArray(DepthMetadata.SOURCE, activeSubject.png);
-            if (!activeStillSource) settings.putBoolean(DepthMetadata.DYNAMIC, true);
-            byte[] track = activeVideoTrack;
-            if (track != null
-                    && track.length > 0
-                    && !activeSourceKey.isEmpty()
-                    && activeVideoTrackKey.equals(activeSourceKey)) {
-                settings.putByteArray(DepthMetadata.VIDEO_TRACK, track);
-            }
         }
     }
 
@@ -1481,12 +1208,6 @@ final class DepthEffects {
                 LiveSubject.bind(image, png, fingerprint, saved.getByteArray("depthMask"));
         if (activeSubject != null) activeSubject.stop();
         activeSubject = subject;
-        byte[] savedTrack = saved.getByteArray(DepthMetadata.VIDEO_TRACK);
-        if (savedTrack != null && savedTrack.length > 0 && !activeSourceKey.isEmpty()) {
-            activeVideoTrack = savedTrack;
-            activeVideoTrackKey = activeSourceKey;
-            EditorVideoDepthPreview.bindTrack(savedTrack);
-        }
         subject.watch(DepthEffects::updateLiveMask);
     }
 
@@ -1579,8 +1300,6 @@ final class DepthEffects {
                                     cachedMask = readyMask;
                                     cachedSubject = outline;
                                     cachedAlphaBounds = alphaBounds;
-                                    cachedDraw = null;
-                                    cachedPrepared = false;
                                     capture.png = mask;
                                     activeSubject = capture;
                                     capture.watch(DepthEffects::updateLiveMask);
@@ -1787,35 +1506,6 @@ final class DepthEffects {
         }
     }
 
-    /**
-     * Keeps the subject box as one alpha byte per pixel, so the per-frame erase samples a small
-     * matte instead of a full-frame ARGB copy of it.
-     */
-    private static Bitmap alphaMask(Bitmap source, Rect bounds) {
-        if (source == null || source.isRecycled() || bounds == null || bounds.isEmpty()) return null;
-        int width = bounds.width(), height = bounds.height();
-        byte[] alpha = new byte[width * height];
-        int[] row = new int[width];
-        for (int y = 0; y < height; y++) {
-            source.getPixels(row, 0, width, bounds.left, bounds.top + y, width, 1);
-            int offset = y * width;
-            for (int x = 0; x < width; x++) alpha[offset + x] = (byte) (row[x] >>> 24);
-        }
-        Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8);
-        int rowBytes = out.getRowBytes();
-        if (rowBytes == width) {
-            out.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(alpha));
-        } else {
-            // Padded rows are legal for ALPHA_8, so copy row by row into the padded stride.
-            byte[] padded = new byte[rowBytes * height];
-            for (int y = 0; y < height; y++) {
-                System.arraycopy(alpha, y * width, padded, y * rowBytes, width);
-            }
-            out.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(padded));
-        }
-        return out;
-    }
-
     private static Path contour(Bitmap mask) {
         try {
             return DepthGeometry.simplify(MaskContour.extract(mask, 127.5f), .2f);
@@ -1839,25 +1529,14 @@ final class DepthEffects {
         }
     }
 
-    private static final Rect noBounds = new Rect();
-
     private static final class Entry {
         final byte[] png;
         final Bitmap mask;
-        final int frameWidth, frameHeight;
-        final int maskOffsetX, maskOffsetY;
         final Path subject;
         final Rect alphaBounds;
         final LiveSubject live;
         Object identity = new Object();
         final Map<Matrix, Path> paths = new java.util.LinkedHashMap<>();
-        volatile VideoDepthTrack.DecodedFrame dynamicFrame;
-        volatile boolean dynamicEmpty;
-        byte[] videoTrack;
-        private VideoDepthTrack.DecodedFrame outlineFrame;
-        private final float[] outlineMatrix = new float[9];
-        private final float[] scratchMatrix = new float[9];
-        private Path outlinePath;
         boolean enabled;
         boolean editor;
         boolean wholeDraw;
@@ -1867,105 +1546,22 @@ final class DepthEffects {
         int wallpaperId = -1, screen;
         float previewScale = 1f, previewOriginX, previewOriginY;
 
-        /** Follows the baked video frame the wallpaper is showing, or the still when paused. */
-        void setDynamicFrame(VideoDepthTrack.DecodedFrame frame) {
-            if (frame == dynamicFrame && !dynamicEmpty) return;
-            dynamicFrame = frame;
-            dynamicEmpty = false;
-            forgetOutline();
-        }
-
-        /** Marks a video frame that carries no subject, so the clock draws untouched. */
-        void setDynamicEmpty() {
-            if (dynamicEmpty) return;
-            dynamicFrame = null;
-            dynamicEmpty = true;
-            forgetOutline();
-        }
-
-        void clearDynamic() {
-            if (dynamicFrame == null && !dynamicEmpty) return;
-            dynamicFrame = null;
-            dynamicEmpty = false;
-            forgetOutline();
-        }
-
-        private void forgetOutline() {
-            paths.clear();
-            outlineFrame = null;
-            outlinePath = null;
-            identity = new Object();
-        }
-
-        Rect currentBounds() {
-            if (dynamicEmpty) return noBounds;
-            VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            return frame == null ? alphaBounds : frame.bounds();
-        }
-
-        int sourceWidth() {
-            VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            return frame == null ? frameWidth : frame.coordWidth();
-        }
-
-        int sourceHeight() {
-            VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            return frame == null ? frameHeight : frame.coordHeight();
-        }
-
-        /** Places the cropped matte where it sat inside {@code transform}'s frame. */
-        Matrix maskMatrix(Matrix transform) {
-            Matrix out = drawScratch.get().mask;
-            out.set(transform);
-            out.preTranslate(maskOffsetX, maskOffsetY);
-            return out;
-        }
-
-        Path currentSubject() {
-            if (dynamicEmpty) return null;
-            VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            if (frame == null) return subject;
-            return frame.path();
-        }
-
-        /** The current outline mapped onto the screen, reused while the frame and matrix hold. */
-        Path transformedOutline(Matrix transform) {
-            Path outline = currentSubject();
-            if (outline == null || transform == null) return null;
-            VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            transform.getValues(scratchMatrix);
-            if (outlinePath != null
-                    && outlineFrame == frame
-                    && java.util.Arrays.equals(scratchMatrix, outlineMatrix)) return outlinePath;
-            Path visible = new Path(outline);
-            visible.transform(transform);
-            System.arraycopy(scratchMatrix, 0, outlineMatrix, 0, 9);
-            outlineFrame = frame;
-            outlinePath = visible;
-            return visible;
-        }
-
-        Entry(
-                byte[] png,
-                Bitmap mask,
-                int frameWidth,
-                int frameHeight,
-                int maskOffsetX,
-                int maskOffsetY,
-                Rect alphaBounds,
-                Path subject) {
+        Entry(byte[] png, Bitmap mask) {
             this.png = png.clone();
             this.mask = mask;
-            this.frameWidth = Math.max(1, frameWidth);
-            this.frameHeight = Math.max(1, frameHeight);
-            this.maskOffsetX = maskOffsetX;
-            this.maskOffsetY = maskOffsetY;
-            this.alphaBounds = alphaBounds;
-            this.subject = subject;
             live =
                     activeSubject != null && Arrays.equals(activeSubject.png, png)
                             ? activeSubject
                             : null;
+            alphaBounds = mask == cachedMask && cachedAlphaBounds != null
+                    ? cachedAlphaBounds : MaskAlpha.bounds(mask);
+            if (mask == cachedMask) cachedAlphaBounds = alphaBounds;
+            if (mask == cachedMask && cachedSubject != null) {
+                subject = cachedSubject;
+                return;
+            }
+            subject = contour(mask);
+            if (mask == cachedMask) cachedSubject = subject;
         }
     }
 }

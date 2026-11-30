@@ -176,39 +176,4 @@ final class DepthGeometry {
         result.transform(scale);
         return result;
     }
-
-    /**
-     * Traces the outline of a normalised 8-bit alpha mask, simplified to {@code tolerance} pixels so
-     * the polygon is small enough to store per video frame and still look clean when scaled up.
-     */
-    static Path alphaContour(
-            byte[] alpha, int width, int height, int offsetX, int offsetY, float tolerance) {
-        if (alpha == null || width <= 0 || height <= 0 || alpha.length < width * height) return null;
-        try {
-            return simplify(
-                    MaskContour.extractAlpha(alpha, width, height, offsetX, offsetY, 127.5f),
-                    tolerance);
-        } catch (IllegalStateException error) {
-            Region region = new Region();
-            for (int y = 0; y < height; y++) {
-                int row = y * width;
-                int start = -1;
-                for (int x = 0; x <= width; x++) {
-                    boolean inside = x < width && (alpha[row + x] & 0xff) >= 128;
-                    if (inside && start < 0) start = x;
-                    if (!inside && start >= 0) {
-                        region.op(
-                                offsetX + start,
-                                offsetY + y,
-                                offsetX + x,
-                                offsetY + y + 1,
-                                Region.Op.UNION);
-                        start = -1;
-                    }
-                }
-            }
-            Path boundary = region.getBoundaryPath();
-            return boundary.isEmpty() ? null : simplify(boundary, tolerance);
-        }
-    }
 }

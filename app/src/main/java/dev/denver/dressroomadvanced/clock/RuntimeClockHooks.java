@@ -1121,10 +1121,5 @@ final class RuntimeClockHooks {
         boolean aodView = aodCategory(view);
         DepthEffects.apply(view, enabled, mask, hideOnAod, aodView);
         DepthEffects.applyDigits(view, enabled, mask, hideOnAod, aodView);
-        DepthEffects.bindVideoTrack(
-                view,
-                enabled && profile != null
-                        ? profile.getByteArray(DepthMetadata.VIDEO_TRACK)
-                        : null);
     }
 }

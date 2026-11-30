@@ -142,8 +142,6 @@
     <string name="depth_status_preview_unavailable">Wallpaper preview is unavailable. Tap Detect wallpaper subject when it is visible.</string>
     <string name="depth_status_reused">Subject reused for this clock style</string>
     <string name="depth_status_preview_not_ready">Clock preview was not ready to receive the subject</string>
-    <string name="depth_status_baking_video">Baking video depth (%1$d/%2$d)...</string>
-    <string name="depth_status_video_baked">Subject detected \u00B7 video depth ready (%1$d frames)</string>
     <string name="depth_status_restored">Subject restored &#183; follows wallpaper movement</string>
     <string name="depth_status_detecting_full">Detecting the full wallpaper subject...</string>
     <!-- %1$s is the error detail -->

@@ -38,11 +38,6 @@ final class LiveSubject {
         return (Drawable) innerGetter.get(view.getClass()).invoke(view);
     }
 
-    /** Widest saved matte; phones stop at the panel width, so this only bounds odd densities. */
-    private static final int MAX_BAKED_WIDTH = 2048;
-    /** Keeps one saved matte to a transient bitmap the editor can always allocate. */
-    private static final long MAX_BAKED_PIXELS = 6_000_000L;
-
     final WeakReference<View> image;
     private final Drawable drawable;
     private final Object source;
@@ -408,30 +403,18 @@ final class LiveSubject {
         listener = null;
     }
 
-    /**
-     * Renders the matte into the frame the lockscreen will draw it in: the panel, not the editor's
-     * preview. Baking at the preview size made every saved cut a filtered upscale on the device
-     * while the editor itself was downscaling the larger source.
-     */
     byte[] bake(Bitmap mask) throws Exception {
         View view = image.get();
         Matrix matrix = global();
         if (view == null || matrix == null || mask == null || mask.isRecycled())
             throw new IllegalStateException("Wallpaper source changed during detection");
-        int previewWidth = Math.max(1, view.getWidth());
-        int previewHeight = Math.max(1, view.getHeight());
-        int panelWidth =
-                Math.max(1, view.getContext().getResources().getDisplayMetrics().widthPixels);
-        int width = Math.min(Math.max(previewWidth, panelWidth), MAX_BAKED_WIDTH);
-        int height = previewHeight;
-        while ((long) width * height > MAX_BAKED_PIXELS && width > 16) {
-            width = width * 3 / 4;
-            height = Math.max(1, Math.round(previewHeight * ((float) width / previewWidth)));
-        }
+        int width = Math.min(1440, view.getWidth()),
+                height =
+                        Math.max(1, Math.round(view.getHeight() * (float) width / view.getWidth()));
         Bitmap output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         try {
             Matrix scale = new Matrix();
-            scale.setScale((float) width / previewWidth, (float) height / previewHeight);
+            scale.setScale((float) width / view.getWidth(), (float) height / view.getHeight());
             Matrix map =
                     compose(
                             this.width,
