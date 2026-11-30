@@ -1352,6 +1352,14 @@ final class DepthEffects {
         }
     }
 
+    /**
+     * How often the clock's native blur matte is rebuilt while video frames advance. The cut-out
+     * itself follows every frame; rebuilding Samsung's blur layer that often would not.
+     */
+    private static final long DYNAMIC_BLUR_INTERVAL_MS = 100L;
+
+    private static volatile long lastDynamicBlurMs;
+
     private static void pushDynamicFrame(
             VideoDepthTrack.DecodedFrame frame, int screen, boolean editor) {
         java.util.ArrayList<View> targets = new java.util.ArrayList<>();
@@ -1371,6 +1379,9 @@ final class DepthEffects {
                 if (view != null && view.isAttachedToWindow()) targets.add(view);
             }
         }
+        long now = android.os.SystemClock.uptimeMillis();
+        boolean refreshBlur = now - lastDynamicBlurMs >= DYNAMIC_BLUR_INTERVAL_MS;
+        if (refreshBlur) lastDynamicBlurMs = now;
         for (View view : targets) {
             Entry entry = entries.get(view);
             if (entry != null && entry.wholeDraw) {
@@ -1380,7 +1391,7 @@ final class DepthEffects {
                 invalidateTree(view);
             }
             if (entry != null && entry.nodeClip) WidgetContentClip.refresh(view);
-            if (isClockView(view)) refreshNativeBlur(view);
+            if (refreshBlur && isClockView(view)) refreshNativeBlur(view);
         }
     }
 
