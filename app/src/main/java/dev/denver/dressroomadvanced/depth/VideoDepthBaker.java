@@ -49,23 +49,40 @@ final class VideoDepthBaker {
 
     private VideoDepthBaker() {}
 
+    private static final String[] VIDEO_EXTENSIONS = {
+        ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".3gp", ".ts"
+    };
+
+    /** The editor's video file, whether it points at the original or its own working copy. */
     static String resolveVideoPath(Object editorData) {
         if (editorData == null) return "";
         for (String getter :
                 new String[] {
                     "getVideoEditingPath",
-                    "getVideoOriginalFilePath"
+                    "getVideoOriginalFilePath",
+                    "getStorageFilePath",
+                    "getFilePath"
                 }) {
             try {
                 Object value = Reflect.call(editorData, getter);
-                if (value != null) {
-                    String path = value.toString();
-                    if (!path.isEmpty() && new File(path).isFile()) return path;
-                }
+                if (value == null) continue;
+                String path = value.toString();
+                if (path.startsWith("file://")) path = path.substring("file://".length());
+                if (!path.isEmpty() && isVideoFile(path)) return path;
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
         }
         return "";
+    }
+
+    static boolean isVideoFile(String path) {
+        if (path == null || path.isEmpty()) return false;
+        if (!new File(path).isFile()) return false;
+        String lower = path.toLowerCase(java.util.Locale.ROOT);
+        for (String extension : VIDEO_EXTENSIONS) {
+            if (lower.endsWith(extension)) return true;
+        }
+        return false;
     }
 
     /** Scales {@code viewWidth x viewHeight} down to {@code maxLongSide} at most, never up. */

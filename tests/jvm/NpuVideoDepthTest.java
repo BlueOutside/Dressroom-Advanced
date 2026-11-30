@@ -183,6 +183,25 @@ public final class NpuVideoDepthTest {
         check(ha != NpuSubjectSegmenter.frameHash(b), "Changed scene must produce distinct hash");
     }
 
+    private static void testVideoPathDetection() throws Exception {
+        java.nio.file.Path video = java.nio.file.Files.createTempFile("dressroom-clip", ".mp4");
+        java.nio.file.Path photo = java.nio.file.Files.createTempFile("dressroom-photo", ".jpg");
+        try {
+            check(
+                    VideoDepthBaker.isVideoFile(video.toString()),
+                    "A working copy with a video extension is recognised");
+            check(
+                    !VideoDepthBaker.isVideoFile(photo.toString()),
+                    "A still image is never baked");
+            check(!VideoDepthBaker.isVideoFile(video + ".missing"), "A missing file is refused");
+            check(!VideoDepthBaker.isVideoFile(""), "An empty path is refused");
+            check(VideoDepthBaker.resolveVideoPath(null).isEmpty(), "No editor data means no path");
+        } finally {
+            java.nio.file.Files.deleteIfExists(video);
+            java.nio.file.Files.deleteIfExists(photo);
+        }
+    }
+
     private static void testGatingAndContracts() {
         int[] panel = VideoDepthBaker.npuInputSize(1440, 3120);
         check(panel[0] == 1440 && panel[1] == 3120, "Baking keeps the native viewport");
@@ -203,6 +222,7 @@ public final class NpuVideoDepthTest {
         testContourPayloadGrowth();
         testSamplePlanAndClock();
         testNpuSegmenterPureLogic();
+        testVideoPathDetection();
         testGatingAndContracts();
         System.out.println("NpuVideoDepthTest OK (" + checks + " checks)");
     }

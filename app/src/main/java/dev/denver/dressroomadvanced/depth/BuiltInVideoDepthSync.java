@@ -45,7 +45,9 @@ final class BuiltInVideoDepthSync {
         }
 
         boolean matches(int wallpaperId, byte[] raw) {
-            return this.wallpaperId == wallpaperId
+            boolean sameWallpaper =
+                    this.wallpaperId < 0 || wallpaperId < 0 || this.wallpaperId == wallpaperId;
+            return sameWallpaper
                     && raw != null
                     && raw.length == bytesLength
                     && Arrays.hashCode(raw) == bytesHash;
@@ -384,7 +386,7 @@ final class BuiltInVideoDepthSync {
         VideoDepthTrack decoded = null;
         synchronized (stateLock) {
             BoundTrack existing = tracks[slot];
-            if (trackBytes == null || trackBytes.length == 0 || wallpaperId < 0) {
+            if (trackBytes == null || trackBytes.length == 0) {
                 tracks[slot] = null;
             } else if (existing == null || !existing.matches(wallpaperId, trackBytes)) {
                 decoded = VideoDepthTrack.decode(trackBytes);

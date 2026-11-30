@@ -1786,31 +1786,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 104,
+      "line": 106,
       "kind": "class",
       "target": "com.android.systemui.wallpaper.engines.video.VideoEngine"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 109,
+      "line": 111,
       "kind": "class",
       "target": "com.android.systemui.wallpaper.engines.video.VideoController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 114,
+      "line": 116,
       "kind": "class",
       "target": "com.android.systemui.wallpaper.engines.video.VideoController$PlayerSession"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 121,
+      "line": 123,
       "kind": "class",
       "target": "com.samsung.android.media.SemMediaPlayer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 308,
+      "line": 310,
       "kind": "class",
       "target": "com.samsung.android.media.SemMediaPlayer"
     },

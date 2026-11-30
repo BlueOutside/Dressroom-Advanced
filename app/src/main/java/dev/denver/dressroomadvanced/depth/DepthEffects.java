@@ -1184,10 +1184,6 @@ final class DepthEffects {
     private static volatile String activeVideoTrackKey = "";
     private static volatile long bakeRequest;
 
-    static void sourceKey(String key, boolean effectApplied) {
-        sourceKey(key, effectApplied, activeEditorData.get(), activeStillSource);
-    }
-
     static void sourceKey(String key, boolean effectApplied, Object editorData, boolean still) {
         String normalized = key == null ? "" : key;
         if (!normalized.equals(activeSourceKey)) clearVideoTrack();
@@ -1323,7 +1319,6 @@ final class DepthEffects {
             view.invalidate();
             return;
         }
-        if (entry.wallpaperId < 0) return;
         entry.videoTrack = trackBytes;
         BuiltInVideoDepthSync.bindTrack(entry.screen, entry.wallpaperId, trackBytes);
     }
