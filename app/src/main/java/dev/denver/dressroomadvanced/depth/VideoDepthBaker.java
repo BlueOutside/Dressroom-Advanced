@@ -208,6 +208,7 @@ final class VideoDepthBaker {
         private final float scaleY;
         private final int[] row;
         private final byte[] alpha;
+        private final float sourceFps;
         private final List<VideoDepthTrack.RawFrame> frames = new ArrayList<>();
         private int payloadBytes;
         private boolean budgetReached;
@@ -228,8 +229,6 @@ final class VideoDepthBaker {
             this.alpha = new byte[input.getWidth() * input.getHeight()];
             this.sourceFps = sourceFps;
         }
-
-        private final float sourceFps;
 
         boolean budgetReached() {
             return budgetReached;
