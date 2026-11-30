@@ -410,11 +410,23 @@ final class DepthEffects {
         refreshNativeBlur(view);
     }
 
+    /**
+     * Samsung rebuilds its whole clock blur matte on {@code setClockTextBlur}, which costs tens of
+     * milliseconds. Depth asks for it whenever the subject moved, which on an unlock sweep is every
+     * frame, so space the rebuilds out and let the last request land after the motion stops.
+     */
+    private static final long BLUR_REFRESH_INTERVAL_MS = 120L;
+
+    private static volatile long nextBlurRefreshMs;
+
     private static void refreshNativeBlur(View view) {
         if (withoutNativeBlur.contains(view.getClass())
                 || !isClockView(view) || !blurRefreshPending.add(view)) return;
         java.lang.ref.WeakReference<View> reference = new java.lang.ref.WeakReference<>(view);
-        view.post(
+        long now = android.os.SystemClock.uptimeMillis();
+        long delay = Math.max(0L, nextBlurRefreshMs - now);
+        nextBlurRefreshMs = now + delay + BLUR_REFRESH_INTERVAL_MS;
+        Runnable rebuild =
                 () -> {
                     View current = reference.get();
                     if (current == null) return;
@@ -429,7 +441,9 @@ final class DepthEffects {
                         android.util.Log.w(
                                 DressroomModule.TAG, "Depth blur rebuild unavailable", error);
                     }
-                });
+                };
+        if (delay == 0L) view.post(rebuild);
+        else view.postDelayed(rebuild, delay);
     }
 
     static void viewMotionChanged(View view) {
@@ -1381,14 +1395,6 @@ final class DepthEffects {
         }
     }
 
-    /**
-     * How often the clock's native blur matte is rebuilt while video frames advance. The cut-out
-     * itself follows every frame; rebuilding Samsung's blur layer that often would not.
-     */
-    private static final long DYNAMIC_BLUR_INTERVAL_MS = 100L;
-
-    private static volatile long lastDynamicBlurMs;
-
     private static void pushDynamicFrame(
             VideoDepthTrack.DecodedFrame frame, int screen, boolean editor) {
         java.util.ArrayList<View> targets = new java.util.ArrayList<>();
@@ -1408,9 +1414,6 @@ final class DepthEffects {
                 if (view != null && view.isAttachedToWindow()) targets.add(view);
             }
         }
-        long now = android.os.SystemClock.uptimeMillis();
-        boolean refreshBlur = now - lastDynamicBlurMs >= DYNAMIC_BLUR_INTERVAL_MS;
-        if (refreshBlur) lastDynamicBlurMs = now;
         for (View view : targets) {
             Entry entry = entries.get(view);
             if (entry != null && entry.wholeDraw) {
@@ -1420,7 +1423,7 @@ final class DepthEffects {
                 invalidateTree(view);
             }
             if (entry != null && entry.nodeClip) WidgetContentClip.refresh(view);
-            if (refreshBlur && isClockView(view)) refreshNativeBlur(view);
+            if (isClockView(view)) refreshNativeBlur(view);
         }
     }
 
