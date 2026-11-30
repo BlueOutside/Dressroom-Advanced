@@ -53,8 +53,10 @@ final class DepthEffects {
     private static final Paint erasePath = new Paint(Paint.ANTI_ALIAS_FLAG);
     private static byte[] cachedPng;
     private static Bitmap cachedMask;
+    private static Bitmap cachedDraw;
     private static Path cachedSubject;
     private static Rect cachedAlphaBounds;
+    private static boolean cachedPrepared;
     private static LiveSubject activeSubject;
 
     private record LocalPath(Path screen, Matrix matrix, Path path) {}
@@ -77,6 +79,7 @@ final class DepthEffects {
 
     private static final class DrawScratch {
         final Matrix local = new Matrix();
+        final Matrix mask = new Matrix();
         final Matrix inverse = new Matrix();
         final Matrix transform = new Matrix();
         final RectF bounds = new RectF();
@@ -283,7 +286,7 @@ final class DepthEffects {
             if (visible != null) canvas.drawPath(visible, erasePath);
             return;
         }
-        if (entry.mask != null) canvas.drawBitmap(entry.mask, transform, erase);
+        if (entry.mask != null) canvas.drawBitmap(entry.mask, entry.maskMatrix(transform), erase);
     }
 
     static void apply(View view, boolean enabled, byte[] png) {
@@ -309,17 +312,18 @@ final class DepthEffects {
                         : null;
         boolean changed = entry == null || entry.live != binding || !Arrays.equals(entry.png, png);
         if (changed) {
-            Bitmap mask;
-            if (Arrays.equals(cachedPng, png)) mask = cachedMask;
+            Bitmap source;
+            if (Arrays.equals(cachedPng, png) && cachedMask != null) source = cachedMask;
             else {
-                Bitmap decoded = BitmapFactory.decodeByteArray(png, 0, png.length);
-                mask = decoded;
-                cachedPng = png;
-                cachedMask = mask;
+                source = BitmapFactory.decodeByteArray(png, 0, png.length);
+                cachedPng = source == null ? null : png;
+                cachedMask = source;
+                cachedDraw = null;
                 cachedSubject = null;
                 cachedAlphaBounds = null;
+                cachedPrepared = false;
             }
-            if (mask == null) {
+            if (source == null) {
                 ClockContentClip.watch(view, false);
                 DepthViewMotion.watch(view, false);
                 if (entries.remove(view) != null) {
@@ -329,7 +333,32 @@ final class DepthEffects {
                 }
                 return;
             }
-            entry = new Entry(png, mask);
+            if (!cachedPrepared) {
+                cachedPrepared = true;
+                if (cachedAlphaBounds == null) cachedAlphaBounds = MaskAlpha.bounds(source);
+                cachedDraw = alphaMask(source, cachedAlphaBounds);
+                if (cachedSubject == null) cachedSubject = contour(source);
+            }
+            if (cachedDraw == null || cachedAlphaBounds.isEmpty()) {
+                ClockContentClip.watch(view, false);
+                DepthViewMotion.watch(view, false);
+                if (entries.remove(view) != null) {
+                    syncDrawHooks();
+                    view.invalidate();
+                    refreshNativeBlur(view);
+                }
+                return;
+            }
+            entry =
+                    new Entry(
+                            png,
+                            cachedDraw,
+                            source.getWidth(),
+                            source.getHeight(),
+                            cachedAlphaBounds.left,
+                            cachedAlphaBounds.top,
+                            cachedAlphaBounds,
+                            cachedSubject);
             entries.put(view, entry);
             syncDrawHooks();
         }
@@ -1547,6 +1576,8 @@ final class DepthEffects {
                                     cachedMask = readyMask;
                                     cachedSubject = outline;
                                     cachedAlphaBounds = alphaBounds;
+                                    cachedDraw = null;
+                                    cachedPrepared = false;
                                     capture.png = mask;
                                     activeSubject = capture;
                                     capture.watch(DepthEffects::updateLiveMask);
@@ -1753,6 +1784,35 @@ final class DepthEffects {
         }
     }
 
+    /**
+     * Keeps the subject box as one alpha byte per pixel, so the per-frame erase samples a small
+     * matte instead of a full-frame ARGB copy of it.
+     */
+    private static Bitmap alphaMask(Bitmap source, Rect bounds) {
+        if (source == null || source.isRecycled() || bounds == null || bounds.isEmpty()) return null;
+        int width = bounds.width(), height = bounds.height();
+        byte[] alpha = new byte[width * height];
+        int[] row = new int[width];
+        for (int y = 0; y < height; y++) {
+            source.getPixels(row, 0, width, bounds.left, bounds.top + y, width, 1);
+            int offset = y * width;
+            for (int x = 0; x < width; x++) alpha[offset + x] = (byte) (row[x] >>> 24);
+        }
+        Bitmap out = Bitmap.createBitmap(width, height, Bitmap.Config.ALPHA_8);
+        int rowBytes = out.getRowBytes();
+        if (rowBytes == width) {
+            out.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(alpha));
+        } else {
+            // Padded rows are legal for ALPHA_8, so copy row by row into the padded stride.
+            byte[] padded = new byte[rowBytes * height];
+            for (int y = 0; y < height; y++) {
+                System.arraycopy(alpha, y * width, padded, y * rowBytes, width);
+            }
+            out.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(padded));
+        }
+        return out;
+    }
+
     private static Path contour(Bitmap mask) {
         try {
             return DepthGeometry.simplify(MaskContour.extract(mask, 127.5f), .2f);
@@ -1781,6 +1841,8 @@ final class DepthEffects {
     private static final class Entry {
         final byte[] png;
         final Bitmap mask;
+        final int frameWidth, frameHeight;
+        final int maskOffsetX, maskOffsetY;
         final Path subject;
         final Rect alphaBounds;
         final LiveSubject live;
@@ -1840,12 +1902,20 @@ final class DepthEffects {
 
         int sourceWidth() {
             VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            return frame == null ? mask.getWidth() : frame.coordWidth();
+            return frame == null ? frameWidth : frame.coordWidth();
         }
 
         int sourceHeight() {
             VideoDepthTrack.DecodedFrame frame = dynamicFrame;
-            return frame == null ? mask.getHeight() : frame.coordHeight();
+            return frame == null ? frameHeight : frame.coordHeight();
+        }
+
+        /** Places the cropped matte where it sat inside {@code transform}'s frame. */
+        Matrix maskMatrix(Matrix transform) {
+            Matrix out = drawScratch.get().mask;
+            out.set(transform);
+            out.preTranslate(maskOffsetX, maskOffsetY);
+            return out;
         }
 
         Path currentSubject() {
@@ -1872,22 +1942,27 @@ final class DepthEffects {
             return visible;
         }
 
-        Entry(byte[] png, Bitmap mask) {
+        Entry(
+                byte[] png,
+                Bitmap mask,
+                int frameWidth,
+                int frameHeight,
+                int maskOffsetX,
+                int maskOffsetY,
+                Rect alphaBounds,
+                Path subject) {
             this.png = png.clone();
             this.mask = mask;
+            this.frameWidth = Math.max(1, frameWidth);
+            this.frameHeight = Math.max(1, frameHeight);
+            this.maskOffsetX = maskOffsetX;
+            this.maskOffsetY = maskOffsetY;
+            this.alphaBounds = alphaBounds;
+            this.subject = subject;
             live =
                     activeSubject != null && Arrays.equals(activeSubject.png, png)
                             ? activeSubject
                             : null;
-            alphaBounds = mask == cachedMask && cachedAlphaBounds != null
-                    ? cachedAlphaBounds : MaskAlpha.bounds(mask);
-            if (mask == cachedMask) cachedAlphaBounds = alphaBounds;
-            if (mask == cachedMask && cachedSubject != null) {
-                subject = cachedSubject;
-                return;
-            }
-            subject = contour(mask);
-            if (mask == cachedMask) cachedSubject = subject;
         }
     }
 }

@@ -65,6 +65,8 @@ The Android suite runs three shared JVM cases plus platform checks across 33 con
 
 Use `-SkipBuild` after a successful module build. Generated classes, DEX, test APKs and result files live under `.build/tests/`. The Android runner uses the connected rooted test phone's system UID, starts no SystemUI service, and changes no saved profiles. The native glyph runner temporarily installs its dedicated instrumentation package and removes it in `finally`; it does not restart SystemUI or install the module.
 
+`DepthContourCostProbe` times the depth matte work the lockscreen repeats: tracing a saved matte into an outline and subtracting it from the clock's blur path. Push a saved matte to `/data/local/tmp/dressroom-matte.png`; it reports a one-off trace cost and a per-rebuild subtract cost, so a slow frame can be blamed on the right piece.
+
 `NpuDepthBakeProbe` measures what one on-device segmentation costs so the bake budget stays honest. With an image pushed to `/data/local/tmp/dressroom-probe.jpg` it reports per-frame time at several input sizes and full panels, plus how much of the frame the subject covers; without one it reads the current wallpaper and only its timings are useful. It is a manual probe outside `suites.json`, so it asserts nothing about device speed.
 
 Manual integration tests may write temporary mask blobs or require specific Samsung APK revisions. Review their source before running them. They are retained as reference contracts, not counted as freshly validated merely because they compile.
