@@ -154,19 +154,23 @@ public final class DressroomModule extends XposedModule {
                     wallpaperSourceBinding.read(editorActivity.get());
             if (current == null) return;
             boolean changed = state.observe(current);
+            boolean eligible = current.depthEligible();
             state.known = true;
-            state.image = current.image();
+            state.image = eligible;
+            state.still = current.image();
             String activeKey = state.imageKey();
             if (activeKey == null || activeKey.isEmpty()) activeKey = current.key();
             DepthEffects.sourceKey(
-                    current.image() ? activeKey : "",
-                    current.effectApplied());
+                    eligible ? activeKey : "",
+                    current.effectApplied(),
+                    current.data(),
+                    current.image());
             if (depthSaveHolds == 0 && (changed || !state.image)) {
                 if (changed || !state.reset)
                     invalidateDepth(
                             changed
-                                    ? "Wallpaper image changed. Enable depth for the new image."
-                                    : "Depth requires a still-image wallpaper.");
+                                    ? "Wallpaper changed. Enable depth for the new wallpaper."
+                                    : "Depth is unavailable for this wallpaper.");
             }
         } catch (Exception error) {
             // A rebuilding editor can temporarily have no readable source. Suspend drawing,
@@ -367,6 +371,7 @@ public final class DressroomModule extends XposedModule {
             NativeClockPanel current = panel.get();
             if (current != null) current.adoptDepth(settings, message);
             depthStatus(message);
+            maybeStartVideoBake(clock);
             return true;
         } catch (Exception error) {
             report("Detected depth could not update the editor", error);
@@ -378,6 +383,85 @@ public final class DressroomModule extends XposedModule {
                             error.getMessage() == null ? "" : error.getMessage()));
             return false;
         }
+    }
+
+    /**
+     * Bakes a depth track for the whole video the preview is playing, and stores it with the depth
+     * profile so the lockscreen can replay it without the NPU.
+     */
+    private void maybeStartVideoBake(View clock) {
+        if (clock == null || DepthEffects.currentStillSource()) return;
+        if (DepthEffects.hasVideoTrackForCurrentSource()) return;
+        String videoPath = VideoDepthBaker.resolveVideoPath(DepthEffects.currentEditorData());
+        if (videoPath.isEmpty() || !NpuSubjectSegmenter.isHardwarePresent()) return;
+        View surface = DepthEffects.wallpaper(clock);
+        if (surface == null) surface = clock.getRootView();
+        int width = surface != null && surface.getWidth() > 0 ? surface.getWidth() : 1080;
+        int height = surface != null && surface.getHeight() > 0 ? surface.getHeight() : 2340;
+        android.content.Context ctx =
+                activeEditorContext() != null ? activeEditorContext() : clock.getContext();
+        final String bakeKey = DepthEffects.currentSourceKey();
+        final int targetScreen = editorScreen;
+        final long generation = sessionGeneration;
+        DepthEffects.submitVideoBake(
+                ctx,
+                videoPath,
+                width,
+                height,
+                new VideoDepthBaker.Progress() {
+                    @Override
+                    public void onProgress(int done, int total) {
+                        if (generation != sessionGeneration) return;
+                        depthStatus(
+                                ModuleStrings.getOrFallback(
+                                        ctx,
+                                        R.string.depth_status_baking_video,
+                                        "Baking NPU video depth (%1$d/%2$d)...",
+                                        done,
+                                        total));
+                    }
+
+                    @Override
+                    public void onComplete(byte[] trackBytes, int frameCount, int durationMs) {
+                        if (generation != sessionGeneration
+                                || trackBytes == null
+                                || trackBytes.length == 0) return;
+                        DepthEffects.attachVideoTrack(bakeKey, trackBytes);
+                        if (draftSettings != null
+                                && ScreenIdentity.value(draftSettings) == targetScreen) {
+                            draftSettings.putByteArray(DepthMetadata.VIDEO_TRACK, trackBytes);
+                            draftSettings.putBoolean(DepthMetadata.DYNAMIC, true);
+                        }
+                        EditorDepthSources.forScreen(
+                                editorDrafts.values(),
+                                targetScreen,
+                                profile -> {
+                                    profile.putByteArray(DepthMetadata.VIDEO_TRACK, trackBytes);
+                                    profile.putBoolean(DepthMetadata.DYNAMIC, true);
+                                });
+                        EditorDepthSources.forScreen(
+                                layoutClocks.values(),
+                                targetScreen,
+                                profile -> {
+                                    profile.putByteArray(DepthMetadata.VIDEO_TRACK, trackBytes);
+                                    profile.putBoolean(DepthMetadata.DYNAMIC, true);
+                                });
+                        if (editorWidgets != null && draftSettings != null) {
+                            editorWidgets.clockProfile(ctx, draftSettings);
+                        }
+                        depthStatus(
+                                ModuleStrings.getOrFallback(
+                                        ctx,
+                                        R.string.depth_status_video_baked,
+                                        "Subject detected \u00B7 video depth ready (%1$d frames)",
+                                        frameCount));
+                    }
+
+                    @Override
+                    public void onSkipped(String reason) {
+                        log(Log.INFO, TAG, "Video depth bake skipped: " + reason);
+                    }
+                });
     }
 
     String scene() {
@@ -1629,6 +1713,7 @@ public final class DressroomModule extends XposedModule {
                             MediaArtworkUncap.install(this, classes);
                             MediaCoverWakefulness.install(this, classes);
                             BuiltInWallpaperMotion.install(this, classes);
+                            BuiltInVideoDepthSync.install(this, classes);
                             UnlockBlur.install(this, classes);
                             DozeBlurRegions.install(this, classes);
                             LowLightClockController.install(this, classes);
@@ -1680,6 +1765,7 @@ public final class DressroomModule extends XposedModule {
                                         .longValue());
                 Method open = editorBinding.open;
                 installStretchHooks(loader);
+                EditorVideoDepthPreview.install(this, loader);
                 if (!editorBinding.legacy) {
                     installBlurHooks(loader);
                     ClockBlurDelays.installEditor(this, loader);

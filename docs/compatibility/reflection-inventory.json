@@ -6,77 +6,77 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 281,
+  "sourceFiles": 283,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 520,
+      "line": 604,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.activity.EditMainActivity"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 525,
+      "line": 609,
       "kind": "declared-method",
       "target": "onConfigurationChanged"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1188,
+      "line": 1272,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1202,
+      "line": 1286,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockFontData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1215,
+      "line": 1299,
       "kind": "declared-method",
       "target": "setFontType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1347,
+      "line": 1431,
       "kind": "declared-method",
       "target": "isStretchable"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1370,
+      "line": 1454,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1763,
+      "line": 1849,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockStretchData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1767,
+      "line": 1853,
       "kind": "declared-method",
       "target": "setFontHeight"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1851,
+      "line": 1937,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1878,
+      "line": 1964,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1881,
+      "line": 1967,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.extension.ClockBlurExtension"
     },
@@ -1785,6 +1785,36 @@
       "target": "preview_menu_icon_effect"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
+      "line": 104,
+      "kind": "class",
+      "target": "com.android.systemui.wallpaper.engines.video.VideoEngine"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
+      "line": 109,
+      "kind": "class",
+      "target": "com.android.systemui.wallpaper.engines.video.VideoController"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
+      "line": 114,
+      "kind": "class",
+      "target": "com.android.systemui.wallpaper.engines.video.VideoController$PlayerSession"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
+      "line": 121,
+      "kind": "class",
+      "target": "com.samsung.android.media.SemMediaPlayer"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
+      "line": 308,
+      "kind": "class",
+      "target": "com.samsung.android.media.SemMediaPlayer"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInWallpaperMotion.java",
       "line": 41,
       "kind": "class",
@@ -1852,49 +1882,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 130,
+      "line": 133,
       "kind": "declared-method",
       "target": "dispatchDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 175,
+      "line": 177,
       "kind": "declared-method",
       "target": "draw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 211,
+      "line": 212,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 976,
+      "line": 1003,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.widget.CropImageView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 980,
+      "line": 1007,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1012,
+      "line": 1039,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.editorcomponent.component.wallpaper.image.effects.weather.WeatherSurfaceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1020,
+      "line": 1047,
       "kind": "declared-method",
       "target": "surfaceCreated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1022,
+      "line": 1049,
       "kind": "declared-method",
       "target": "surfaceChanged"
     },

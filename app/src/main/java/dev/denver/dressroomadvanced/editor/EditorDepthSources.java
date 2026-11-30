@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 final class EditorDepthSources {
     static final class State {
         final DepthSourcePolicy source = new DepthSourcePolicy();
-        boolean known, image, reset;
+        boolean known, image, still = true, reset;
         long revision;
         String primaryUri = "", externalUri = "";
         void invalidate() { revision++; reset = true; }

@@ -106,8 +106,9 @@ final class VideoDepthTrack {
             return coordHeight;
         }
 
+        /** The outline box in viewport coordinates. Read it; the frame keeps ownership. */
         Rect bounds() {
-            return new Rect(bounds);
+            return bounds;
         }
 
         short[][] contours() {
