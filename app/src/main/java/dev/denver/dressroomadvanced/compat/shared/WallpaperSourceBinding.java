@@ -418,9 +418,10 @@ final class WallpaperSourceBinding {
     }
 
     Source read(Object activity) throws ReflectiveOperationException {
-        Object data = activity;
+        Object data = activity, owner = null;
         for (Field field : path) {
             if (data == null) return null;
+            owner = data;
             data = field.get(data);
         }
         if (data == null) return null;
@@ -429,6 +430,8 @@ final class WallpaperSourceBinding {
         boolean cover = Boolean.TRUE.equals(optionalCall(data, "getIsCover"));
         boolean imageType = DepthSourcePolicy.image(type, parent, cover);
         boolean capturableType = DepthSourcePolicy.capturable(type, parent, cover);
+
+        if (!imageType && capturableType) VideoDepthBaker.observeEditorSource(data, owner);
 
         String key = nonEmpty(Reflect.call(data, "getOriginalUri"));
         if (key.isEmpty()) key = nonEmpty(Reflect.call(data, "getUri"));

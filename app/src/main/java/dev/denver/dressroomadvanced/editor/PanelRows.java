@@ -19,10 +19,12 @@ import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.LinearInterpolator;
 import android.view.animation.PathInterpolator;
 import android.widget.TextView;
+import android.widget.CompoundButton;
 
 import java.lang.reflect.Constructor;
 import java.util.WeakHashMap;
@@ -33,6 +35,40 @@ final class PanelRows {
     private static final WeakHashMap<ClassLoader, Object> recoilConstructors = new WeakHashMap<>();
 
     private PanelRows() {}
+
+    /** Disable the actual inputs as well as their row; dim only once for a nested group. */
+    static void enabled(View view, boolean enabled) {
+        if (view == null) return;
+        view.setAlpha(enabled ? 1f : .42f);
+        enableTree(view, enabled);
+    }
+
+    private static void enableTree(View view, boolean enabled) {
+        view.setEnabled(enabled);
+        if (view instanceof ViewGroup group)
+            for (int i = 0; i < group.getChildCount(); i++) enableTree(group.getChildAt(i), enabled);
+    }
+
+    @FunctionalInterface interface ToggleChange { void apply(boolean checked) throws Exception; }
+
+    /** A rejected edit must not leave the switch displaying a successful change. */
+    static void onToggle(CompoundButton control, java.util.function.BooleanSupplier ready,
+            ToggleChange change, java.util.function.Consumer<Exception> failure) {
+        boolean[] accepted = {control.isChecked()}, reverting = {false};
+        control.setOnCheckedChangeListener((button, checked) -> {
+            if (reverting[0]) return;
+            if (!ready.getAsBoolean()) { accepted[0] = checked; return; }
+            try {
+                change.apply(checked);
+                accepted[0] = checked;
+            } catch (Exception error) {
+                reverting[0] = true;
+                try { button.setChecked(accepted[0]); }
+                finally { reverting[0] = false; }
+                failure.accept(error);
+            }
+        });
+    }
 
     static int color(Context context, int attribute) {
         TypedValue value = new TypedValue();

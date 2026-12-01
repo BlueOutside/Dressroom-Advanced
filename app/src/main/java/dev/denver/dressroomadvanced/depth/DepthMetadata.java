@@ -6,7 +6,14 @@ import org.json.JSONObject;
 
 final class DepthMetadata {
     static final String SOURCE = "depthSourceMask", FINGERPRINT = "depthSourceFingerprint";
-    static final String[] BLOBS = {"depthMask", SOURCE};
+    static final String VIDEO_TRACK = "depthVideoTrack", DYNAMIC = "depthDynamic";
+    static final String VIDEO_SOURCE = "depthVideoSourceStamp";
+    static final String GRAPHICAL = "depthGraphicalSource";
+    static void clearVideo(Bundle data) {
+        data.remove(VIDEO_TRACK); data.remove(VIDEO_TRACK + "Ref");
+        data.remove(DYNAMIC); data.remove(VIDEO_SOURCE);
+    }
+    static final String[] BLOBS = {"depthMask", SOURCE, VIDEO_TRACK};
 
     static void copy(Bundle from, Bundle to) {
         if (from == null) return;
@@ -14,18 +21,27 @@ final class DepthMetadata {
                 new String[] {
                     SOURCE,
                     SOURCE + "Ref",
+                    VIDEO_TRACK,
+                    VIDEO_TRACK + "Ref",
+                    DYNAMIC,
+                    VIDEO_SOURCE,
+                    GRAPHICAL,
                     "depthSourceFingerprint",
                     "depthSourceVersion",
                     "depthImageKey"
                 }) {
             Object value = from.get(field);
-            if (value instanceof byte[] bytes) to.putByteArray(field, bytes.clone());
+            if (value instanceof byte[] bytes) to.putByteArray(field, field.equals(VIDEO_TRACK) ? bytes : bytes.clone());
             else if (value instanceof String text) to.putString(field, text);
+            else if (value instanceof Boolean flag) to.putBoolean(field, flag);
             else if (value instanceof Integer number) to.putInt(field, number);
         }
     }
 
     static void write(JSONObject json, Bundle data) throws org.json.JSONException {
+        if (data.getBoolean(DYNAMIC)) json.put(DYNAMIC, true);
+        if (data.containsKey(GRAPHICAL)) json.put(GRAPHICAL, data.getString(GRAPHICAL));
+        if (data.containsKey(VIDEO_SOURCE)) json.put(VIDEO_SOURCE, data.getString(VIDEO_SOURCE));
         if (data.containsKey("depthImageKey"))
             json.put("depthImageKey", data.getString("depthImageKey", ""));
         for (String field : BLOBS) {
@@ -44,6 +60,9 @@ final class DepthMetadata {
     }
 
     static void read(JSONObject json, Bundle data) throws org.json.JSONException {
+        if (json.optBoolean(DYNAMIC)) data.putBoolean(DYNAMIC, true);
+        if (json.has(GRAPHICAL)) data.putString(GRAPHICAL, json.getString(GRAPHICAL));
+        if (json.has(VIDEO_SOURCE)) data.putString(VIDEO_SOURCE, json.getString(VIDEO_SOURCE));
         if (json.has("depthImageKey"))
             data.putString("depthImageKey", json.getString("depthImageKey"));
         for (String field : BLOBS) {

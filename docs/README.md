@@ -41,3 +41,11 @@
 - **Depth & audits**: [Depth research](research/DEPTH_RESEARCH.md), [Depth upgrade research](research/DEPTH_UPGRADE_RESEARCH.md), [Native limits](research/NATIVE_LIMITS.md), [8.5 lifecycle audit](research/AUDIT_8.5_LIFECYCLE.md), [0.10 bug audit](research/BUG_AUDIT_0.10.md).
 
 Samsung APKs, signing keys, device recordings and raw logs are kept outside the public repository.
+
+- [Full-quality local video depth](research/LIVE_VIDEO_DEPTH.md): quality contract, frame playback, native library findings and preview validation.
+
+- [Graphical wallpaper depth investigation](research/GRAPHICAL_WALLPAPER_DEPTH.md): libGDX/Bullet content packs, download flow, live pose and editor ownership.
+
+- [Editor live blur](research/EDITOR_LIVE_BLUR.md): GPU wallpaper backdrop, preview coordinates, idle transitions and minute-change continuity.
+
+- [Editor option availability](research/OPTION_AVAILABILITY.md): dependencies, rejected depth requests and redundant native-feature bypasses.

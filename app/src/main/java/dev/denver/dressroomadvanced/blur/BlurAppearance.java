@@ -410,12 +410,28 @@ final class BlurAppearance {
         if (!copies.supportsPathClip()) return info;
         int backend = mode.getInt(info);
         if (backend == 2) {
-            EditorBlurCapture.prepareIfDynamic(view, clock);
+            // Samsung switches the editor to Canvas on idle. A SurfaceView lives outside
+            // that canvas; recapturing the window drops the live wallpaper underneath it.
+            if (EditorWallpaperSource.hasVisibleLiveSurface(view.getRootView())
+                    && liveWindowBlurAllowed(view.getContext())) {
+                var clip = copies.path(info);
+                if (clip == null) clip = copies.visible(info, view.getWidth(), view.getHeight(), null);
+                if (clip != null && !clip.isEmpty()) {
+                    EditorBlurCapture.clear(view);
+                    Object window = copies.clipped(info, clip);
+                    mode.setInt(window, 0);
+                    return window;
+                }
+            }
+            EditorBlurCapture.prepare(view, clock);
             return info;
         }
         if (backend != 0) return info;
         var clip = clock ? copies.path(info) : copies.visible(info, view.getWidth(), view.getHeight(), null);
-        if (clip == null || clip.isEmpty() || !EditorBlurCapture.prepare(view, clock)) return info;
+        if (clip == null || clip.isEmpty() || !EditorBlurCapture.prepare(view, clock)) {
+            EditorBlurCapture.clear(view);
+            return info;
+        }
         Object canvas = copies.clipped(info, clip);
         mode.setInt(canvas, 2);
         EditorWidgetBlur.canvasRequest(canvas);

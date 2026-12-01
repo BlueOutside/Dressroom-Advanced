@@ -36,6 +36,7 @@ final class DepthEffects {
         default void retry(String message) {
             done(null, message);
         }
+        default void waitingForTrim(String message) { retry(message); }
     }
 
     private static final Map<View, Entry> entries =
@@ -76,6 +77,7 @@ final class DepthEffects {
 
     private static final class DrawScratch {
         final Matrix local = new Matrix();
+        final Matrix mask = new Matrix();
         final Matrix inverse = new Matrix();
         final Matrix transform = new Matrix();
         final RectF bounds = new RectF();
@@ -160,8 +162,7 @@ final class DepthEffects {
                                                         drawingClock.set(true);
                                                         try {
                                                             Object result = chain.proceed();
-                                                            canvas.drawBitmap(
-                                                                    entry.mask, mask, erase);
+                                                            eraseSubject(canvas, entry, mask);
                                                             return result;
                                                         } finally {
                                                             drawingClock.set(previous);
@@ -196,8 +197,7 @@ final class DepthEffects {
                                                         drawingClock.set(true);
                                                         try {
                                                             Object result = chain.proceed();
-                                                            canvas.drawBitmap(
-                                                                    entry.mask, mask, erase);
+                                                            eraseSubject(canvas, entry, mask);
                                                             return result;
                                                         } finally {
                                                             drawingClock.set(previous);
@@ -229,8 +229,7 @@ final class DepthEffects {
                                                         int save = canvas.saveLayer(null, null);
                                                         try {
                                                             Object result = chain.proceed();
-                                                            canvas.drawBitmap(
-                                                                    entry.mask, mask, erase);
+                                                            eraseSubject(canvas, entry, mask);
                                                             return result;
                                                         } finally {
                                                             canvas.restoreToCount(save);
@@ -257,7 +256,7 @@ final class DepthEffects {
     }
 
     private static Matrix visibleMask(Canvas canvas, View view, Entry entry) {
-        if (entry.alphaBounds.isEmpty()) return null;
+        if (entry.currentBounds().isEmpty()) return null;
         Matrix source = subjectTransform(view, entry, 0, 0);
         if (source == null) return null;
         DrawScratch scratch = drawScratch.get();
@@ -268,10 +267,17 @@ final class DepthEffects {
         if (!local.invert(inverse)) return null;
         local.setConcat(inverse, source);
         RectF bounds = scratch.bounds;
-        bounds.set(entry.alphaBounds);
+        bounds.set(entry.currentBounds());
         local.mapRect(bounds);
         // Check against the incoming canvas clip. Grid content can exceed the view bounds.
         return canvas.quickReject(bounds) ? null : local;
+    }
+
+    private static void eraseSubject(Canvas canvas, Entry entry, Matrix transform) {
+        if (entry.dynamicEmpty) return;
+        VideoDepthTrack.DecodedFrame frame = entry.dynamicFrame;
+        if (frame == null) { canvas.drawBitmap(entry.mask, transform, erase); return; }
+        frame.draw(canvas,transform,erase,drawScratch.get().mask);
     }
 
     static void apply(View view, boolean enabled, byte[] png) {
@@ -342,10 +348,24 @@ final class DepthEffects {
         if (aodChanged) entry.identity = new Object();
         ClockContentClip.watch(view, false);
         if (entry.runtimeMotion && entry.wholeDraw) DepthViewMotion.watch(view, true);
+        if (entry.editor && hasVideoTrackForCurrentSource() && changed)
+            EditorVideoDepthPreview.refresh();
         if (changed || aodChanged) {
             view.invalidate();
             refreshNativeBlur(view);
         }
+    }
+
+    static boolean hasActiveEditorView() {
+        synchronized (entries) {
+            for (Map.Entry<View, Entry> item : entries.entrySet()) {
+                Entry entry = item.getValue();
+                if (entry == null || !entry.editor || !entry.enabled) continue;
+                View view = item.getKey();
+                if (view != null && view.isAttachedToWindow() && view.isShown()) return true;
+            }
+        }
+        return false;
     }
 
     static void refreshEditorClock(View view) {
@@ -357,6 +377,7 @@ final class DepthEffects {
     }
 
     private static void refreshNativeBlur(View view) {
+        if (dynamicSubject(view) && VideoDepthBlur.refresh(view)) return;
         if (withoutNativeBlur.contains(view.getClass())
                 || !isClockView(view) || !blurRefreshPending.add(view)) return;
         java.lang.ref.WeakReference<View> reference = new java.lang.ref.WeakReference<>(view);
@@ -376,6 +397,13 @@ final class DepthEffects {
                                 DressroomModule.TAG, "Depth blur rebuild unavailable", error);
                     }
                 });
+    }
+
+    static boolean dynamicSubject(View clock) {
+        Entry entry = inheritedSubject(clock);
+        return entry != null && (entry.videoTrack != null || entry.dynamicFrame != null || entry.dynamicEmpty
+                || !graphicalSource(clock,entry).isEmpty()
+                || (entry.editor && hasVideoTrackForCurrentSource()));
     }
 
     static void viewMotionChanged(View view) {
@@ -477,7 +505,7 @@ final class DepthEffects {
     static Path localSubjectPath(View view) {
         Entry entry = inheritedSubject(view);
         if (entry == null
-                || entry.alphaBounds.isEmpty()
+                || entry.currentBounds().isEmpty()
                 || (entry.editor && sourcePending)
                 || subjectSuppressed(view, entry))
             return null;
@@ -487,7 +515,7 @@ final class DepthEffects {
         Matrix transform = subjectTransform(view, entry, 0, 0);
         if (transform == null) return null;
         if (view.getWidth() > 0 && view.getHeight() > 0) {
-            RectF bounds = new RectF(entry.alphaBounds);
+            RectF bounds = new RectF(entry.currentBounds());
             transform.mapRect(bounds);
             if (bounds.width() > 0 && bounds.height() > 0) {
                 local.mapRect(bounds);
@@ -534,6 +562,16 @@ final class DepthEffects {
 
     private static Matrix subjectTransform(View clock, Entry entry, float hostX, float hostY) {
         DrawScratch scratch = drawScratch.get();
+        View viewport=entry.editorViewport.get();
+        if(entry.editor && !graphicalSource(clock,entry).isEmpty() && viewport!=null
+                && viewport.getWidth()>0 && viewport.getHeight()>0) {
+            // The wallpaper stays anchored to its preview surface when the clock is dragged.
+            // A clock-position-derived origin would move the subject together with the clock.
+            Matrix transform=scratch.transform;transform.reset();viewport.transformMatrixToGlobal(transform);
+            transform.preScale((float)viewport.getWidth()/entry.sourceWidth(),(float)viewport.getHeight()/entry.sourceHeight());
+            transform.postTranslate(-hostX,-hostY);
+            return transform;
+        }
         android.util.DisplayMetrics dm = clock.getResources().getDisplayMetrics();
         android.view.Display display = clock.getDisplay();
         int displayId = display == null ? -1 : display.getDisplayId();
@@ -567,7 +605,7 @@ final class DepthEffects {
         float width = screenWidth * entry.previewScale;
         float height = screenHeight * entry.previewScale;
         RectF source = scratch.sourceRect;
-        source.set(0, 0, entry.mask.getWidth(), entry.mask.getHeight());
+        source.set(0, 0, entry.sourceWidth(), entry.sourceHeight());
         float ratio = width / height;
         if (source.width() / source.height() > ratio) {
             float crop = source.height() * ratio;
@@ -585,11 +623,11 @@ final class DepthEffects {
                 entry.previewOriginX - hostX + width,
                 entry.previewOriginY - hostY + height);
         transform.setRectToRect(source, dest, Matrix.ScaleToFit.FILL);
-        if (entry.live != null) {
+        if (entry.live != null && entry.dynamicFrame == null && !entry.dynamicEmpty) {
             transform = entry.live.global();
             if (transform == null) return null;
             transform.postTranslate(-hostX, -hostY);
-        } else if (entry.runtimeMotion && !entry.editor) {
+        } else if (entry.runtimeMotion && !entry.editor && graphicalSource(clock, entry).isEmpty()) {
             // Work in wallpaper screen coordinates before moving into the blur host.
             transform.postTranslate(hostX, hostY);
             WallpaperMotion.transform(transform, entry.wallpaperId, entry.screen, width, height);
@@ -606,7 +644,9 @@ final class DepthEffects {
         if (transform == null) return null;
         Path cached = entry.paths.get(transform);
         if (cached != null) return cached;
-        Path subject = new Path(entry.subject);
+        Path outline = entry.currentSubject();
+        if (outline == null) return null;
+        Path subject = new Path(outline);
         subject.transform(transform);
         if (entry.paths.size() >= 8) entry.paths.clear();
         entry.paths.put(new Matrix(transform), subject);
@@ -673,10 +713,14 @@ final class DepthEffects {
     }
 
     static void resetEditor() {
+        activeGraphicalSource = "";
+        GraphicalDepthClient.clearEditor();
         detectionFailure = null;
         EditorWallpaperSource.reset();
+        clearVideoTrack();
         editorGeneration++;
         scanRequest++;
+        bakeRequest++;
         sourcePending = false;
         editorWallpaper.clear();
         if (activeSubject != null) activeSubject.stop();
@@ -688,6 +732,7 @@ final class DepthEffects {
                             item -> {
                                 if (!item.getValue().editor) return false;
                                 ClockContentClip.watch(item.getKey(), false);
+                                DepthViewMotion.watch(item.getKey(), false);
                                 return true;
                             });
         }
@@ -741,7 +786,10 @@ final class DepthEffects {
         Entry entry = entries.get(view);
         if (entry != null) {
             entry.editor = true;
+            if(currentGraphicalSource() && entry.editorViewport.get()==null)
+                entry.editorViewport=new java.lang.ref.WeakReference<>(EditorWallpaperSource.findPreviewContainer(view.getRootView()));
             entry.wholeDraw = isClockView(view);
+            if(entry.wholeDraw) DepthViewMotion.watch(view,currentGraphicalSource());
             entry.nodeClip = false;
             ClockContentClip.watch(view, false);
             entry.previewScale = editorScale;
@@ -1103,12 +1151,17 @@ final class DepthEffects {
     }
 
     static void cancelScan() {
+        GraphicalDepthClient.cancelScan();
         detectionFailure = null;
         scanRequest++;
+        bakeRequest++;
     }
 
     static void clearEditorSubject() {
+        activeGraphicalSource = "";
+        GraphicalDepthClient.clearEditor();
         cancelScan();
+        clearVideoTrack();
         sourcePending = false;
         if (activeSubject != null) activeSubject.stop();
         activeSubject = null;
@@ -1147,19 +1200,230 @@ final class DepthEffects {
     }
 
     private static volatile String activeSourceKey = "";
-    private static volatile boolean activeEffectApplied;
+    private static volatile String activeGraphicalSource = "";
+    private static volatile byte[] activeGraphicalMask;
+    private static final Map<View, String> graphicalSources = new WeakHashMap<>();
 
-    static void sourceKey(String key, boolean effectApplied) {
-        activeSourceKey = key == null ? "" : key;
+    static void graphicalReady(String source, byte[] mask) { activeGraphicalSource = source; activeGraphicalMask = mask; }
+    static boolean currentGraphicalSource() { return !GraphicalDepthScene.source(currentEditorData()).isEmpty(); }
+    static boolean graphicalTarget(View view) {
+        return inheritedSubject(view) != null || (currentGraphicalSource() && hasActiveEditorView());
+    }
+    static void graphicalBinding(View view, String source) {
+        if (source == null || source.isEmpty()) graphicalSources.remove(view); else graphicalSources.put(view, source);
+    }
+    private static String graphicalSource(View view, Entry entry) {
+        if (entry.editor) return activeGraphicalSource;
+        for (View current = view; current != null; current = current.getParent() instanceof View parent ? parent : null) {
+            String source = graphicalSources.get(current);
+            if (source != null) return source;
+        }
+        return "";
+    }
+    static void applyGraphicalFrame(String source, boolean editor, int screen, VideoDepthTrack.DecodedFrame frame) {
+        pushDynamicFrame(frame, screen, editor, source);
+    }
+    private static volatile boolean activeEffectApplied;
+    private static volatile boolean activeStillSource = true;
+    private static volatile java.lang.ref.WeakReference<Object> activeEditorData =
+            new java.lang.ref.WeakReference<>(null);
+    private static volatile byte[] activeVideoTrack;
+    private static volatile String activeVideoTrackKey = "";
+    private static volatile long bakeRequest;
+
+    static void sourceKey(String key, boolean effectApplied, Object editorData, boolean still) {
+        String normalized = key == null ? "" : key;
+        if (!normalized.equals(activeSourceKey)) {
+            activeGraphicalSource = "";
+            GraphicalDepthClient.clearEditor();
+            clearVideoTrack();
+        }
+        activeSourceKey = normalized;
         activeEffectApplied = effectApplied;
+        activeStillSource = still;
+        activeEditorData = new java.lang.ref.WeakReference<>(editorData);
         LiveSubject current = activeSubject;
         if (current != null && !activeSourceKey.isEmpty()) {
             current.adoptSourceKey(activeSourceKey);
         }
     }
 
+    static void sourceKey(String key, boolean effectApplied) {
+        sourceKey(key, effectApplied, null, true);
+    }
+
     static String currentSourceKey() {
         return activeSourceKey;
+    }
+
+    /** True while the editor preview shows a still wallpaper rather than a video or live one. */
+    static boolean currentStillSource() {
+        return activeStillSource;
+    }
+
+    static Object currentEditorData() {
+        return activeEditorData.get();
+    }
+
+    static boolean hasVideoTrackForCurrentSource() {
+        byte[] track = activeVideoTrack;
+        return track != null
+                && track.length > 0
+                && !activeSourceKey.isEmpty()
+                && activeVideoTrackKey.equals(activeSourceKey);
+    }
+
+    /** Keeps a finished bake for the current source and hands it to the editor preview. */
+    static void attachVideoTrack(String sourceKey, byte[] trackBytes) {
+        if (sourceKey == null || sourceKey.isEmpty() || trackBytes == null || trackBytes.length == 0)
+            return;
+        if (!sourceKey.equals(activeSourceKey)) return;
+        activeVideoTrack = trackBytes;
+        activeVideoTrackKey = sourceKey;
+        EditorVideoDepthPreview.bindTrack(trackBytes);
+    }
+
+    static void clearVideoTrack() {
+        bakeRequest++;
+        activeVideoTrack = null;
+        activeVideoTrackKey = "";
+        videoProgress = null;
+        VideoDepthBlur.clear();
+        EditorVideoDepthPreview.clearTrack();
+        for (View view : new java.util.ArrayList<>(entries.keySet())) {
+            Entry entry = entries.get(view);
+            if (entry == null || (entry.dynamicFrame == null && !entry.dynamicEmpty)) continue;
+            entry.clearDynamic();
+            view.invalidate();
+        }
+    }
+
+    /**
+     * Bakes the video track for the current wallpaper on the scan thread, dropping the work when
+     * the editor moves on to another source or starts another scan.
+     */
+    static void submitVideoBake(android.content.Context context, String path, int width, int height,
+            VideoDepthBaker.Progress callback, Runnable finished) {
+        final long generation = editorGeneration, scan = scanRequest, request = ++bakeRequest;
+        final String inputStamp = VideoDepthPolicy.fileStamp(path);
+        scanner.execute(() -> {
+            java.util.function.BooleanSupplier cancelled = () -> generation != editorGeneration
+                    || scan != scanRequest || request != bakeRequest
+                    || !inputStamp.equals(VideoDepthPolicy.fileStamp(path));
+            java.util.function.Consumer<Runnable> deliver = action -> scanMain.post(() -> {
+                if (cancelled.getAsBoolean()) finished.run(); else action.run();
+            });
+            try {
+                if (cancelled.getAsBoolean()) return;
+                VideoDepthBaker.bakeSync(context, path, width, height, cancelled, new VideoDepthBaker.Progress() {
+                    public void onProgress(int done, int total) {
+                        if (!cancelled.getAsBoolean()) scanMain.post(() -> {
+                            if (!cancelled.getAsBoolean()) callback.onProgress(done, total);
+                        });
+                    }
+                    public void onComplete(byte[] bytes, int count, int duration) {
+                        deliver.accept(() -> callback.onComplete(bytes, count, duration));
+                    }
+                    public void onSkipped(String reason) { deliver.accept(() -> callback.onSkipped(reason)); }
+                    public void onWaitingForTrim(String reason) { deliver.accept(() -> callback.onWaitingForTrim(reason)); }
+                });
+            } finally { if (cancelled.getAsBoolean()) scanMain.post(finished); }
+        });
+    }
+
+    /** Binds the baked track a runtime profile carries to the clock that is showing it. */
+    private static final Map<View, Integer> videoScreens = new WeakHashMap<>();
+    static void bindVideoTrack(View view, byte[] trackBytes) {
+        if (view == null) return;
+        Entry entry = entries.get(view);
+        if (entry == null) {
+            Integer screen = videoScreens.remove(view);
+            if (screen != null) BuiltInVideoDepthSync.bindTrack(screen, -1, null);
+            return;
+        }
+        if (entry.editor || !entry.runtimeMotion) return;
+        if (trackBytes == null || trackBytes.length == 0) {
+            if (entry.videoTrack == null && !videoScreens.containsKey(view))
+                return;
+            entry.videoTrack = null;
+            videoScreens.remove(view);
+            entry.clearDynamic();
+            BuiltInVideoDepthSync.bindTrack(entry.screen, -1, null);
+            view.invalidate();
+            return;
+        }
+        if (entry.videoTrack != trackBytes) entry.setDynamicEmpty();
+        entry.videoTrack = trackBytes;
+        videoScreens.put(view, entry.screen);
+        BuiltInVideoDepthSync.bindTrack(entry.screen, entry.wallpaperId, trackBytes);
+    }
+
+    /** Applies the baked frame the wallpaper is showing right now. */
+    static void applyRuntimeFrame(int screen, VideoDepthTrack.DecodedFrame frame) {
+        pushDynamicFrame(frame, screen, false);
+    }
+
+    static void applyEditorFrame(VideoDepthTrack.DecodedFrame frame) {
+        pushDynamicFrame(frame, -1, true);
+    }
+
+    /** Drops the baked frame from the editor preview and returns its clocks to the still mask. */
+    static void clearEditorFrame() {
+        java.util.ArrayList<View> targets = new java.util.ArrayList<>();
+        synchronized (entries) {
+            for (Map.Entry<View, Entry> item : entries.entrySet()) {
+                Entry entry = item.getValue();
+                if (entry == null || !entry.editor) continue;
+                if (entry.dynamicFrame == null && !entry.dynamicEmpty) continue;
+                entry.clearDynamic();
+                View view = item.getKey();
+                if (view != null && view.isAttachedToWindow()) targets.add(view);
+            }
+        }
+        for (View view : targets) {
+            localPaths.remove(view);
+            view.invalidate();
+            if (isClockView(view)) refreshNativeBlur(view);
+        }
+    }
+
+    private static void pushDynamicFrame(
+            VideoDepthTrack.DecodedFrame frame, int screen, boolean editor) {
+        pushDynamicFrame(frame, screen, editor, null);
+    }
+    private static void pushDynamicFrame(
+            VideoDepthTrack.DecodedFrame frame, int screen, boolean editor, String graphical) {
+        java.util.ArrayList<View> targets = new java.util.ArrayList<>();
+        synchronized (entries) {
+            for (Map.Entry<View, Entry> item : entries.entrySet()) {
+                Entry entry = item.getValue();
+                if (entry == null || !entry.enabled || entry.editor != editor) continue;
+                String graphicalSource = graphicalSource(item.getKey(), entry);
+                if (graphical == null ? !graphicalSource.isEmpty() : !graphical.equals(graphicalSource)) continue;
+                if (!editor && screen >= 0 && entry.screen != screen) continue;
+                if (frame == null) {
+                    if (entry.dynamicEmpty) continue;
+                    entry.setDynamicEmpty();
+                } else {
+                    if (entry.dynamicFrame == frame) continue;
+                    entry.setDynamicFrame(frame);
+                }
+                View view = item.getKey();
+                if (view != null && view.isAttachedToWindow()) targets.add(view);
+            }
+        }
+        for (View view : targets) {
+            Entry entry = entries.get(view);
+            if (entry != null && entry.wholeDraw) {
+                localPaths.remove(view);
+                view.invalidate();
+            } else {
+                invalidateTree(view);
+            }
+            if (entry != null && entry.nodeClip) WidgetContentClip.refresh(view);
+            if (isClockView(view)) refreshNativeBlur(view);
+            else WidgetDepthBlur.mediaChanged(view);
+        }
     }
 
     static boolean effectApplied() {
@@ -1167,6 +1431,7 @@ final class DepthEffects {
     }
 
     static View wallpaper(View clock) {
+        if (!currentStillSource()) return EditorWallpaperSource.findWallpaperView(clock.getRootView());
         View image = findCropView(clock.getRootView());
         return image == null ? editorWallpaper.get() : image;
     }
@@ -1186,12 +1451,29 @@ final class DepthEffects {
     }
 
     static byte[] editorMask(byte[] png) {
+        if (!activeStillSource && GraphicalDepthScene.ownsMask(activeGraphicalSource,
+                GraphicalDepthScene.source(currentEditorData()), activeGraphicalMask, png)) return png;
         return activeSubject != null && activeSubject.matches(png) && activeSubject.global() != null
                 ? activeSubject.png
                 : null;
     }
 
     static void sourceMetadata(Bundle settings) {
+        String graphical = GraphicalDepthScene.source(currentEditorData());
+        if (!activeStillSource && !activeGraphicalSource.isEmpty() && activeGraphicalSource.equals(graphical)) {
+            DepthMetadata.clearVideo(settings);
+            settings.remove(DepthMetadata.SOURCE); settings.remove(DepthMetadata.SOURCE + "Ref");
+            settings.remove(DepthMetadata.FINGERPRINT); settings.remove("depthSourceVersion");
+            settings.putString(DepthMetadata.GRAPHICAL, graphical);
+            return;
+        }
+        settings.remove(DepthMetadata.GRAPHICAL);
+        if (!activeStillSource && hasVideoTrackForCurrentSource()) {
+            settings.putByteArray(DepthMetadata.VIDEO_TRACK, activeVideoTrack);
+            settings.putBoolean(DepthMetadata.DYNAMIC, true);
+            settings.putString(DepthMetadata.VIDEO_SOURCE, VideoDepthPolicy.fileStamp(videoPath()));
+            return;
+        }
         if (activeSubject != null && activeSubject.matches(settings.getByteArray("depthMask"))) {
             settings.putInt("depthSourceVersion", 2);
             settings.putString(DepthMetadata.FINGERPRINT, activeSubject.fingerprint);
@@ -1226,6 +1508,14 @@ final class DepthEffects {
             View preferred,
             Result callback,
             Runnable finished) {
+        if (!currentStillSource()) {
+            if (currentGraphicalSource()) {
+                GraphicalDepthClient.scan(clock, callback, finished);
+                return;
+            }
+            scanVideo(editorContext, clock, callback, finished);
+            return;
+        }
         final Bitmap wallpaper;
         final LiveSubject capture;
         final InstalledWallpaperMask.Target installed;
@@ -1332,6 +1622,68 @@ final class DepthEffects {
                 });
     }
 
+    private static void scanVideo(android.content.Context context, View clock, Result callback, Runnable finished) {
+        java.util.concurrent.atomic.AtomicBoolean completed = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable finishOnce = () -> { if (completed.compareAndSet(false, true)) finished.run(); };
+        if (VideoDepthBaker.pendingEdit(currentEditorData())) {
+            try { callback.waitingForTrim("Waiting for Samsung to finish the trimmed video..."); }
+            finally { finishOnce.run(); }
+            return;
+        }
+        String path = VideoDepthBaker.resolveVideoPath(currentEditorData());
+        if (path.isEmpty()) {
+            callback.done(null, "Depth requires a readable local video for full-quality frame preparation");
+            finishOnce.run(); return;
+        }
+        View surface = EditorWallpaperSource.findPreviewContainer(clock.getRootView());
+        if (surface == null) surface = wallpaper(clock);
+        int width = surface == null ? 0 : surface.getWidth(), height = surface == null ? 0 : surface.getHeight();
+        if (width <= 0 || height <= 0) {
+            callback.retry("Wallpaper preview is not measured yet"); finishOnce.run(); return;
+        }
+        final String key = currentSourceKey();
+        sourcePending = true;
+        submitVideoBake(context, path, width, height, new VideoDepthBaker.Progress() {
+            public void onProgress(int done, int total) {
+                // This is progress, not a new detection request. Apply remains blocked until complete.
+                videoProgress = "Preparing full-quality video depth (" + done + "/" + total + ")...";
+                if (videoProgressListener != null) videoProgressListener.accept(videoProgress);
+            }
+            public void onComplete(byte[] bytes, int count, int duration) {
+                try {
+                    if (!key.equals(currentSourceKey())) return;
+                    // A small representative mask is only the profile's activation token. Runtime
+                    // cuts come from the full-resolution track, never this placeholder.
+                    Bitmap token = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+                    byte[] png;
+                    try { png = MaskAlpha.encode(token); } finally { token.recycle(); }
+                    attachVideoTrack(key, bytes);
+                    videoProgress = null;
+                    callback.done(png, "Video depth ready (" + count + " full-quality frames)");
+                } finally { finishOnce.run(); }
+            }
+            public void onWaitingForTrim(String reason) {
+                videoProgress = reason;
+                try { callback.waitingForTrim(reason); } finally { finishOnce.run(); }
+            }
+            public void onSkipped(String reason) {
+                videoProgress = null;
+                try { callback.done(null, "Video depth: " + reason); } finally { finishOnce.run(); }
+            }
+        }, finishOnce);
+    }
+    private static String videoProgress;
+    private static java.util.function.Consumer<String> videoProgressListener;
+    static void videoProgressListener(java.util.function.Consumer<String> listener) { videoProgressListener = listener; }
+    static String videoPath() { return currentStillSource() ? "" : VideoDepthBaker.resolveVideoPath(currentEditorData()); }
+    static byte[] restoreVideo(Bundle profile) {
+        byte[] track = profile == null ? null : profile.getByteArray(DepthMetadata.VIDEO_TRACK);
+        if (track == null || !VideoDepthPolicy.fileStamp(videoPath()).equals(profile.getString(DepthMetadata.VIDEO_SOURCE, ""))
+                || VideoDepthTimeline.decode(track) == null) return null;
+        attachVideoTrack(currentSourceKey(), track);
+        return profile.getByteArray("depthMask");
+    }
+
     private static Bitmap detailMask(Object detector, LiveSubject capture, Bitmap wallpaper)
             throws Exception {
         LiveSubject.Detail detail = capture.detail(wallpaper);
@@ -1418,6 +1770,9 @@ final class DepthEffects {
     static void requireSaveReady(Bundle profile) {
         if (profile == null
                 || (!profile.getBoolean("depthEnabled") && profile.getInt("depth") != 1)) return;
+        if (profile.getBoolean(DepthMetadata.DYNAMIC) && profile.getByteArray(DepthMetadata.VIDEO_TRACK) == null
+                && profile.getString(DepthMetadata.VIDEO_TRACK + "Ref", "").isEmpty())
+            throw new IllegalStateException(videoProgress == null ? "Video depth is not ready. Detect the video subject first." : videoProgress);
         byte[] mask = profile.getByteArray("depthMask");
         boolean missing =
                 (mask == null || mask.length == 0)
@@ -1531,6 +1886,22 @@ final class DepthEffects {
 
     private static final class Entry {
         final byte[] png;
+        volatile VideoDepthTrack.DecodedFrame dynamicFrame;
+        volatile boolean dynamicEmpty;
+        byte[] videoTrack;
+        void setDynamicFrame(VideoDepthTrack.DecodedFrame frame) {
+            dynamicFrame = frame; dynamicEmpty = false; paths.clear(); identity = new Object();
+        }
+        void setDynamicEmpty() {
+            dynamicFrame = null; dynamicEmpty = true; paths.clear(); identity = new Object();
+        }
+        void clearDynamic() {
+            dynamicFrame = null; dynamicEmpty = false; paths.clear(); identity = new Object();
+        }
+        Rect currentBounds() { return dynamicEmpty ? new Rect() : dynamicFrame == null ? alphaBounds : dynamicFrame.bounds(); }
+        int sourceWidth() { return dynamicFrame == null ? mask.getWidth() : dynamicFrame.coordWidth(); }
+        int sourceHeight() { return dynamicFrame == null ? mask.getHeight() : dynamicFrame.coordHeight(); }
+        Path currentSubject() { return dynamicEmpty ? null : dynamicFrame == null ? subject : dynamicFrame.path(); }
         final Bitmap mask;
         final Path subject;
         final Rect alphaBounds;
@@ -1542,6 +1913,7 @@ final class DepthEffects {
         boolean wholeDraw;
         boolean nodeClip;
         boolean runtimeMotion;
+        java.lang.ref.WeakReference<View> editorViewport=new java.lang.ref.WeakReference<>(null);
         boolean hideOnAod, aodView;
         int wallpaperId = -1, screen;
         float previewScale = 1f, previewOriginX, previewOriginY;

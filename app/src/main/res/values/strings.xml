@@ -759,4 +759,5 @@
     <string name="nowbar_default_title_live_controls">Live Controls</string>
     <string name="nowbar_default_subtitle_brightness_volume">Brightness &amp; Volume</string>
 
+    <string name="depth_detector_unavailable">Subject detection is unavailable. Reopen the editor and try again.</string>
 </resources>

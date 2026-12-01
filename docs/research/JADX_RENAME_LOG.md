@@ -632,3 +632,73 @@ and research notes are retained. No production behavior changes in this pass.
 - `aod.vv7`→`aod.SubLauncherMainController` (wires sub_launcher_lock_icon/lockIconImage/toast)
 - `aod.mv7`→`aod.SubLauncherLockIconDelegate` (implements ISubLauncherLockIcon)
 Findings (lottie lock icon chain) in HIDDEN_FEATURES.md §AOD lock icon. SESSION TOTAL: 697 renames.
+
+## Local video trim guard (2026-11-30)
+
+Connected Dressroom 3.0.10.38: traced EditorData.setVideoEditingPath/getVideoEditingPath xrefs to saved-state restoration and Video_Editing, then the current-path writer used by live trim reinitialization. Successful aliases:
+
+- p393t7.SurfaceHolderCallbackC6891i -> VideoWallpaperPreviewController (DEX owner t7.i).
+- f22324s1 -> currentVideoPath (DEX field s1).
+- m9006Q1 -> reinitializeVideoPreview (DEX method Q1).
+
+Production uses the log/body/type signature, not these aliases or original obfuscated names. See LIVE_VIDEO_DEPTH.md for the guard and cancellation contract. No combined rename total inferred.
+
+## Graphical wallpapers and content downloads (2026-11-30)
+
+Connected Dressroom 3.0.10.38. Successful aliases from source inspection and xrefs:
+
+- p494y3.C7826i -> GalaxyStoreWallpaperDownloadManager; m10140b -> downloadWallpaperContent.
+- p494y3.C7821d -> DownloadedWallpaperStoragePaths.
+- p005a4.InterfaceC0023a -> GalaxyStoreWallpaperApi; m135a -> checkWallpaperContentUpdate; m136b -> streamWallpaperContent; m137c -> requestAuthenticatedWallpaperDownload; m138d -> requestWallpaperDownload.
+- p005a4.C0024b -> WallpaperContentDownloadResponse; f37d -> downloadUrl.
+- p029b7.C1493b -> GraphicalWallpaperPreviewController; f1477x1 -> graphicalEngineInterface; f1478y1 -> initialModelFrameReady; mo170I0 -> requestGraphicalSave; mo1343a2 -> buildGraphicalPreviewBundle.
+- p029b7.C1492a -> GraphicalPreviewCallbacks.
+
+No combined rename total inferred. See GRAPHICAL_WALLPAPER_DEPTH.md for the inspected content packs and confirmed limitations.
+
+## SpriteWallpaper graphical renderer and tilt (2026-11-30)
+
+Connected SpriteWallpaper 2.8.78.0, SHA-256 e782e155bfa61896c85b9c8dbf3f3d32c0e6f8440d63a2ab7de80759ca989d91. Successful JADX aliases, based on source and caller/field xrefs:
+
+- p081N1.C0600l -> FilteredDeviceTiltSampler (DEX N1.l).
+  - m877b -> sampleFilteredTiltDegrees; m878c -> resetTiltFilters; m879d -> calibrateTiltBaseline.
+  - f2100k/f2101l/f2102m -> filteredAccelerationX/filteredAccelerationY/filteredAccelerationZ.
+  - f2096g -> tiltDeltaSamples; f2092c/f2093d -> baselinePitchDegrees/baselineRollDegrees.
+- com.samsung.android.wallpaper.live.graphical.C2537g -> GraphicalSceneRenderer (DEX graphical.g).
+  - f8098s -> sceneModel; f8088A -> tiltSampler; f8099t -> currentScene.
+- com.samsung.android.wallpaper.live.graphical.C2535e -> GraphicalSceneModel (DEX graphical.e).
+  - f8064f -> modelInstance; f8070l -> cameraActor; f8073o -> sceneActors.
+  - f8074p -> physicsController; f8075q -> specialShaders; f8063e -> sceneLock.
+  - m4143g -> getModelBatch; m4150n -> updateRealtimeShaderState; m4151o -> updateAttachedShadows.
+- com.samsung.android.wallpaper.live.graphical.C2539i -> GraphicalRendererRouter (DEX graphical.i).
+  - f8111n -> activeRenderer; f8110m -> renderersByWhich; m4157f -> setActiveRenderer.
+- p276q2.C3124t -> GraphicalModelConfigParser (DEX q2.t).
+  - f10744g -> backgroundNodeProperty; f10745h -> transparentMaterialsProperty.
+
+Sampler xrefs lead to the queued tilt update in p006B0.RunnableC0090f.run, case 7. Router method xrefs lead to engine surface/visibility/reapply/renderer-update events. The transparent-material property is consumed by p006B0.C0074H.m165k when constructing native model settings. Full multi-branch renderer selection has JADX reconstruction errors; do not treat its decompiled branches as verified control flow.
+
+Aliases are research aids, not runtime binding keys. No production hooks or combined session rename total were introduced. See GRAPHICAL_WALLPAPER_DEPTH.md for all seven content packs, camera/node tilt, Pool's shader and the proposed capture boundary.
+
+
+## SpriteWallpaper offscreen actor follow-up (2026-12-01)
+
+Connected SpriteWallpaper 2.8.78.0, same reference SHA-256 as the graphical pass above. Source inspection of the render caller and offscreen/frustum body established successful additional aliases:
+
+- GraphicalSceneModel.m4139a -> retriggerOffscreenActors (DEX graphical.e.a).
+- GraphicalSceneModel.f8076r -> outsideFrustumByNode.
+
+The body caches outside/inside state per node and retriggers that node's configured scene animation on an inside-to-outside transition. It does not create a replacement model/material; coverage should keep following the existing native renderables. These aliases are research aids, not hook keys.
+
+## Dressroom editor blur pass (2026-12-01)
+
+Connected Dressroom 3.0.10.38. Inspected BlurItemController.applyBlurItem,
+BlurInfoFactory, ClockBlurCallback.isClockBlurAvailable and SetClockIdleBlurUseCase;
+followed setIdleBlur xrefs to the observer and preview blur-type change callback.
+Successful additional semantic aliases:
+
+- p347qo.BlurInfoFactory.f20473b -> semBlurInfoClass.
+- p260mf.SetClockIdleBlurUseCase.f16886a -> clockDataRepository.
+- cg.C1753t.m1688b -> capturePreviewThumbnail (this R8 class has several merged roles;
+  the thumbnail method uses HardwareRenderer, while the widget-idle role is distinct).
+
+See EDITOR_LIVE_BLUR.md for the lifecycle, separate-surface and coordinate findings.

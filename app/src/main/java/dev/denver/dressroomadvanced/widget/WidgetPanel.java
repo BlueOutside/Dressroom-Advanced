@@ -28,6 +28,14 @@ final class WidgetPanel {
     private boolean extrasSelected;
     private int renderedScreen;
 
+    void depthFailed(String message) {
+        if (extrasSelected || renderedScreen != ScreenIdentity.current() || !content.isAttachedToWindow()) return;
+        content.post(() -> {
+            if (extrasSelected || renderedScreen != ScreenIdentity.current() || !content.isAttachedToWindow()) return;
+            try { render(); setStatus(message); } catch (Exception error) { error(error); }
+        });
+    }
+
     interface Choice {
         void change(Bundle b, int value) throws Exception;
     }
@@ -37,6 +45,7 @@ final class WidgetPanel {
     }
 
     WidgetPanel(Context context, ClassLoader loader, EditorWidgets editor) {
+        editor.observePanel(this);
         this.context = context;
         this.loader = loader;
         this.editor = editor;
@@ -432,6 +441,7 @@ final class WidgetPanel {
             boolean hardwareAvailable = editor.depthHardwareAvailable();
             boolean imageAvailable = hardwareAvailable && editor.depthImageAvailable();
             int mode = b.getInt("depth");
+            boolean depthActive = imageAvailable && editor.depthActive(mode);
             choice(
                     str(R.string.widget_subject_depth),
                     new String[] {
@@ -446,7 +456,7 @@ final class WidgetPanel {
             toggle(
                     str(R.string.common_disable_depth_on_aod),
                     b.getBoolean("depthOffAod"),
-                    imageAvailable && mode != 2,
+                    depthActive,
                     next -> next.putBoolean("depthOffAod", !next.getBoolean("depthOffAod")),
                     false);
             choice(
@@ -460,15 +470,18 @@ final class WidgetPanel {
                     b.getInt("depthLayouts"),
                     (next, index) -> next.putInt("depthLayouts", index),
                     false,
-                    imageAvailable);
+                    depthActive);
             if (!hardwareAvailable) note(ObjectCaptureBackend.unavailableReason(context));
             else if (!imageAvailable) note(str(R.string.common_depth_requires_still_wallpaper));
 
+            boolean widgetBlurAvailable = BlurAppearance.available(context, "widgetBlur");
             toggle(
                     str(R.string.widget_live_background_blur),
                     !b.getBoolean("blurOff"),
+                    widgetBlurAvailable,
                     next -> next.putBoolean("blurOff", !b.getBoolean("blurOff")),
                     false);
+            if (!widgetBlurAvailable) note(str(R.string.extras_blur_unavailable));
         }
         section(0, 0);
         TextView reset = label(str(R.string.widget_reset_adjustments));
@@ -756,10 +769,14 @@ final class WidgetPanel {
             }
             extraToggle(b, str(R.string.extras_aod_erase_unlock), AodTweaks.ERASE_UNLOCK);
             note(str(R.string.extras_aod_erase_unlock_note));
-            extraToggle(b, str(R.string.extras_aod_fullscreen_unlock), AodTweaks.FULLSCREEN_UNLOCK);
-            note(str(R.string.extras_aod_fullscreen_unlock_note));
-            extraToggle(b, str(R.string.extras_aod_auto_unlock), AodTweaks.AUTO_AOD_UNLOCK);
-            note(str(R.string.extras_aod_auto_unlock_note));
+            if (!Boolean.TRUE.equals(AodTweaksRuntime.nativeFullscreenSupported())) {
+                extraToggle(b, str(R.string.extras_aod_fullscreen_unlock), AodTweaks.FULLSCREEN_UNLOCK);
+                note(str(R.string.extras_aod_fullscreen_unlock_note));
+            }
+            if (!Boolean.TRUE.equals(AodTweaksRuntime.nativeAutoAodSupported())) {
+                extraToggle(b, str(R.string.extras_aod_auto_unlock), AodTweaks.AUTO_AOD_UNLOCK);
+                note(str(R.string.extras_aod_auto_unlock_note));
+            }
 
             PanelRows.heading(label(str(R.string.extras_section_standby)));
             boolean lowLightClock = b.getBoolean(AodTweaks.LOW_LIGHT_CLOCK);

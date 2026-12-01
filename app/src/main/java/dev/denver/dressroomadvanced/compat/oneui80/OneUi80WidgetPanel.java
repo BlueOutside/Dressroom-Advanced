@@ -95,41 +95,7 @@ record OneUi80WidgetPanel(Field controller, Method show, Field mode, Method read
     }
 
     static void installToolbarFallback(Activity activity, EditorWidgets editor) {
-        int rootId = id(activity, "editor_root");
-        int previewId = id(activity, "lock_preview");
-        int scrimId = id(activity, "panel_scrim");
-        if (rootId == 0 || previewId == 0
-                || !(activity.findViewById(rootId) instanceof RelativeLayout root)) return;
-
-        Button advanced = new Button(activity);
-        advanced.setText(ModuleStrings.getOrFallback(activity, R.string.common_advanced, "Advanced"));
-        advanced.setAllCaps(false);
-        advanced.setVisibility(View.GONE);
-        advanced.setOnClickListener(view -> editor.openFromClock(activity));
-        RelativeLayout.LayoutParams placement = new RelativeLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        placement.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        placement.addRule(RelativeLayout.CENTER_HORIZONTAL);
-        root.addView(advanced, placement);
-
-        root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
-            View preview = root.findViewById(previewId);
-            View scrim = scrimId == 0 ? null : root.findViewById(scrimId);
-            WindowInsets insets = root.getRootWindowInsets();
-            boolean typing = insets != null && insets.isVisible(WindowInsets.Type.ime());
-            boolean visible = preview != null && preview.isShown() && !typing
-                    && (scrim == null || !scrim.isShown() || scrim.getAlpha() == 0f)
-                    && !editor.nativeToolbarVisible(root);
-            int visibility = visible ? View.VISIBLE : View.GONE;
-            if (advanced.getVisibility() != visibility) advanced.setVisibility(visibility);
-            if (!visible) return;
-            int bottom = Math.round(8 * root.getResources().getDisplayMetrics().density);
-            if (insets != null) bottom += insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
-            if (placement.bottomMargin != bottom) {
-                placement.bottomMargin = bottom;
-                advanced.setLayoutParams(placement);
-            }
-        });
+        EditorAdvancedFallback.install(activity,editor);
     }
 
     private static int id(Activity activity, String name) {

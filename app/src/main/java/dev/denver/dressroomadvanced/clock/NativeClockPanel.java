@@ -453,6 +453,7 @@ final class NativeClockPanel {
                             : number(shadow, "getShadowRadius").floatValue() > 0
                                     && (number(shadow, "getShadowColor").intValue() >>> 24) != 0;
             if (newSelection && shadowPreference == null) initialShadowEnabled = customShadow;
+            View[] shadowOptions = new View[1];
             toggle(
                     str(R.string.clock_custom_shadow),
                     customShadow,
@@ -460,6 +461,7 @@ final class NativeClockPanel {
                     enabled -> {
                         customShadow = enabled;
                         shadowPreference = enabled;
+                        setControlEnabled(shadowOptions[0], enabled);
                         edit(
                                 "shadowEnabled",
                                 d -> {
@@ -467,6 +469,11 @@ final class NativeClockPanel {
                                     if (enabled) shadow(d, "setShadowColor", 0x99000000);
                                 });
                     });
+            LinearLayout effectsGroup = currentGroup;
+            LinearLayout shadowGroup = new LinearLayout(context);
+            shadowGroup.setOrientation(LinearLayout.VERTICAL);
+            effectsGroup.addView(shadowGroup, new LinearLayout.LayoutParams(-1, -2));
+            shadowOptions[0] = currentGroup = shadowGroup;
             slider(
                     str(R.string.clock_shadow_softness),
                     0,
@@ -492,6 +499,8 @@ final class NativeClockPanel {
                     str(R.string.clock_shadow_color),
                     number(shadow, "getShadowColor").intValue(),
                     (d, v) -> shadow(d, "setShadowColor", v));
+            currentGroup = effectsGroup;
+            setControlEnabled(shadowGroup, customShadow);
             if (!binding.legacy) buildBlur(data);
             section(2, R.string.clock_section_depth);
             if (!module.depthAvailable(renderer)) {
@@ -506,6 +515,8 @@ final class NativeClockPanel {
                         imageAvailable,
                         enabled -> {
                             flush();
+                            if (enabled && !module.depthImageAvailable())
+                                throw new IllegalStateException(depthSourceExplanation());
                             depthEnabled = enabled;
                             if (!enabled) releaseDepthStretch();
                             updateDepthPreview(data());
@@ -539,6 +550,7 @@ final class NativeClockPanel {
                                 module.detectDepth();
                                 setStatus(str(R.string.clock_status_detecting_subject));
                             } catch (Exception error) {
+                                module.depthDetectionFailed(error.getMessage());
                                 error(error);
                             }
                         });
@@ -775,11 +787,15 @@ final class NativeClockPanel {
 
     private void buildBlur(Object data) throws Exception {
         boolean extension = hasInterface("ClockBlurExtension");
+        boolean available = extension && BlurAppearance.available(context, "clockBlur");
+        View[] options = new View[1], visibility = new View[1];
         toggle(
                 str(R.string.clock_blur),
                 forceBlur || bool(data, "getBlurEnabled"),
-                extension,
+                available,
                 enabled -> {
+                    if (enabled && !BlurAppearance.available(context, "clockBlur"))
+                        throw new IllegalStateException(str(R.string.extras_blur_unavailable));
                     forceBlur = enabled;
                     if (enabled) module.forceBlurTypes.add(expectedType);
                     else module.forceBlurTypes.remove(expectedType);
@@ -795,11 +811,19 @@ final class NativeClockPanel {
                             });
                     if (renderer instanceof View)
                         BlurEffects.preview((View) renderer, enabled, blurRadius, blurVisibility);
+                    setControlEnabled(options[0], enabled);
+                    if (enabled) setControlEnabled(visibility[0], blurVisibility >= 0f);
                 });
         if (!extension) {
             label(str(R.string.clock_blur_unavailable), 12, false);
             return;
         }
+        if (!available) label(str(R.string.extras_blur_unavailable), 12, false);
+        LinearLayout effectsGroup = currentGroup;
+        LinearLayout blurOptions = new LinearLayout(context);
+        blurOptions.setOrientation(LinearLayout.VERTICAL);
+        effectsGroup.addView(blurOptions, new LinearLayout.LayoutParams(-1, -2));
+        options[0] = currentGroup = blurOptions;
         if (BlurAppearance.customClockRadius(context)) {
             label(str(R.string.clock_blur_radius_in_extras), 12, false);
         } else {
@@ -821,14 +845,13 @@ final class NativeClockPanel {
                     });
         }
         boolean custom = blurVisibility >= 0f;
-        View[] visibility = new View[1];
         toggle(
                 str(R.string.clock_custom_text_visibility),
                 custom,
                 true,
                 enabled -> {
                     blurVisibility = enabled ? .5f : -1f;
-                    if (visibility[0] != null) visibility[0].setEnabled(enabled);
+                    setControlEnabled(visibility[0], enabled);
                     edit("blurVisibility", d -> {});
                     if (renderer instanceof View)
                         BlurEffects.preview(
@@ -854,7 +877,9 @@ final class NativeClockPanel {
                                         blurRadius,
                                         blurVisibility);
                         });
-        visibility[0].setEnabled(custom);
+        currentGroup = effectsGroup;
+        setControlEnabled(blurOptions, available && (forceBlur || bool(data, "getBlurEnabled")));
+        setControlEnabled(visibility[0], available && (forceBlur || bool(data, "getBlurEnabled")) && custom);
     }
 
     @SuppressWarnings("unchecked")
@@ -1043,15 +1068,7 @@ final class NativeClockPanel {
     }
 
     private static void setControlEnabled(View view, boolean enabled) {
-        if (view == null) return;
-        view.setEnabled(enabled);
-        view.setAlpha(enabled ? 1f : 0.42f);
-        if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                child.setEnabled(enabled);
-            }
-        }
+        PanelRows.enabled(view, enabled);
     }
 
     private static void syncSliderRow(View row, String name, int value) {
@@ -1424,6 +1441,8 @@ final class NativeClockPanel {
         if (ready && expectedScreen != ScreenIdentity.current()) return;
         releaseDepthStretch();
         depthEnabled = false;
+        initialDepthEnabled = false;
+        if (initialDepthOwnsManual) { initialManual = false; initialDepthOwnsManual = false; }
         depthMask = null;
         initialDepthMask = null;
         DepthSafety.clearMask(depthSource);
@@ -1636,16 +1655,8 @@ final class NativeClockPanel {
         control.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         control.setChecked(value);
         control.setEnabled(enabled);
-        control.setOnCheckedChangeListener(
-                (button, selected) -> {
-                    if (!ready || updatingDepthAvailability) return;
-                    try {
-                        edit.apply(selected);
-                        flush();
-                    } catch (Exception e) {
-                        error(e);
-                    }
-                });
+        PanelRows.onToggle(control, () -> ready && !updatingDepthAvailability && control.isEnabled(),
+                selected -> { edit.apply(selected); flush(); }, this::error);
         addNativeRow(control);
         return control;
     }

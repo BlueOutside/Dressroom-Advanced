@@ -245,8 +245,10 @@ final class ClockBlurRetries {
             Object strategy = binding.strategy.get(manager);
             if (strategy == null || !Boolean.TRUE.equals(binding.enabled.invoke(manager))) return false;
             Object value = blurHost.invoke(strategy);
-            if (!(value instanceof View host) || !host.isShown() || host.getAlpha() <= 0f
-                    || !BlurAppearance.hasWindowDrawable(host) || host.getBackground().getAlpha() <= 0)
+            if (!(value instanceof View host) || !host.isShown() || host.getAlpha() <= 0f)
+                return false;
+            if (EditorBlurCapture.readySurface(host)) return true;
+            if (!BlurAppearance.hasWindowDrawable(host) || host.getBackground().getAlpha() <= 0)
                 return false;
             return BlurAppearance.visibleWindowRequest(BlurAppearance.nativeRequest(host));
         } catch (ReflectiveOperationException | RuntimeException unavailable) {

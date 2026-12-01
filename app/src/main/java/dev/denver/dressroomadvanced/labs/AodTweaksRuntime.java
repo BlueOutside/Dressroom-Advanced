@@ -22,12 +22,42 @@ final class AodTweaksRuntime {
     private static final Set<ClassLoader> eraseInstalled =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ThreadLocal<Boolean> reading = new ThreadLocal<>();
+    private static final ThreadLocal<Boolean> readingNativeFeature = new ThreadLocal<>();
+    private static Boolean nativeFullscreen, nativeAutoAod;
     private static volatile Boolean editorErase;
     private static boolean floatingInstalled;
     private static volatile int fullscreenState; // 0 unknown, 1 enabled, 2 disabled
     private static volatile int autoAodState; // 0 unknown, 1 enabled, 2 disabled
 
     private AodTweaksRuntime() {}
+
+    /** Null means unknown: retain the option rather than guessing that support is native. */
+    static synchronized Boolean nativeFullscreenSupported() {
+        if (nativeFullscreen != null) return nativeFullscreen;
+        Object value = nativeFeature(AodTweaks.FULLSCREEN_FEATURE, true);
+        return value instanceof Integer config ? nativeFullscreen = config > 0 : null;
+    }
+
+    static synchronized Boolean nativeAutoAodSupported() {
+        if (nativeAutoAod != null) return nativeAutoAod;
+        Object value = nativeFeature(AodTweaks.AOD_ITEM_FEATURE, false);
+        return value instanceof String config && !config.isBlank()
+                ? nativeAutoAod = !config.contains(AodTweaks.AUTO_AOD_EXCLUDED_TOKEN) : null;
+    }
+
+    private static Object nativeFeature(String key, boolean integer) {
+        Boolean previous = readingNativeFeature.get();
+        readingNativeFeature.set(true);
+        try {
+            Class<?> type = Class.forName("com.samsung.android.feature.SemFloatingFeature");
+            Object feature = type.getMethod("getInstance").invoke(null);
+            return Reflect.call(feature, integer ? "getInt" : "getString", key);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return null;
+        } finally {
+            if (previous == null) readingNativeFeature.remove(); else readingNativeFeature.set(previous);
+        }
+    }
 
     static Context application() {
         try {
@@ -76,6 +106,7 @@ final class AodTweaksRuntime {
                             .intercept(
                                     chain -> {
                                         Object result = chain.proceed();
+                                        if (Boolean.TRUE.equals(readingNativeFeature.get())) return result;
                                         if (!AodTweaks.FULLSCREEN_FEATURE.equals(chain.getArg(0))
                                                 || !(result instanceof Integer value)
                                                 || value > 0) return result;
@@ -100,6 +131,7 @@ final class AodTweaksRuntime {
                             .intercept(
                                     chain -> {
                                         Object result = chain.proceed();
+                                        if (Boolean.TRUE.equals(readingNativeFeature.get())) return result;
                                         if (!AodTweaks.AOD_ITEM_FEATURE.equals(chain.getArg(0))
                                                 || !(result instanceof String value)
                                                 || !value.contains(

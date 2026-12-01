@@ -19,7 +19,7 @@ final class DepthAuto {
     private boolean enabled;
     private long revision;
     private int settlingRetries, detectionRetries;
-    private Runnable check, deadline;
+    private Runnable check, deadline, videoCheck;
     private Request timedRequest;
 
     private record Request(long revision, long session, WeakReference<View> image, Object stamp) {}
@@ -29,10 +29,13 @@ final class DepthAuto {
     DepthAuto(DressroomModule module) {
         this.module = module;
         DepthEffects.listenWallpaper(this::wallpaper);
+        DepthEffects.videoProgressListener(module::depthStatus);
     }
 
     void reset() {
         cancelDeadline();
+        stopVideoWatch();
+        if (!DepthEffects.currentStillSource()) DepthEffects.clearVideoTrack();
         enabled = false;
         revision++;
         settlingRetries = 0;
@@ -47,6 +50,13 @@ final class DepthAuto {
         check = null;
         DepthEffects.cancelScan();
         DepthEffects.pendingSource(false);
+    }
+
+    void detectionFailed() {
+        View renderer = clock.get();
+        reset();
+        // Keep the editor target so enabling depth again can bind a fresh request.
+        if (renderer != null && renderer.isAttachedToWindow()) clock = new WeakReference<>(renderer);
     }
 
     void bind(View clock, Bundle profile, boolean widgets) {
@@ -77,6 +87,12 @@ final class DepthAuto {
         this.profile = profile == null ? null : new Bundle(profile);
         boolean active = profile != null && (profile.getBoolean("depthEnabled") || widgets);
         if (!active) {
+            GraphicalDepthClient.clearEditor();
+            stopVideoWatch();
+            if (!DepthEffects.currentStillSource()) {
+                DepthEffects.clearVideoTrack();
+                if (this.profile != null) DepthMetadata.clearVideo(this.profile);
+            }
             if (enabled) {
                 cancelDeadline();
                 enabled = false;
@@ -92,6 +108,8 @@ final class DepthAuto {
         }
         if (!enabled) DepthEffects.pendingSource(true);
         enabled = true;
+        if (!DepthEffects.currentStillSource()) { watchVideo(); video(false); return; }
+        stopVideoWatch();
         View wallpaper = DepthEffects.wallpaper(clock);
         if (EditorWallpaperSource.available(wallpaper)) wallpaper(wallpaper);
     }
@@ -103,6 +121,7 @@ final class DepthAuto {
         revision++;
         settlingRetries = 0;
         jobs.clear();
+        if (!DepthEffects.currentStillSource()) { video(true); return; }
         schedule(0, true);
     }
 
@@ -113,6 +132,7 @@ final class DepthAuto {
 
     private void wallpaper(View view) {
         if (!enabled) return;
+        if (!DepthEffects.currentStillSource()) { video(false); return; }
         View renderer = clock.get();
         if (renderer == null || renderer.getWindowToken() != view.getWindowToken()) return;
         if (image.get() != view) {
@@ -291,6 +311,81 @@ final class DepthAuto {
         main.postDelayed(check, delay);
     }
 
+    private void stopVideoWatch() {
+        if (videoCheck != null) main.removeCallbacks(videoCheck);
+        videoCheck = null;
+    }
+
+    private void watchVideo() {
+        if (videoCheck != null || !enabled || DepthEffects.currentStillSource()) return;
+        long session = module.generation();
+        videoCheck = () -> {
+            videoCheck = null;
+            if (!enabled || session != module.generation() || DepthEffects.currentStillSource()) return;
+            video(false); // Only file identity changes enqueue work; no repeated detector/metadata scan.
+            watchVideo();
+        };
+        main.postDelayed(videoCheck, 500);
+    }
+
+    private void video(boolean force) {
+        if (force) DepthEffects.cancelScan();
+        View renderer = clock.get();
+        if (!enabled || renderer == null || !renderer.isAttachedToWindow()) return;
+        View preview = EditorWallpaperSource.findPreviewContainer(renderer.getRootView());
+        if (preview == null) preview = DepthEffects.wallpaper(renderer);
+        if (preview == null || preview.getWidth() <= 0 || preview.getHeight() <= 0) {
+            if (settlingRetries++ < 5) main.postDelayed(() -> video(force), 250);
+            return;
+        }
+        String key = DepthEffects.currentSourceKey();
+        if (DepthEffects.currentGraphicalSource()) {
+            String source = GraphicalDepthScene.source(DepthEffects.currentEditorData());
+            String current = key + ":graphical:" + source;
+            if (!force && current.equals(resolved)) return;
+            if (!current.equals(stamp) || image.get() != preview) {
+                revision++; jobs.clear(); DepthEffects.cancelScan();
+                stamp = current; image = new WeakReference<>(preview); sourceKey = key;
+            }
+            resolved = current; cancelDeadline();
+            if (!force && profile != null && source.equals(profile.getString(DepthMetadata.GRAPHICAL))
+                    && profile.getByteArray("depthMask") != null) {
+                DepthEffects.graphicalReady(source, profile.getByteArray("depthMask"));
+                DepthEffects.pendingSource(false);
+                module.depthDetected(renderer, profile.getByteArray("depthMask"), "Native graphical depth restored");
+                GraphicalDepthClient.bind(renderer, profile, true);
+            } else {
+                DepthEffects.pendingSource(true);
+                module.depthStatus("Waiting for the native graphical scene...");
+                jobs.offer(new Request(revision, module.generation(), new WeakReference<>(preview), current));
+            }
+            return;
+        }
+        String path = DepthEffects.videoPath();
+        if (key.isEmpty() || path.isEmpty()) return;
+        String current = VideoDepthPolicy.requestKey(key, path);
+        if (!force && current.equals(resolved)) return;
+        if (!current.equals(stamp) || image.get() != preview) {
+            revision++; jobs.clear(); DepthEffects.cancelScan();
+            DepthEffects.clearVideoTrack();
+            stamp = current; image = new WeakReference<>(preview); sourceKey = key;
+        }
+        resolved = current;
+        if (!force && profile != null && key.equals(profile.getString("depthImageKey", ""))) {
+            byte[] saved = DepthEffects.restoreVideo(profile);
+            if (saved != null) {
+                DepthEffects.pendingSource(false);
+                module.depthDetected(renderer, saved, "Full-quality video depth restored");
+                return;
+            }
+        }
+        DepthEffects.pendingSource(true);
+        module.depthStatus("Preparing full-quality video depth...");
+        // Video preparation can legitimately take minutes. Progress replaces the photo watchdog.
+        cancelDeadline();
+        jobs.offer(new Request(revision, module.generation(), new WeakReference<>(preview), stamp));
+    }
+
     private boolean current(Request request) {
         return enabled
                 && request.revision == revision
@@ -333,6 +428,15 @@ final class DepthAuto {
                                                 R.string.depth_status_preview_not_ready,
                                                 "Clock preview was not ready to receive the subject"));
                         } else module.depthDetectionFailed(message);
+                    }
+
+                    @Override
+                    public void waitingForTrim(String message) {
+                        answered[0] = true;
+                        if (!current(request)) return;
+                        DepthEffects.pendingSource(true);
+                        module.depthStatus(message);
+                        watchVideo();
                     }
 
                     @Override
@@ -392,7 +496,12 @@ final class DepthAuto {
                             ctx,
                             R.string.depth_status_waiting_preview,
                             "Waiting for the wallpaper preview..."));
-            schedule(350, false);
+            if (DepthEffects.currentStillSource()) schedule(350, false);
+            else {
+                long expected = revision;
+                main.postDelayed(() -> { if (enabled && revision == expected) video(false); }, 350);
+                watchVideo();
+            }
         } else {
             resolved = stamp;
             String failure =

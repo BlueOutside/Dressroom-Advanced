@@ -22,6 +22,7 @@ final class ClockBlurContinuity {
     private static final Map<Class<?>, AlphaContract> alphaContracts =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Object> submittingManager = new ThreadLocal<>();
+    private static final ThreadLocal<View> dynamicTick = new ThreadLocal<>();
 
     static int revealTextAlpha(int targetAlpha, float fraction) {
         float clamped = Float.isFinite(fraction) ? Math.max(0f, Math.min(1f, fraction)) : 1f;
@@ -118,6 +119,12 @@ final class ClockBlurContinuity {
                 hooks.add(module.hook(fade).setId("dressroom-advanced.clock-continuous-blur")
                         .intercept(chain -> {
                             Object source = chain.getThisObject();
+                            if (!state.dashboard && dynamicTick.get() != null) {
+                                try {
+                                    if (binding.clock(source) == dynamicTick.get()) return null;
+                                } catch (ReflectiveOperationException ignored) {
+                                }
+                            }
                             if (state.dashboard) {
                                 try {
                                     if (ClockBlurMotion.returning(binding.clock(source))
@@ -145,7 +152,7 @@ final class ClockBlurContinuity {
         } catch (ReflectiveOperationException | RuntimeException | java.io.IOException | LinkageError error) {
             module.report("Optional native clock path-color correction unavailable", error);
         }
-        try {
+        if (!module.inEditorProcess()) try {
             ClockBlurMotion.install(module, binding);
         } catch (ReflectiveOperationException | RuntimeException | java.io.IOException error) {
             module.report("Optional moving clock blur unavailable", error);
@@ -160,24 +167,60 @@ final class ClockBlurContinuity {
 
     private static void installAodTickSteady(DressroomModule module, ClockBlurRetryBinding binding)
             throws ReflectiveOperationException, java.io.IOException {
-        if (module.inEditorProcess() || android.os.Build.VERSION.SDK_INT < 37) return;
         Class<?> strategy = binding.strategy.getType();
         Method transition = NativeContract.findMethod(
                 strategy, null, void.class, int.class, android.widget.ImageView.class);
         ClockBlurBinding owner = ClockBlurBinding.resolve(binding.manager.getDeclaringClass());
+        ClassLoader loader=strategy.getClassLoader();
+        Class<?> clockType=ClockBlurRetryBinding.absClockView(binding.manager.getDeclaringClass());
+        java.util.List<Method> ticks=new java.util.ArrayList<>();
+        for(var body:DexSignatures.find(loader,Set.of("onTimeChanged : ")))
+            if(body.owner().equals(DexSignatures.descriptor(clockType)) && body.parameters().size()==1
+                    && body.result().equals("V")) ticks.add(body.method(loader));
         try (HookTransaction hooks = new HookTransaction()) {
+            if(ticks.size()==1) {
+                Method tick=ticks.get(0);
+                hooks.add(module.hook(tick).setId("dressroom-advanced.dynamic-minute-blur-owner")
+                        .intercept(chain->{
+                            View clock=(View)chain.getThisObject(),previous=dynamicTick.get();
+                            if (VideoDepthBlur.ready(clock) || readySurface(clock, binding, owner))
+                                dynamicTick.set(clock);
+                            try { return chain.proceed(); }
+                            finally { if(previous==null) dynamicTick.remove();else dynamicTick.set(previous); }
+                        })::unhook);
+                module.deoptimize(tick);
+            }
             hooks.add(module.hook(transition)
                     .setId("dressroom-advanced.aod-steady-minute-blur")
                     .intercept(chain -> {
                         try {
                             View clock = owner.clock(chain.getThisObject());
-                            if (ClockBlurMotion.inAod(clock)) return null;
+                            if (ClockBlurMotion.inAod(clock) || dynamicTick.get()==clock) return null;
                         } catch (ReflectiveOperationException | RuntimeException ignored) {
                         }
                         return chain.proceed();
                     })::unhook);
             module.deoptimize(transition);
             hooks.commit();
+        }
+    }
+
+    private static boolean readySurface(View clock, ClockBlurRetryBinding binding,
+            ClockBlurBinding owner) {
+        if (clock == null || !clock.isAttachedToWindow() || !clock.isShown()) return false;
+        try {
+            Object manager = binding.manager.get(clock);
+            if (manager == null || binding.enabled == null
+                    || !Boolean.TRUE.equals(binding.enabled.invoke(manager))) return false;
+            Object strategy = binding.strategy.get(manager);
+            if (strategy == null || !(owner.host.invoke(strategy) instanceof View host)
+                    || !host.isShown() || host.getAlpha() <= 0f) return false;
+            return EditorBlurCapture.readySurface(host)
+                    || (BlurAppearance.hasWindowDrawable(host)
+                        && host.getBackground().getAlpha() > 0
+                        && BlurAppearance.visibleWindowRequest(BlurAppearance.nativeRequest(host)));
+        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+            return false;
         }
     }
 

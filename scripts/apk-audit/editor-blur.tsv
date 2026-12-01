@@ -1,0 +1,6 @@
+# role	package scope	kind	owner	name	prototype	anchor / call / library
+editor_blur_callback	editor	anchor	*	*	*	onClockInternalAnimationStateChanged: running=
+editor_blur_setting_gate	editor	call	*	isClockBlurAvailable	()Z	Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/clock/ClockData;->isBlurEffectEnabled()Z
+editor_blur_availability	editor	method	*	isClockBlurAvailable	()Z	
+clock_tick_blur	provider	anchor	Lcom/samsung/android/uniform/widget/clock/AbsClockView;	*	*	onTimeChanged : 
+clock_blur_transition	provider	method	*	*	(ILandroid/widget/ImageView;)V	

@@ -741,6 +741,7 @@ final class RuntimeWidgetHooks {
                 boolean hideOnAod = WidgetPreferences.depthOffAod(widgets, state.depthProfile);
                 DepthEffects.applyWidgetRoot(
                         root, enabled, WidgetPreferences.mask(widgets, state.depthProfile), hideOnAod);
+                GraphicalDepthClient.bind(root, graphicalProfile(widgets, state.depthProfile), enabled);
             } else {
                 state.type = state.font = -1;
                 state.fontPath = "";
@@ -887,6 +888,7 @@ final class RuntimeWidgetHooks {
                 boolean hideOnAod = WidgetPreferences.depthOffAod(settings, state.depthProfile);
                 byte[] mask = WidgetPreferences.mask(settings, state.depthProfile);
                 DepthEffects.applyWidgetRoot(root, enabled, mask, hideOnAod);
+                GraphicalDepthClient.bind(root, graphicalProfile(settings, state.depthProfile), enabled);
                 DepthEffects.setDozing(root, state.dozing || state.aodRequested);
                 boolean ready = mask != null;
                 if (!Boolean.valueOf(enabled).equals(state.depthEnabled)
@@ -979,6 +981,10 @@ final class RuntimeWidgetHooks {
         }
         alignFields.put(type, match);
         return matchValue;
+    }
+
+    private static Bundle graphicalProfile(Bundle widgets, Bundle clock) {
+        return widgets != null && !widgets.getString(DepthMetadata.GRAPHICAL, "").isEmpty() ? widgets : clock;
     }
 
     private static Method zeroArgMethod(Object target, String name) {

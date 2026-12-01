@@ -242,6 +242,17 @@ final class EditorBlurCapture {
                         if (capture == null) return chain.proceed();
                         View image = capture.wallpaper(view);
                         if (image == null) return null;
+                        if (capture.live != null) {
+                            try {
+                                if (capture.live.draw(view, captureSource(image), capture.frame.get(),
+                                        (Canvas) chain.getArg(0))) return null;
+                            } catch (ReflectiveOperationException | RuntimeException error) {
+                                if (!reported) {
+                                    reported = true;
+                                    DressroomModule.note("Editor live wallpaper blur", error);
+                                }
+                            }
+                        }
                         LockscreenFrameBoost.pulse(view, 220L);
                         Capture previous = capturing.get();
                         capturing.set(capture);
@@ -292,28 +303,19 @@ final class EditorBlurCapture {
         if (capture != null) {
             View wallpaper = capture.wallpaper(view);
             if (wallpaper == null) return false;
-            if (!capture.watching && (!clock || capture.isDynamicSource())) capture.watch(view);
+            if (!capture.watching) capture.watch(view);
             return true;
         }
         capture = new Capture(view, clock);
         if (capture.wallpaper(view) == null) return false;
         targets.put(view, capture);
-        if (!clock || capture.isDynamicSource()) capture.watch(view);
+        capture.watch(view);
         return true;
     }
 
-    /**
-     * When Samsung submits mode-2 canvas blur over a TextureView preview (such as
-     * {@code CropTextureView}), software {@code View.draw(Canvas)} draws transparent. Attach
-     * {@code EditorBlurCapture} so frames come from {@code TextureView.getBitmap(sw, sh)}.
-     */
-    static boolean prepareIfDynamic(View view, boolean clock) {
-        if (!installed || view == null) return false;
-        View preview = previewFrame(view);
-        View scope = preview != null ? preview : view.getRootView();
-        if (scope == null || EditorWallpaperSource.hasVisibleLiveSurface(scope)) return false;
-        View target = EditorWallpaperSource.findCanvasBlurTarget(scope);
-        return target instanceof TextureView && prepare(view, clock);
+    static boolean readySurface(View view) {
+        Capture capture = targets.get(view);
+        return capture != null && capture.live != null && capture.live.ready();
     }
 
     static void clear(View view) {
@@ -342,15 +344,11 @@ final class EditorBlurCapture {
         Method cropBounds;
         RectF lastBounds;
         CompositeSignature lastSignature;
+        final EditorLiveBlur live = EditorLiveBlur.available() ? new EditorLiveBlur() : null;
 
         Capture(View target, boolean clock) {
             this.target = new WeakReference<>(target);
             this.clock = clock;
-        }
-
-        boolean isDynamicSource() {
-            View v = image.get();
-            return isDynamicCaptureSource(v, captureSource(v));
         }
 
         View wallpaper(View view) {
@@ -413,6 +411,7 @@ final class EditorBlurCapture {
         }
 
         void release(View view) {
+            if (live != null) live.release();
             watching = false;
             ViewTreeObserver tree = observer.get();
             if (tree != null && tree.isAlive()) tree.removeOnPreDrawListener(this);
@@ -445,30 +444,19 @@ final class EditorBlurCapture {
             long cadence = source instanceof TextureView
                     ? TEXTURE_REFRESH_MS
                     : ANIMATED_VIEW_REFRESH_MS;
-            if (clock) {
-                if (dynamic) {
-                    long now = SystemClock.uptimeMillis();
-                    if (now - lastDynamicRefreshMs >= cadence
-                            && (!(source instanceof TextureView tv) || tv.isAvailable())) {
-                        lastDynamicRefreshMs = now;
-                        widget.invalidate();
-                    }
-                }
-                return true;
-            }
             View preview = frame.get();
-            if (preview == null) return true;
+            if (preview == null && !clock) return true;
             boolean moved = widgetGeometry.update(widget, source, preview);
             moved |= imageGeometry.update(source,
                     source instanceof ImageView imageView ? imageView.getDrawable() : null,
                     preview);
-            moved |= frameGeometry.update(preview, null, null);
+            if (preview != null) moved |= frameGeometry.update(preview, null, null);
             RectF bounds = cropBounds(crop);
             moved |= !Objects.equals(lastBounds, bounds);
             lastBounds = bounds;
             if (dynamic) {
                 long now = SystemClock.uptimeMillis();
-                if (now - lastDynamicRefreshMs >= cadence
+                if ((live != null || now - lastDynamicRefreshMs >= cadence)
                         && (!(source instanceof TextureView tv) || tv.isAvailable())) {
                     lastDynamicRefreshMs = now;
                     moved = true;

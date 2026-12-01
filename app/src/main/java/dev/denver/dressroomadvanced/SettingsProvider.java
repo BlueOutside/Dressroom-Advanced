@@ -25,6 +25,7 @@ public final class SettingsProvider extends ContentProvider {
             URI.buildUpon().appendPath("lowlight-preview").build();
     private volatile Bundle lowLightPreviewBundle;
     private volatile long lowLightPreviewAtMs;
+    private final GraphicalDepthBroker graphicalDepth = new GraphicalDepthBroker();
     private static final Set<String> READERS =
             new HashSet<>(
                     Arrays.asList(
@@ -35,6 +36,14 @@ public final class SettingsProvider extends ContentProvider {
 
     @Override
     public boolean onCreate() {
+        try {
+            // Samsung's wallpaper APK cannot declare a <queries> entry for the module.
+            // A narrow URI grant establishes visibility; all call methods still enforce their UID allowlist.
+            getContext().grantUriPermission("com.samsung.android.wallpaper.live",
+                    URI.buildUpon().appendPath("graphical-depth").build(), android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } catch (RuntimeException unavailable) {
+            android.util.Log.i(DressroomModule.TAG, "Graphical publisher visibility unavailable: " + unavailable.getClass().getSimpleName());
+        }
         android.os.HandlerThread maskCloseThread =
                 new android.os.HandlerThread("dressroom-mask-close");
         maskCloseThread.start();
@@ -86,6 +95,16 @@ public final class SettingsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String argument, Bundle extras) {
+        if (GraphicalDepthBroker.REGISTER.equals(method) || GraphicalDepthBroker.REMOVE.equals(method)) {
+            String[] packages = getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
+            if (packages == null || !java.util.Arrays.asList(packages).contains("com.samsung.android.wallpaper.live"))
+                throw new SecurityException("Unsupported graphical frame publisher");
+            return graphicalDepth.call(method, extras);
+        }
+        if (GraphicalDepthBroker.READ.equals(method)) {
+            checkCaller(false);
+            return graphicalDepth.call(method, extras);
+        }
         if ("checkUpdate".equals(method)) {
             checkCaller(true);
             try {

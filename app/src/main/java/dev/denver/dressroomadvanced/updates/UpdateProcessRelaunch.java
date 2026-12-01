@@ -19,6 +19,11 @@ final class UpdateProcessRelaunch {
 
     private UpdateProcessRelaunch() {}
 
+    static boolean autoReloadAllowed(String version) {
+        return version != null && version.matches("[0-9]+\\.[0-9]+\\.[0-9]+");
+    }
+
+
     static boolean needsReload(long firstInstall, long updated, long reloaded, boolean replacement) {
         return updated > 0 && reloaded != updated && (replacement || updated != firstInstall);
     }
@@ -34,6 +39,7 @@ final class UpdateProcessRelaunch {
             worker.execute(() -> {
                 try {
                     var installed = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
+                    if (!autoReloadAllowed(installed.versionName)) return;
                     var prefs = app.getSharedPreferences("updates", 0);
                     long reloaded = prefs.getLong(RELOADED_INSTALL, 0);
                     if (!needsReload(installed.firstInstallTime, installed.lastUpdateTime, reloaded, replacement))

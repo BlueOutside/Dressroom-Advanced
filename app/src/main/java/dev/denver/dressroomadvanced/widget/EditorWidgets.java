@@ -20,6 +20,7 @@ final class EditorWidgets {
     private WeakReference<Object> storeRepo = new WeakReference<>(null);
     private WeakReference<Object> profileData = new WeakReference<>(null);
     private Bundle draft, clock;
+    private WeakReference<WidgetPanel> activePanel = new WeakReference<>(null);
     private String scene;
     private boolean dirty;
     private final WidgetDepthPolicies depthPolicies = new WidgetDepthPolicies();
@@ -126,11 +127,22 @@ final class EditorWidgets {
         return module.depthHardwareAvailable();
     }
 
+    boolean depthActive(int mode) {
+        if (mode == 2) return false;
+        if (mode == 1) return true;
+        return clock != null && ScreenIdentity.value(clock) == ScreenIdentity.current()
+                && clock.getBoolean("depthEnabled");
+    }
+
+    void observePanel(WidgetPanel panel) { activePanel = new WeakReference<>(panel); }
+
+    void depthStatus(String message) {
+        WidgetPanel panel = activePanel.get();
+        if (panel != null) panel.depthFailed(message);
+    }
+
     void clearDepth(int screen) {
-        java.util.function.Consumer<Bundle> clear = value -> {
-            DepthSafety.clearMask(value);
-            if (value.getInt("depth") == 1) value.putInt("depth", 2);
-        };
+        java.util.function.Consumer<Bundle> clear = DepthSafety::disableWidget;
         java.util.List<Bundle> draftSnapshot;
         synchronized (layoutDrafts) {
             draftSnapshot = new ArrayList<>(layoutDrafts.values());
@@ -139,6 +151,7 @@ final class EditorWidgets {
         if (draft != null && ScreenIdentity.value(draft) == screen) clear.accept(draft);
         depthPolicies.clearDepth(screen);
         if (draft != null && ScreenIdentity.value(draft) == screen) {
+            dirty = true;
             clock = null;
             applyPolicy();
             applyEffects();
@@ -150,6 +163,7 @@ final class EditorWidgets {
     }
 
     void reset() {
+        activePanel.clear();
         rotationGuide.clear();
         nativeRotationCapability = null;
         cancelScalePreview();
@@ -567,15 +581,18 @@ final class EditorWidgets {
                             root,
                             WidgetPreferences.depth(draft, clock),
                             WidgetPreferences.mask(draft, clock));
+                    GraphicalDepthClient.bind(root, clock != null ? clock : draft, WidgetPreferences.depth(draft, clock));
                 }
                 return;
             }
             Object view = OneUi9WidgetEditor.root(item);
-            if (view instanceof View root)
+            if (view instanceof View root) {
                 DepthEffects.applyEditorWidgets(
                         root,
                         clock != null && clock.getBoolean("depthEnabled"),
                         clock == null ? null : clock.getByteArray("depthMask"));
+                GraphicalDepthClient.bind(root, clock != null ? clock : draft, WidgetPreferences.depth(draft, clock));
+            }
             Object inner = OneUi9WidgetEditor.inner(item);
             if (inner instanceof View root) WidgetDepthBlur.blur(root, draft.getBoolean("blurOff"));
         } catch (Exception e) {
@@ -1860,13 +1877,19 @@ final class EditorWidgets {
 
     boolean nativeToolbarVisible(View root) {
         View toolbar = nativeToolbar.get();
-        return toolbar != null && toolbar.isShown() && toolbar.getWidth() > 0
-                && toolbar.getHeight() > 0 && toolbar.getRootView() == root.getRootView();
+        if(toolbar != null && toolbar.isShown() && toolbar.getWidth() > 0
+                && toolbar.getHeight() > 0 && toolbar.getRootView() == root.getRootView())return true;
+        int menuId=root.getResources().getIdentifier("menu_container","id",root.getContext().getPackageName());
+        View menu=menuId==0?null:root.findViewById(menuId);
+        if(menu instanceof android.view.ViewGroup group && menu.isShown()&&menu.getWidth()>0&&menu.getHeight()>0)
+            for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i).isShown())return true;
+        return false;
     }
 
     void openFromClock(Context context) {
         try {
-            new WidgetPanel(context, legacyBinding.toolbar.getDeclaringClass().getClassLoader(),
+            ClassLoader loader=legacyBinding==null?context.getClassLoader():legacyBinding.toolbar.getDeclaringClass().getClassLoader();
+            new WidgetPanel(context, loader,
                     this).showDialog(previewAvailable());
         } catch (Exception e) {
             module.report("Clock panel shortcut unavailable", e);

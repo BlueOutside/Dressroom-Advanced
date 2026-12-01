@@ -9,6 +9,8 @@ final class DepthSafety {
             data.remove(field);
             data.remove(field + "Ref");
         }
+        DepthMetadata.clearVideo(data);
+        data.remove(DepthMetadata.GRAPHICAL);
         data.remove(DepthMetadata.FINGERPRINT);
         data.remove("depthSourceVersion");
     }
@@ -23,5 +25,11 @@ final class DepthSafety {
             data.remove("manualProgress");
         }
         data.putBoolean("depthOwnsManual", false);
+    }
+
+    static void disableWidget(Bundle data) {
+        if (data == null) return;
+        clearMask(data);
+        if (data.getInt("depth") == 1) data.putInt("depth", 2);
     }
 }

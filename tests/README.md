@@ -103,3 +103,29 @@ policies and widget invalidation. `FoldStateMonitorTest` verifies retries after
 a failed subscription and subsequent fold events. `ScreenProfileProbe` has 40
 checks, including a cover-first migration from unsuffixed legacy depth policy.
 The APK binding probe also checks the upstream DEX final-save completion roles.
+
+Video depth: `VideoDepthQualityTest` covers lossless cropped alpha, malformed tracks, timestamp selection and preview reload safety. `VideoDepthRenderProbe` checks real Android Canvas/SemBlurInfo behavior; `VideoDepthCodecProbe` checks real variable-rate codec timestamps with a deterministic detector. The latter probes do not change wallpaper or module settings.
+
+Graphical depth: `GraphicalDepthPacketTest` runs in the JVM suite and checks dimensions, cropped/empty packet metadata, leases and torn-frame rejection. `GraphicalDepthBoundsTest` checks conservative projection, movement, near-plane fallback and unions. `GraphicalDepthRunsTest` checks lossless scanline coalescing against 100 random masks and solid-block batching. `GraphicalDepthGpuProbe`/`GraphicalDepthProbeActivity` are an isolated test-APK harness requiring the eight local graphical packs (including Gate) and the phone's SpriteWallpaper APK. They compare cropped and full-viewport alpha pixel for pixel, and check actual libGDX mesh coverage, material-alpha changes, camera movement and GL-state restoration without binding/applying a wallpaper. They are intentionally separate from the generic app_process suite; see [the graphical-depth notes](../docs/research/GRAPHICAL_WALLPAPER_DEPTH.md) for scope and measured limits. The test Activity is never part of the production manifest.
+
+
+The isolated graphical Activity also runs VideoDepthRenderProbe's real Canvas checks and a fully covered/uncovered host lifecycle test through a fake blur-info endpoint. Samsung's hidden copy constructor is not accessible to this ordinary test app; real SemBlurInfo reflection checks remain in the platform-exempt standalone entry point. The fake-endpoint lifecycle result is not a claim about framework compositor pixels.
+
+
+Preview 10 extends that Activity check with uniform-opacity path frames (no bitmap upload), hole/opacity preservation, blur-glyph movement and graphical viewport anchoring while the clock moves. The eight-pack GPU comparison includes the audited Gate red-frame / Geometry blue-piece role selection. These tests do not certify live frame pacing or wallpaper Apply.
+
+
+GraphicalDepthDecodeProbe times the actual production reader using synthetic moving RGBA ellipse packets at three viewport sizes and no provider query. Results include class/JIT startup effects and are not an end-to-end FPS benchmark. The isolated Activity also checks the platform frame-rate request lease's expiry/restoration and that a later native request survives cleanup.
+
+
+The decoder probe also exercises the production independent sampler against real SharedMemory: sixty changing synthetic poses while no display tick drains the ready slot, newest-pose replacement, and subscription-stop cleanup. It applies no wallpaper or saved module settings.
+
+`EditorLiveBlurProbe` runs through the isolated graphical test Activity with the `editorBlur`
+boolean Intent extra. It checks real GPU pixels from the production recording/compositing
+helpers: reduced preview coordinates, source translation, live display-list changes and depth
+holes. It uses a standard blur RenderEffect rather than Samsung's hidden image-filter contract;
+the actual vendor filter is checked in the hooked editor. No wallpaper/profile is applied.
+
+`OptionControlsProbe` uses the isolated Activity's `options` boolean extra to check nested input
+dependencies, switch rollback without recursive edits, and screen-isolated depth-failure cleanup.
+It does not change saved preferences or apply wallpaper. See [option availability](../docs/research/OPTION_AVAILABILITY.md).

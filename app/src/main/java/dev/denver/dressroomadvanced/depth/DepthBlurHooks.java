@@ -22,6 +22,7 @@ final class DepthBlurHooks {
         final android.widget.ImageView icon;
         final Object weather;
         PointF origin;
+        Path glyph;
 
         Scope(Object strategy, View clock, android.widget.ImageView icon, Object weather) {
             this.strategy = strategy;
@@ -38,9 +39,12 @@ final class DepthBlurHooks {
     }
 
     static void clockBlurSubmitted(View host, Object info) {
-        if (info == null || !"lock_clock_blur".equals(host.getTag())) return;
+        if (VideoDepthBlur.refreshing()) return;
         Scope scope = current.get();
-        if (scope != null) ClockBlurMotion.submitted(scope.clock);
+        if (scope != null && scope.origin != null)
+            VideoDepthBlur.submitted(scope.clock, host, info, scope.origin.x, scope.origin.y,scope.glyph);
+        if (info != null && "lock_clock_blur".equals(host.getTag()) && scope != null)
+            ClockBlurMotion.submitted(scope.clock);
     }
 
     static synchronized void install(DressroomModule module, Class<?> base) {
@@ -118,6 +122,7 @@ final class DepthBlurHooks {
                                         Path original = UnlockBlur.liveClockPath(
                                                 scope.clock, scope.origin, scope.icon, scope.weather,
                                                 supplied, glyphOutline);
+                                        scope.glyph=original==null?null:new Path(original);
                                         Path visible = original;
                                         try {
                                             MediaFullscreenExtras.clockPath(
@@ -131,7 +136,7 @@ final class DepthBlurHooks {
                                                             scope.clock,
                                                             scope.origin.x,
                                                             scope.origin.y);
-                                            if (original != null && subject != null) {
+                                            if (original != null && subject != null && !DepthEffects.dynamicSubject(scope.clock)) {
                                                 visible = DepthGeometry.subtract(original, subject);
                                                 if (verified.add(scope.clock))
                                                     android.util.Log.i(

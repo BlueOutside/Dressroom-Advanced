@@ -88,7 +88,8 @@ final class WidgetDepthBlur {
                                     View view = (View) chain.getThisObject();
                                     Object original = chain.getArg(0);
                                     if (EditorWidgetBlur.isCanvasRequest(original)) return chain.proceed();
-                                    if (module.inEditorProcess()) EditorBlurCapture.clear(view);
+                                    if (module.inEditorProcess() && original == null)
+                                        EditorBlurCapture.clear(view);
                                     if (original == null && !NowBarGlass.replacing(view)
                                             && (MediaWidgetFade.holdClear(view)
                                             || UnlockBlur.holdContainerClear(view)))

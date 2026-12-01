@@ -7,6 +7,7 @@
         <package android:name="com.samsung.android.app.aodservice"/>
         <package android:name="com.samsung.android.app.clockpack"/>
         <package android:name="com.android.systemui"/>
+        <package android:name="com.samsung.android.wallpaper.live"/>
         <intent>
             <action android:name="android.intent.action.MAIN"/>
             <category android:name="android.intent.category.LAUNCHER"/>
@@ -50,6 +51,8 @@
         </receiver>
         <provider android:name=".UpdateFileProvider" android:authorities="dev.denver.dressroomadvanced.updates"
             android:exported="false" android:grantUriPermissions="true"/>
-        <provider android:name=".SettingsProvider" android:authorities="dev.denver.dressroomadvanced.settings" android:exported="true"/>
+        <provider android:name=".SettingsProvider" android:authorities="dev.denver.dressroomadvanced.settings" android:exported="true">
+            <grant-uri-permission android:path="/graphical-depth"/>
+        </provider>
     </application>
 </manifest>

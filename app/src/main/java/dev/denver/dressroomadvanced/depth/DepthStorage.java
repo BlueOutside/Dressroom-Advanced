@@ -10,6 +10,10 @@ import java.io.OutputStream;
 final class DepthStorage {
     private static final int MAX_BYTES = 16 * 1024 * 1024;
     private static final class Masks {
+        static final android.util.LruCache<String, byte[]> VIDEO =
+                new android.util.LruCache<>(16 * 1024 * 1024) {
+                    @Override protected int sizeOf(String key, byte[] bytes) { return bytes.length; }
+                };
         static final android.util.LruCache<String, byte[]> CACHE =
                 new android.util.LruCache<>(8 * 1024 * 1024) {
                     @Override
@@ -41,6 +45,10 @@ final class DepthStorage {
         return SettingsProvider.URI.buildUpon().appendPath("masks").appendPath(key).build();
     }
 
+    private static android.util.LruCache<String, byte[]> cache(String field) {
+        return field.equals(DepthMetadata.VIDEO_TRACK) ? Masks.VIDEO : Masks.CACHE;
+    }
+
     static Bundle pack(Context context, Bundle source) {
         Bundle packed = new Bundle(source);
         for (String field : DepthMetadata.BLOBS) {
@@ -56,7 +64,7 @@ final class DepthStorage {
             } catch (java.io.IOException error) {
                 throw new IllegalStateException("Could not save subject mask", error);
             }
-            Masks.CACHE.put(key, bytes);
+            cache(field).put(key, bytes);
             packed.remove(field);
             packed.putString(field + "Ref", key);
         }
@@ -74,7 +82,7 @@ final class DepthStorage {
                     && (caller.equals("com.android.systemui")
                             || caller.equals("com.samsung.android.app.aodservice")
                             || caller.equals("com.samsung.android.app.clockpack"))) continue;
-            byte[] bytes = Masks.CACHE.get(key);
+            byte[] bytes = cache(field).get(key);
             if (bytes == null)
                 try (InputStream input = context.getContentResolver().openInputStream(uri(key))) {
                     if (input == null) throw new java.io.IOException("Mask file unavailable");
@@ -89,7 +97,7 @@ final class DepthStorage {
                     bytes = output.toByteArray();
                     if (!hash(bytes).equals(key))
                         throw new java.io.IOException("Incomplete subject mask");
-                    Masks.CACHE.put(key, bytes);
+                    cache(field).put(key, bytes);
                 } catch (java.io.IOException error) {
                     throw new IllegalStateException("Could not load subject mask", error);
                 }

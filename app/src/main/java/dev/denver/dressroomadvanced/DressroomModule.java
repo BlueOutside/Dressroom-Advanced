@@ -78,6 +78,7 @@ public final class DressroomModule extends XposedModule {
     private boolean depthLibrariesDisabled;
 
     boolean depthHardwareAvailable() {
+        if (!GraphicalDepthScene.source(DepthEffects.currentEditorData()).isEmpty()) return true;
         android.content.Context context = editorContext;
         if (context == null && editorActivity.get() instanceof android.content.Context act)
             context = act;
@@ -155,18 +156,19 @@ public final class DressroomModule extends XposedModule {
             if (current == null) return;
             boolean changed = state.observe(current);
             state.known = true;
-            state.image = current.image();
+            state.image = current.image() || !GraphicalDepthScene.source(current.data()).isEmpty()
+                    || !VideoDepthBaker.resolveVideoPath(current.data()).isEmpty();
             String activeKey = state.imageKey();
             if (activeKey == null || activeKey.isEmpty()) activeKey = current.key();
             DepthEffects.sourceKey(
-                    current.image() ? activeKey : "",
-                    current.effectApplied());
+                    state.image ? activeKey : "",
+                    current.effectApplied(), current.data(), current.image() && GraphicalDepthScene.source(current.data()).isEmpty());
             if (depthSaveHolds == 0 && (changed || !state.image)) {
                 if (changed || !state.reset)
                     invalidateDepth(
                             changed
                                     ? "Wallpaper image changed. Enable depth for the new image."
-                                    : "Depth requires a still-image wallpaper.");
+                                    : "Depth requires a photo or a readable local video wallpaper.");
             }
         } catch (Exception error) {
             // A rebuilding editor can temporarily have no readable source. Suspend drawing,
@@ -197,7 +199,11 @@ public final class DressroomModule extends XposedModule {
     }
 
     void invalidateDepth(String reason) {
-        source().invalidate();
+        clearDepthDrafts(reason, true);
+    }
+
+    private void clearDepthDrafts(String reason, boolean invalidateSource) {
+        if (invalidateSource) source().invalidate();
         try {
             Object owner = activeClockController.get();
             Object renderer = owner == null ? null : editorBinding.renderer(owner);
@@ -217,14 +223,20 @@ public final class DressroomModule extends XposedModule {
         } catch (Exception error) {
             report("Depth-owned stretch cleanup unavailable", error);
         }
-        if (depthAuto != null) depthAuto.reset();
+        if (depthAuto != null) {
+            if (invalidateSource) depthAuto.reset();
+            else depthAuto.detectionFailed();
+        }
         DepthEffects.clearEditorSubject();
         EditorDepthSources.forScreen(editorDrafts.values(), editorScreen, DepthSafety::disable);
         EditorDepthSources.forScreen(layoutClocks.values(), editorScreen, DepthSafety::disable);
         DepthSafety.disable(draftSettings);
         previewDepthProfiles.values().removeIf(value -> ScreenIdentity.value(value) == editorScreen);
         editorRendererProfiles.values().removeIf(value -> ScreenIdentity.value(value) == editorScreen);
-        if (editorWidgets != null) editorWidgets.clearDepth(editorScreen);
+        if (editorWidgets != null) {
+            editorWidgets.clearDepth(editorScreen);
+            editorWidgets.depthStatus(reason);
+        }
         NativeClockPanel current = panel.get();
         if (current != null) current.clearDepth(reason);
         depthStatus(reason);
@@ -236,14 +248,10 @@ public final class DressroomModule extends XposedModule {
             invalidateDepth(ObjectCaptureBackend.unavailableReason(activeEditorContext()));
             return;
         }
-        // A failed scan is not a wallpaper replacement. Keep user choices, suspend the matte.
-        DepthEffects.clearEditorSubject();
-        DepthEffects.pendingSource(true);
+        // A terminal detection failure rolls back the depth request, not the wallpaper identity.
+        // Keeping depth enabled with no mask leaves Apply waiting indefinitely.
+        clearDepthDrafts(message, false);
         DepthEffects.detectionFailure(message);
-        EditorDepthSources.forScreen(editorDrafts.values(), editorScreen, DepthSafety::clearMask);
-        EditorDepthSources.forScreen(layoutClocks.values(), editorScreen, DepthSafety::clearMask);
-        DepthSafety.clearMask(draftSettings);
-        depthStatus(message);
     }
 
     boolean depthAvailable(Object clock) {
@@ -286,6 +294,10 @@ public final class DressroomModule extends XposedModule {
         if (revision != state.revision || (state.known && !state.image))
             DepthSafety.disable(settings);
         if (state.known) settings.putString("depthImageKey", state.imageKey());
+        if (!DepthEffects.currentStillSource() && !settings.getBoolean("depthEnabled") && !widgetDepthOn(context)) {
+            DepthEffects.clearVideoTrack();
+            DepthMetadata.clearVideo(settings);
+        }
         DepthEffects.sourceMetadata(settings);
         android.content.Context application = context.getApplicationContext();
         if (application != null
@@ -315,7 +327,10 @@ public final class DressroomModule extends XposedModule {
     }
 
     void detectDepth() {
-        if (depthAuto != null) depthAuto.retry();
+        if (depthAuto == null) throw new IllegalStateException(
+                ModuleStrings.getOrFallback(activeEditorContext(), R.string.depth_detector_unavailable,
+                        "Subject detection is unavailable. Reopen the editor and try again."));
+        depthAuto.retry();
     }
 
     void widgetDepthChanged() {
@@ -566,11 +581,10 @@ public final class DressroomModule extends XposedModule {
                                         Object result = chain.proceed();
                                         android.app.Activity activity =
                                                 (android.app.Activity) chain.getThisObject();
-                                        EditorWidgets widgets = earlyWidgetPanel();
-                                        if (widgets != null)
-                                            activity.getWindow().getDecorView().post(
-                                                    () -> OneUi80WidgetPanel.installToolbarFallback(
-                                                            activity, widgets));
+                                        activity.getWindow().getDecorView().post(()->{
+                                            EditorWidgets widgets=editorWidgets;
+                                            if(widgets!=null)EditorAdvancedFallback.install(activity,widgets);
+                                        });
                                         activity.getWindow().getDecorView().postDelayed(
                                                 () -> DevBuildNotice.check(
                                                         activity, () -> UpdatePrompt.check(activity)),
@@ -1194,6 +1208,7 @@ public final class DressroomModule extends XposedModule {
             DigitAlignmentFix.install(this, loader);
             if (!binding.legacy) {
                 BlurEffects.install(this, base);
+                BlurEffects.installGlyphSync(this, base);
                 widgetEngine.install(loader);
             } else if (!binding.clockStyle && !binding.early) {
                 DepthBlurHooks.install(this, base);
@@ -1571,6 +1586,8 @@ public final class DressroomModule extends XposedModule {
                     settings != null && settings.getBoolean("depthEnabled"),
                     settings == null ? null : settings.getByteArray("depthMask"),
                     true);
+            GraphicalDepthClient.bind(clock, sourceProfile,
+                    widgetDepth || (settings != null && settings.getBoolean("depthEnabled")));
         } catch (Exception e) {
             report("Editor depth unavailable", e);
         }
@@ -1598,7 +1615,10 @@ public final class DressroomModule extends XposedModule {
                 .contains(param.getPackageName())) AodTweaksRuntime.installFloatingFeature(this);
         if ("com.samsung.android.wallpaper.live".equals(param.getPackageName())) {
             DexSignatures.cachedRun(
-                    () -> WallpaperMotionPublisher.install(this, param.getClassLoader()));
+                    () -> {
+                        GraphicalDepthPublisher.install(this, param.getClassLoader());
+                        WallpaperMotionPublisher.install(this, param.getClassLoader());
+                    });
             return;
         }
         if ("com.android.systemui".equals(param.getPackageName())
@@ -1629,6 +1649,7 @@ public final class DressroomModule extends XposedModule {
                             MediaArtworkUncap.install(this, classes);
                             MediaCoverWakefulness.install(this, classes);
                             BuiltInWallpaperMotion.install(this, classes);
+                            BuiltInVideoDepthSync.install(this, classes);
                             UnlockBlur.install(this, classes);
                             DozeBlurRegions.install(this, classes);
                             LowLightClockController.install(this, classes);
@@ -1680,6 +1701,7 @@ public final class DressroomModule extends XposedModule {
                                         .longValue());
                 Method open = editorBinding.open;
                 installStretchHooks(loader);
+                EditorVideoDepthPreview.install(this, loader);
                 if (!editorBinding.legacy) {
                     installBlurHooks(loader);
                     ClockBlurDelays.installEditor(this, loader);

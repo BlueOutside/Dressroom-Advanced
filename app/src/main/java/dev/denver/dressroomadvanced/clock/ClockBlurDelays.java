@@ -92,6 +92,12 @@ final class ClockBlurDelays {
     static synchronized void installEditor(DressroomModule module, ClassLoader loader) {
         if (!module.inEditorProcess() || loader == null || !editorInstalled.add(loader)) return;
         try {
+            // This callback belongs to Dressroom, not the clock provider's child loader.
+            EditorClockBlurAvailability.install(module, loader);
+        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError error) {
+            DressroomModule.note("Optional editor live clock blur availability unavailable", error);
+        }
+        try {
             EditorContract contract =
                     resolveEditorContract(loader, anchors -> DexSignatures.find(loader, anchors));
             if (contract == null) return;
