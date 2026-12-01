@@ -29,6 +29,17 @@ final class WidgetClickBlock {
             "com.samsung.android.app.facewidget.complication.ComplicationManager";
     private static final String GRID_ITEM_VIEW =
             "com.samsung.android.app.aodservice.common.grid.view.GridItemView";
+    private static final String PROVIDER_VIEW = "com.samsung.android.app.facewidget.SecKeyguardStatusView";
+    private static int traceBudget = 32;
+    private static int rootTraceBudget = 8;
+    private static final Set<View> tracedRoots = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<ViewGroup> scannedRoots = Collections.newSetFromMap(new WeakHashMap<>());
+
+    private static java.util.function.Consumer<String> trace(DressroomModule module) {
+        return traceBudget > 0 ? message -> {
+            if (traceBudget-- > 0) module.widgetTapTrace(message);
+        } : null;
+    }
 
     private static final Set<ClassLoader> installed =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
@@ -175,6 +186,48 @@ final class WidgetClickBlock {
         if (module.inEditorProcess() || loader == null || installed.contains(loader)) return;
         try (HookTransaction hooks = new HookTransaction()) {
             Targets targets = resolveTargets(loader);
+            boolean providerEntry = false;
+            try {
+                Class<?> hostContainer = Class.forName(
+                        "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer", false, loader);
+                Method added = NativeContract.method(hostContainer, "onViewAdded", void.class, View.class);
+                hooks.add(module.hook(added).setId("dressroom-advanced.widget-touch-host-added")
+                        .intercept(chain -> {
+                            Object result = chain.proceed();
+                            if (chain.getArg(0) instanceof AppWidgetHostView host)
+                                installHostViewHook(module, host.getClass());
+                            return result;
+                        })::unhook);
+                module.deoptimize(added);
+            } catch (ClassNotFoundException | NoSuchMethodException unavailable) {
+                // Root observation still discovers existing hosts.
+            }
+            try {
+                Class<?> provider = Class.forName(PROVIDER_VIEW, false, loader);
+                Method entry = NativeContract.method(provider, "dispatchTouchEvent", boolean.class, MotionEvent.class);
+                hooks.add(module.hook(entry).setId("dressroom-advanced.widget-touch-provider-entry")
+                        .intercept(chain -> {
+                            View root = (View) chain.getThisObject();
+                            MotionEvent event = (MotionEvent) chain.getArg(0);
+                            if (event == null) return chain.proceed();
+                            if (enabled(root)) {
+                                WidgetTouchBounds.cancel(root, event);
+                                if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                                    var report = trace(module);
+                                    if (report != null) report.accept("entry=provider blocked=true");
+                                }
+                                return chain.proceed();
+                            }
+                            return WidgetTouchBounds.dispatchNative(root, event,
+                                    next -> Boolean.TRUE.equals(next == event ? chain.proceed()
+                                            : root.dispatchTouchEvent(next)),
+                                    event.getActionMasked() == MotionEvent.ACTION_DOWN ? trace(module) : null);
+                        })::unhook);
+                module.deoptimize(entry);
+                providerEntry = true;
+            } catch (ClassNotFoundException | NoSuchMethodException unavailable) {
+                // Older providers retain their complication-container entry point.
+            }
             hookDispatchSuppress(
                     module,
                     hooks,
@@ -215,15 +268,19 @@ final class WidgetClickBlock {
                                 .setId("dressroom-advanced.widget-click-block-bounds")
                                 .intercept(
                                         chain -> {
+                                            View container = null;
                                             try {
                                                 Object raw = containerField.get(chain.getThisObject());
-                                                if (raw instanceof View container
-                                                        && enabled(container)) {
-                                                    return false;
-                                                }
+                                                if (raw instanceof View view) container = view;
                                             } catch (IllegalAccessException | RuntimeException ignored) {
                                             }
-                                            return chain.proceed();
+                                            if (container != null && enabled(container)) return false;
+                                            Object result = chain.proceed();
+                                            return Boolean.FALSE.equals(result) && container != null
+                                                    && WidgetTouchBounds.contains(container,
+                                                            ((Number) chain.getArg(0)).floatValue(),
+                                                            ((Number) chain.getArg(1)).floatValue())
+                                                    ? true : result;
                                         })
                                 ::unhook);
                 module.deoptimize(targets.managerInContentBounds());
@@ -236,6 +293,7 @@ final class WidgetClickBlock {
                     true);
             hooks.commit();
             installed.add(loader);
+            module.widgetTapTrace("ready revision=9 provider-entry=" + providerEntry);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             module.report("Optional lockscreen widget click block unavailable", error);
         }
@@ -253,11 +311,35 @@ final class WidgetClickBlock {
                         .setId(id)
                         .intercept(
                                 chain -> {
+                                    View root = chain.getThisObject() instanceof View view ? view : null;
+                                    MotionEvent event = chain.getArg(0) instanceof MotionEvent ev ? ev : null;
+                                    boolean inScope = root != null && (requireComplicationParent
+                                            ? isInLockscreenComplication(root)
+                                            : KEYGUARD_CONTAINER.equals(root.getClass().getName()));
+                                    if (!inScope) return chain.proceed();
+                                    if (event != null) {
+                                        if (root instanceof AppWidgetHostView) WidgetTouchBounds.hostEvent(root, event);
+                                        else if (GRID_ITEM_VIEW.equals(root.getClass().getName()))
+                                            WidgetTouchBounds.gridEvent(root, event);
+                                    }
                                     if (chain.getThisObject() instanceof View view
                                             && (!requireComplicationParent
                                                     || isInLockscreenComplication(view))
                                             && suppressTouch(view, chain.getArg(0))) {
+                                        if (!requireComplicationParent && event != null)
+                                            WidgetTouchBounds.cancel(view, event);
+                                        if (!requireComplicationParent && event != null
+                                                && event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+                                            var report = trace(module);
+                                            if (report != null) report.accept("entry=complication blocked=true");
+                                        }
                                         return false;
+                                    }
+                                    if (!requireComplicationParent && root != null && event != null) {
+                                        return WidgetTouchBounds.dispatchNative(root, event,
+                                                next -> Boolean.TRUE.equals(next == event ? chain.proceed()
+                                                        : root.dispatchTouchEvent(next)),
+                                                event.getActionMasked() == MotionEvent.ACTION_DOWN ? trace(module) : null);
                                     }
                                     return chain.proceed();
                                 })
@@ -291,21 +373,37 @@ final class WidgetClickBlock {
 
     static void observeRoot(DressroomModule module, ViewGroup root) {
         if (module.inEditorProcess() || root == null) return;
-        if (KEYGUARD_CONTAINER.equals(root.getClass().getName())) return;
-        hookHostViews(module, root);
+        if (rootTraceBudget > 0 && root.getParent() != null && tracedRoots.add(root)) {
+            rootTraceBudget--;
+            StringBuilder chain = new StringBuilder();
+            View current = root;
+            for (int i = 0; current != null && i < 7; i++) {
+                if (i > 0) chain.append(" -> ");
+                chain.append(current.getClass().getSimpleName()).append('(')
+                        .append(current.getWidth()).append('x').append(current.getHeight()).append(')');
+                current = current.getParent() instanceof View parent ? parent : null;
+            }
+            module.widgetTapTrace("root-chain=" + chain);
+        }
+        // Dark-amount/layout callbacks can run every animation frame. Future hosts are
+        // covered by onViewAdded; scan each populated root only once.
+        if (!scannedRoots.contains(root) && hookHostViews(module, root)) scannedRoots.add(root);
     }
 
-    private static void hookHostViews(DressroomModule module, ViewGroup group) {
+    private static boolean hookHostViews(DressroomModule module, ViewGroup group) {
+        boolean found = false;
         int count = group.getChildCount();
         for (int i = 0; i < count; i++) {
             View child = group.getChildAt(i);
             if (child == null) continue;
             if (child instanceof AppWidgetHostView) {
                 installHostViewHook(module, child.getClass());
+                found = true;
             } else if (child instanceof ViewGroup nested) {
-                hookHostViews(module, nested);
+                found |= hookHostViews(module, nested);
             }
         }
+        return found;
     }
 
     private static void installHostViewHook(DressroomModule module, Class<?> hostClass) {
@@ -323,6 +421,7 @@ final class WidgetClickBlock {
                         dispatch,
                         true);
                 hooks.commit();
+                WidgetTouchBounds.monitor(hostClass);
                 return;
             } catch (NoSuchMethodException ignored) {
             }
@@ -336,6 +435,10 @@ final class WidgetClickBlock {
                                         chain -> {
                                             if (chain.getThisObject() instanceof View view
                                                     && isInLockscreenComplication(view)
+                                                    && chain.getArg(0) instanceof MotionEvent event)
+                                                WidgetTouchBounds.hostEvent(view, event);
+                                            if (chain.getThisObject() instanceof View view
+                                                    && isInLockscreenComplication(view)
                                                     && !view.isClickable()
                                                     && !view.isLongClickable()
                                                     && !view.isContextClickable()
@@ -347,6 +450,7 @@ final class WidgetClickBlock {
                                 ::unhook);
                 module.deoptimize(intercept);
                 hooks.commit();
+                WidgetTouchBounds.monitor(hostClass);
             } catch (NoSuchMethodException ignored) {
             }
         } catch (RuntimeException | LinkageError ignored) {

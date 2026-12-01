@@ -41,3 +41,38 @@ on GraphicalDepthProbeActivity. It exercises recursive input disabling/re-enabli
 dimming, rejected/accepted switch changes, programmatic state synchronization, and failed-depth
 cleanup isolated to one screen while preserving independent adjustments. It applies no wallpaper
 or stored preferences. Full panel behavior still needs visual confirmation on the phone.
+
+## Separate report: One UI 9 widget taps with blocking off
+
+The existing WidgetClickBlock gates consult the current setting at event time and do not clear
+View click listeners or permanently disable Views. The report involves Custom grid / Free position.
+Samsung's content-bounds gate uses its native container's global visible rectangle (or the
+IKeyguardComplication contents-area branch). Android also rejects children outside an intermediate
+parent's hit rectangle even when clipChildren=false lets those children draw there.
+
+`WidgetTouchBounds` extends a rejected native content hit to the transformed visible widget hosts
+only for module-adjusted grid, scale or attachment settings. Preview 6 was reported ineffective:
+Samsung's GridItemView can consume DOWN for its gesture detector without delivering it to the
+AppWidgetHostView. A native `true` return alone therefore cannot prove delivery.
+
+Preview 9 observes actual host delivery across nested complication/provider dispatch scopes.
+The optional entry is SecKeyguardStatusView.dispatchTouchEvent, and hit testing descends through
+decoration wrappers to the AppWidgetHostView. For adjusted geometry, it repairs a rejected DOWN,
+or a monitored grid-consumed DOWN that never reached any host. It cancels the obsolete native
+stream before sending the mapped event through the host's normal dispatchTouchEvent. An accepted
+stream keeps MOVE/UP/CANCEL ownership; a newly enabled click block cancels it. Host-delivered input,
+unrelated native handlers, media-occluded widgets and Samsung-default layouts keep native behavior.
+There is no global window/input hook, performClick, direct PendingIntent send or replacement for
+the widget's normal authentication handler.
+
+Bounded LSPosed module diagnostics use `DRWidgetTap`: one ready marker (`revision=9`), at most
+eight root ancestry entries and 32 DOWN traces per process. They report adjustment state, native
+handling, grid/host receipt, repair, host display type and click-target count without UI text.
+Populated host trees are scanned once; native onViewAdded observes later host replacements.
+
+`WidgetTouchBoundsProbe` reproduces an unclickable translated/scaled AppWidgetHostView beyond an
+unchanged intermediate parent, then verifies transformed hits, local coordinates, consumed-grid
+repair, cancellation before repair, nested delivery without duplication, unrelated handlers,
+decoration wrappers, completion/cancellation, hidden targets, custom-grid/scale scope and reset
+to defaults. The revised isolated phone probe and 37 JVM suites passed. The reporting user's
+exact setup still needs a retest; this is not confirmation that their failure is resolved.

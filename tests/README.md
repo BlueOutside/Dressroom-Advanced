@@ -129,3 +129,9 @@ the actual vendor filter is checked in the hooked editor. No wallpaper/profile i
 `OptionControlsProbe` uses the isolated Activity's `options` boolean extra to check nested input
 dependencies, switch rollback without recursive edits, and screen-isolated depth-failure cleanup.
 It does not change saved preferences or apply wallpaper. See [option availability](../docs/research/OPTION_AVAILABILITY.md).
+
+The same isolated `options` run includes `WidgetTouchBoundsProbe`: real Android touch dispatch
+with a translated/scaled widget outside its old parent bounds, consumed grid input without
+host delivery, cancellation before repair, nested provider dispatch, decoration wrappers,
+native-delivered/unrelated input, gesture cancellation and reset-to-default checks.
+It does not launch a widget's application.

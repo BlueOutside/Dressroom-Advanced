@@ -7,7 +7,7 @@ public final class GraphicalDepthProbeActivity extends android.app.Activity {
         setShowWhenLocked(true); setTurnScreenOn(true);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (getIntent().getBooleanExtra("options", false)) {
-            try { OptionControlsProbe.run(this); }
+            try { OptionControlsProbe.run(this); WidgetTouchBoundsProbe.run(this); }
             catch (Throwable error) { android.util.Log.e("OptionControlsProbe", "FAIL: option state", error); }
             finally { finish(); }
             return;

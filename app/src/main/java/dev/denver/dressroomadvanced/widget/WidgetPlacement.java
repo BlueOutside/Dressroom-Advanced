@@ -156,8 +156,10 @@ final class WidgetPlacement {
                 settings.getBoolean("vertical"), foldable);
         if (anchor == 0) {
             clear(root);
+            WidgetTouchBounds.configure(root, settings);
             return;
         }
+        WidgetTouchBounds.configure(root, settings);
         State state = states.computeIfAbsent(root, State::new);
         state.settings = new Bundle(settings);
         state.legacyHostBounds = legacyHostBounds;
@@ -189,6 +191,7 @@ final class WidgetPlacement {
     }
 
     static void clear(View root) {
+        WidgetTouchBounds.configure(root, null);
         State state = states.remove(root);
         if (state == null) return;
         ViewTreeObserver observer = state.observer.get();

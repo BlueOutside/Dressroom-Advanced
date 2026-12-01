@@ -1979,6 +1979,8 @@ public final class DressroomModule extends XposedModule {
         android.util.Log.w(TAG, key, error);
     }
 
+    void widgetTapTrace(String message) { log(Log.INFO, TAG, "DRWidgetTap " + message); }
+
     void report(String message, Throwable error) {
         log(Log.ERROR, TAG, message, error);
     }
