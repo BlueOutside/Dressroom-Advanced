@@ -18,7 +18,7 @@ final class OneUi80NowBarText {
 
     static Method filter(ClassLoader loader) throws ReflectiveOperationException {
         try {
-            return OneUi95Editor.unique(DexSignatures.find(loader, Set.of(FILTER_MARKER))
+            return ContractChecks.unique(DexSignatures.find(loader, Set.of(FILTER_MARKER))
                     .stream()
                     .filter(body -> body.owner().equals(MANAGER)
                             && body.parameters().equals(List.of(LIST))

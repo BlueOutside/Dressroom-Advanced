@@ -20,7 +20,7 @@ final class OneUi95BriefFill {
         String nodeType = DexSignatures.descriptor(node);
         String styleType = DexSignatures.descriptor(baseStyle);
         try {
-            DexSignatures.Body body = OneUi95Editor.unique(
+            DexSignatures.Body body = ContractChecks.unique(
                     DexSignatures.find(loader, Set.of(PILL_KEY)).stream()
                             .filter(method -> method.result().equals(nodeType)
                                     && Modifier.isStatic(method.access())
@@ -49,7 +49,7 @@ final class OneUi95BriefFill {
             blurPreset = NativeContract.method(blur.getReturnType(), "getPreset", Integer.class);
             blurAlpha = NativeContract.method(
                     blur.getReturnType(), "getBackgroundAlpha", Float.class);
-            copyLinear = OneUi95Editor.unique(body.calls().stream()
+            copyLinear = ContractChecks.unique(body.calls().stream()
                     .filter(call -> call.offset() > pill && call.isStatic()
                             && call.owner().equals(pillKey.owner())
                             && call.result().equals(pillKey.owner())
@@ -65,7 +65,7 @@ final class OneUi95BriefFill {
     private static Method resolveStyleCopy(Class<?> baseStyle, Class<?> blur)
             throws ReflectiveOperationException {
         // Beta BaseStyle has 33 Kotlin constructor properties and two default masks.
-        Method copy = OneUi95Editor.unique(Arrays.stream(baseStyle.getDeclaredMethods())
+        Method copy = ContractChecks.unique(Arrays.stream(baseStyle.getDeclaredMethods())
                 .filter(method -> {
                     Class<?>[] p = method.getParameterTypes();
                     return method.getName().equals("copy$default") && method.getReturnType() == baseStyle

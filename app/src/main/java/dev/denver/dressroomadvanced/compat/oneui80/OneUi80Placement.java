@@ -19,7 +19,7 @@ final class OneUi80Placement {
         Class<?> previewType = Class.forName(ENTITY + "system.PreviewScale", false, loader);
         String tag = "ChangeClockPositionInfoUseCase";
         try {
-            Class<?> owner = OneUi95Editor.unique(DexSignatures.find(loader, Set.of(tag)).stream()
+            Class<?> owner = ContractChecks.unique(DexSignatures.find(loader, Set.of(tag)).stream()
                     .filter(body -> body.name().equals("<init>") && body.anchors().containsKey(tag))
                     .toList(), "8.0 clock position use case").loadOwner(loader);
             useCase = NativeContract.findField(controller, null, owner);
@@ -63,7 +63,7 @@ final class OneUi80Placement {
     private static DexSignatures.Call call(DexSignatures.Body body, int after, Class<?>... params)
             throws NoSuchMethodException {
         var types = java.util.Arrays.stream(params).map(DexSignatures::descriptor).toList();
-        return OneUi95Editor.unique(body.calls().stream().filter(c -> c.offset() > after && !c.isStatic()
+        return ContractChecks.unique(body.calls().stream().filter(c -> c.offset() > after && !c.isStatic()
                 && c.result().equals("V") && c.parameters().equals(types)).toList(),
                 "8.0 geometry " + types);
     }

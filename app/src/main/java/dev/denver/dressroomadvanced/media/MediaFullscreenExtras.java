@@ -1877,7 +1877,7 @@ public final class MediaFullscreenExtras {
 
     private static void installNativeMediaState(DressroomModule module, ClassLoader loader) {
         try {
-            var binding = OneUi95MediaState.resolve(loader);
+            var binding = MediaExpansionBinding.resolve(loader);
             module.hook(binding.changed()).setId("dressroom-advanced.ambient-media-state")
                     .intercept(chain -> {
                         Object observer = chain.getThisObject();

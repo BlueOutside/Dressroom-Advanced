@@ -4,7 +4,7 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 
 | Directory | Contents |
 | --- | --- |
-| Root | Module startup, settings IPC, reflection and lifecycle helpers |
+| Root | Module startup, settings IPC and remaining lifecycle helpers |
 | `clock/` | Clock rendering, manual heights, date, shadows and glyphs |
 | `fonts/` | Font imports, file picker, variable axes and typeface updates |
 | `depth/` | Subject detection, tracking and clipping |
@@ -13,14 +13,18 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `media/` | Artwork, contrast and media transitions |
 | `blur/` | Blur controls and draw synchronization |
 | `updates/` | Release checks, APK download verification, install prompt and dev build warning |
-| `compat/shared/` | Editor, clock, depth, widget and Now Bar contracts; shared stack engines |
-| `compat/oneui85/` | Clock Style and experimental AOD 8.5 mappings |
+| `compat/core/` | Reflection/DEX/cache services, dependency access, ABI descriptions and hook rollback |
+| `compat/shared/` | Native role contracts grouped by clock/editor/widget/media/Now Bar/wallpaper/depth/profile |
+| `compat/oneui80/` | Early editor, native-height clock, widget catalog and media/seconds differences |
+| `compat/oneui85/` | Clock Style and AOD 8.5 mappings |
 | `compat/oneui9/` | AOD and Clock Style 9.0 method mappings |
+| `compat/oneui95/` | Revised editor geometry, beta blur/media ownership and other changed contracts |
 
 These are source folders. Classes still share the Java package
 `dev.denver.dressroomadvanced` so package-private access and existing hook names
 stay intact. Version-specific mappings belong in `compat/`; effect logic stays
-in its feature folder. See [the shim map](compatibility/SHIMS.md).
+in its feature folder. See [the current shim architecture](compatibility/SHIM_ARCHITECTURE.md)
+and [the historical shim map](compatibility/SHIMS.md).
 
 ## Updates and the dev build warning
 

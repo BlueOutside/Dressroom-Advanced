@@ -380,13 +380,36 @@ final class DexSignatures {
 
     private static final ThreadLocal<Session> session = new ThreadLocal<>();
 
-    private static final class Session {
-        final Map<String, List<Reader>> readers = new HashMap<>();
+    record SessionStats(int files,int queryScans,int queryHits) {}
+    static SessionStats sessionStats() {
+        Session active=session.get();
+        return active==null?null:new SessionStats(active.loads,active.scans,active.hits);
+    }
 
-        List<Reader> readers(File source) throws IOException {
-            String key = source.getPath();
-            List<Reader> cached = readers.get(key);
-            if (cached != null) return cached;
+    private record Query(Set<String> anchors,Target target) {
+        Query {anchors=Set.copyOf(anchors);}
+    }
+    private static final class Source {
+        final long size,modified;
+        final List<Reader> readers;
+        final Map<Query,List<Body>> queries=new HashMap<>();
+        int bodies;
+        Source(long size,long modified,List<Reader> readers) {
+            this.size=size;this.modified=modified;this.readers=List.copyOf(readers);
+        }
+        boolean matches(File file){return size==file.length() && modified==file.lastModified();}
+    }
+
+    private static final class Session {
+        final Map<String,Source> sources=new HashMap<>();
+        int loads,scans,hits;
+
+        Source source(File source) throws IOException {
+            String key=source.toPath().toAbsolutePath().normalize().toString();
+            Source cached=sources.get(key);
+            if(cached!=null && cached.matches(source))return cached;
+            sources.remove(key);
+            long size=source.length(),modified=source.lastModified();
             List<Reader> loaded = new ArrayList<>();
             visitDex(source, bytes -> {
                 try {
@@ -399,8 +422,30 @@ final class DexSignatures {
                 }
                 return false;
             });
-            readers.put(key, loaded);
-            return loaded;
+            Source result=new Source(size,modified,loaded);
+            if(!result.matches(source))throw new IOException("DEX source changed during discovery");
+            sources.put(key,result);loads++;
+            return result;
+        }
+
+        List<Reader> readers(File file) throws IOException {return source(file).readers;}
+
+        List<Body> find(File file,Set<String> anchors,Target target) throws IOException {
+            Source source=source(file);Query query=new Query(anchors,target);
+            List<Body> cached=source.queries.get(query);
+            if(cached!=null){hits++;return cached;}
+            List<Body> found=new ArrayList<>();scans++;
+            for(Reader reader:source.readers)try {
+                found.addAll(reader.find(query.anchors,target));
+            }catch(IndexOutOfBoundsException | IllegalArgumentException | ArithmeticException error) {
+                throw new IOException("Invalid DEX while resolving editor signatures",error);
+            }
+            List<Body> result=List.copyOf(found);
+            // Session-local and bounded; broad APK-wide results do not monopolize memory.
+            if(source.queries.size()<256 && result.size()<=512 && source.bodies+result.size()<=4096) {
+                source.queries.put(query,result);source.bodies+=result.size();
+            }
+            return result;
         }
     }
 
@@ -409,16 +454,7 @@ final class DexSignatures {
         List<Body> result = new ArrayList<>();
         Session active = session.get();
         if (active != null) {
-            for (Reader reader : active.readers(source)) {
-                try {
-                    result.addAll(reader.find(anchors, target));
-                } catch (IndexOutOfBoundsException
-                        | IllegalArgumentException
-                        | ArithmeticException error) {
-                    throw new IOException("Invalid DEX while resolving editor signatures", error);
-                }
-            }
-            return result;
+            return active.find(source,anchors,target);
         }
         visitDex(source, bytes -> {
             result.addAll(inspect(bytes, anchors, target));

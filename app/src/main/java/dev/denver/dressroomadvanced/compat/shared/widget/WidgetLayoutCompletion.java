@@ -9,11 +9,26 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
-final class OneUi95WidgetRuntime {
+final class WidgetLayoutCompletion {
     static final String CLOCK_PAGE =
             "com.samsung.android.app.facewidget.pages.clock.FaceWidgetClockPage";
 
     record Layout(Method applyLayout, Method refresh, Class<?> unit, List<Method> callers) {}
+
+    static boolean present(Class<?> controller) {
+        // Inspect the plugin ABI, not the host OS: a ROM can mix provider/firmware generations.
+        boolean apply=false, refresh=false;
+        for(Method method:controller.getDeclaredMethods()) {
+            if(method.isBridge() || Modifier.isStatic(method.getModifiers()) || method.getReturnType()!=Object.class)continue;
+            Class<?>[] args=method.getParameterTypes();
+            if(method.getName().equals("applyWidgetLayout") && args.length==3
+                    && args[0].getName().equals("com.samsung.android.app.facewidget.complication.WidgetIdList")
+                    && args[1]==boolean.class && args[2].getName().equals("kotlin.coroutines.Continuation"))apply=true;
+            if(method.getName().equals("applyComplicationRefresh") && args.length==1
+                    && args[0].getName().equals("kotlin.coroutines.Continuation"))refresh=true;
+        }
+        return apply && refresh;
+    }
 
     static Layout layout(Class<?> controller) throws ReflectiveOperationException, IOException {
         ClassLoader loader = controller.getClassLoader();

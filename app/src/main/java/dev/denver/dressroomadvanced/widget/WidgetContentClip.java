@@ -34,7 +34,7 @@ final class WidgetContentClip extends ViewOutlineProvider {
 
     static boolean apply(View view, boolean enabled) {
         enabled =
-                ((enabled && !DepthEffects.wallpaperHidden(view))
+                ((enabled && !DepthEffects.wallpaperHidden(view) && !DepthEffects.transitioning(view))
                                 || WidgetMediaOcclusion.active(view))
                         && supported();
         WidgetContentClip clip = clips.get(view);
@@ -77,7 +77,7 @@ final class WidgetContentClip extends ViewOutlineProvider {
 
     @Override
     public void getOutline(View view, Outline outline) {
-        Path subject = DepthEffects.localSubjectPath(view);
+        Path subject = DepthEffects.transitioning(view)?null:DepthEffects.localSubjectPath(view);
         Path cover = WidgetMediaOcclusion.localPath(view);
         if (subject == null && cover == null) {
             if (original != null) original.getOutline(view, outline);

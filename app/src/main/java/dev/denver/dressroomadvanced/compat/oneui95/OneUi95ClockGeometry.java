@@ -20,7 +20,7 @@ final class OneUi95ClockGeometry {
         Class<?> assist = Class.forName(ENTITY + "item.clock.ClockAssistData", false, loader);
         Class<?> preview = Class.forName(ENTITY + "system.PreviewScale", false, loader);
         try {
-            Class<?> refreshOwner = OneUi95Editor.unique(
+            Class<?> refreshOwner = ContractChecks.unique(
                     DexSignatures.find(loader, Set.of("RefreshClockPositionUseCase")).stream()
                             .filter(body -> body.name().equals("getTag") && body.parameters().isEmpty()
                                     && body.result().equals("Ljava/lang/String;"))
@@ -41,16 +41,16 @@ final class OneUi95ClockGeometry {
                     "clock preview position");
             DexSignatures.Call bounds = signature(body,
                     List.of(dataType, screenType, assistType, deviceType), "clock visibility bounds");
-            int firstPosition = OneUi95Editor.call(body, dataType, "getScale").offset();
-            int forceReset = OneUi95Editor.call(body,
+            int firstPosition = ContractChecks.firstCall(body, dataType, "getScale").offset();
+            int forceReset = ContractChecks.firstCall(body,
                     "Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/clock/State;",
                     "isForceReset").offset();
             List<DexSignatures.Call> sizeInputs = dataReads(body, forceReset, firstPosition);
             if (sizeInputs.size() != 2) throw new NoSuchMethodException("Clock geometry inputs");
             screenRepo = fieldBefore(body, owner, sizeInputs.get(0).offset(), loader);
             deviceRepo = fieldBefore(body, owner, sizeInputs.get(1).offset(), loader);
-            assistRepo = fieldBefore(body, owner, OneUi95Editor.unique(dataReads(body, 0,
-                    OneUi95Editor.call(body, assistType, "getOrientation").offset()),
+            assistRepo = fieldBefore(body, owner, ContractChecks.unique(dataReads(body, 0,
+                    ContractChecks.firstCall(body, assistType, "getOrientation").offset()),
                     "clock assist repository read").offset(), loader);
             List<DexSignatures.Call> previewInputs = dataReads(body, apply.offset(), map.offset());
             if (previewInputs.size() != 2) throw new NoSuchMethodException("Clock preview inputs");
@@ -78,7 +78,7 @@ final class OneUi95ClockGeometry {
     private static DexSignatures.Call signature(
             DexSignatures.Body body, List<String> parameters, String role)
             throws NoSuchMethodException {
-        return OneUi95Editor.unique(body.calls().stream()
+        return ContractChecks.unique(body.calls().stream()
                 .filter(call -> !call.isStatic() && call.result().equals("V")
                         && call.parameters().equals(parameters)).toList(), role);
     }

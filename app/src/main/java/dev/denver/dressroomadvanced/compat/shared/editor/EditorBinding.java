@@ -37,6 +37,7 @@ final class EditorBinding {
             String managerGetterMethod) {}
 
     static final long REFERENCE = 301038000L, ONE_UI_85 = 296051000L, ONE_UI_85_TABLET = 296050000L;
+    final EditorAbi abi;
     final boolean legacy;
     final Class<?> controller;
     final Method open, create, weather, bind;
@@ -49,13 +50,7 @@ final class EditorBinding {
     private final Field root, dataUseCase, helper, clock, model, activityField;
 
     String rowTag(Row row) {
-        if (beta != null) return OneUi95Editor.rowTag(row);
-        return switch (row) {
-            case TABS -> "binding_1";
-            case LABEL -> legacy ? "binding_8" : "binding_10";
-            case TOGGLE -> legacy ? "binding_7" : "binding_9";
-            case SLIDER -> legacy ? "binding_4" : "binding_5";
-        };
+        return abi.rowTag(row);
     }
 
     private static final ClassValue<EditorBinding> bindings =
@@ -71,23 +66,21 @@ final class EditorBinding {
                         Class<?> data = Class.forName(
                                 "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockData",
                                 false, loader);
-                        if (NativeTabs.forType(Class.forName(
-                                "com.google.android.material.tabs.TabLayout", false, loader)).early)
-                            return new EditorBinding(owner, OneUi80Panel.bind(owner, data, clockView));
-                        if (!controllerShape(owner, data)
-                                && NativeContract.hasMethod(owner, void.class,
-                                        android.widget.FrameLayout.class, data)) {
-                            return new EditorBinding(owner, data, clockView);
-                        }
+                        boolean earlyTabs=NativeTabs.forType(Class.forName(
+                                "com.google.android.material.tabs.TabLayout", false, loader)).early;
                         boolean modern = false;
                         for (Field field : owner.getDeclaredFields()) {
                             Class<?> helper = field.getType();
                             if (NativeContract.hasField(helper, clockView)
                                     && NativeContract.hasMethod(helper, void.class, clockView)) modern = true;
                         }
-                        boolean isLegacy = !modern;
-                        Names names = isLegacy ? OneUi85Editor.names() : OneUi9Editor.names();
-                        return new EditorBinding(loader, owner, names);
+                        return switch(EditorAbi.select(earlyTabs,controllerShape(owner,data),
+                                NativeContract.hasMethod(owner,void.class,android.widget.FrameLayout.class,data),modern)) {
+                            case EARLY -> new EditorBinding(owner,OneUi80Panel.bind(owner,data,clockView));
+                            case REVISED -> new EditorBinding(owner,data,clockView);
+                            case LEGACY -> new EditorBinding(loader,owner,OneUi85Editor.names());
+                            case MODERN -> new EditorBinding(loader,owner,OneUi9Editor.names());
+                        };
                     } catch (ReflectiveOperationException error) {
                         throw new IllegalStateException("Unsupported editor ABI", error);
                     }
@@ -118,9 +111,16 @@ final class EditorBinding {
                         cls -> controllerShape(cls, data),
                         primary.controller,
                         fallback.controller, "so.x");
+        } catch (NativeContract.AmbiguousClassException ambiguous) {
+            throw ambiguous;
         } catch (ClassNotFoundException missing) {
-            if (preferLegacy) throw missing;
-            owner = OneUi95Editor.resolve(loader, data);
+            // Version is only a lookup hint: ROM ports may retain an older versionCode.
+            // No match may try the revised contract; ambiguity must never do so.
+            try {owner = OneUi95Editor.resolve(loader, data);}
+            catch (ReflectiveOperationException revisedMissing) {
+                revisedMissing.addSuppressed(missing);
+                throw revisedMissing;
+            }
         }
         return bindings.get(owner);
     }
@@ -135,7 +135,8 @@ final class EditorBinding {
 
     private EditorBinding(ClassLoader loader, Class<?> resolvedController, Names names)
             throws ReflectiveOperationException {
-        this.legacy = names.legacy;
+        abi = names.legacy ? EditorAbi.LEGACY : EditorAbi.MODERN;
+        this.legacy = abi.legacy;
         early = null;
         earlyPlacement = null;
         beta = null;
@@ -294,7 +295,8 @@ final class EditorBinding {
 
     private EditorBinding(Class<?> owner, Class<?> clockData, Class<?> clockView)
             throws ReflectiveOperationException {
-        legacy = false;
+        abi = EditorAbi.REVISED;
+        legacy = abi.legacy;
         early = null;
         earlyPlacement = null;
         controller = owner;
@@ -328,7 +330,8 @@ final class EditorBinding {
     }
 
     private EditorBinding(Class<?> owner, OneUi80Panel early) {
-        legacy = true;
+        abi = EditorAbi.EARLY;
+        legacy = abi.legacy;
         this.early = early;
         OneUi80Placement placement;
         try {

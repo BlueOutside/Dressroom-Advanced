@@ -26,13 +26,13 @@ record OneUi80WidgetPanel(Field controller, Method show, Field mode, Method read
         Class<?> callback = Class.forName("kotlin.jvm.functions.Function1", false, loader);
         Class<?>[] arguments = {View.class, View.class, View.class, Integer.class,
                 Integer.class, Integer.class, boolean.class, callback};
-        Field panel = OneUi95Editor.unique(java.util.Arrays.stream(preview.getDeclaredFields())
+        Field panel = ContractChecks.unique(java.util.Arrays.stream(preview.getDeclaredFields())
                 .filter(field -> NativeContract.hasMethod(field.getType(), void.class, arguments))
                 .toList(), "8.0 widget panel controller");
         panel.setAccessible(true);
         try {
             var body = DexSignatures.body(create);
-            var modeCheck = OneUi95Editor.call(body, UI_MODE, "isLockScreen");
+            var modeCheck = ContractChecks.firstCall(body, UI_MODE, "isLockScreen");
             var modeRepo = body.calls().stream().filter(call -> call.offset() < modeCheck.offset()
                     && call.parameters().isEmpty() && call.result().equals(OBSERVABLE))
                     .reduce((first, last) -> last)
@@ -79,7 +79,7 @@ record OneUi80WidgetPanel(Field controller, Method show, Field mode, Method read
         } catch (IOException error) {
             throw new ReflectiveOperationException("Could not bind the 8.0 widget catalog", error);
         }
-        return OneUi95Editor.unique(matches, "8.0 widget catalog reload");
+        return ContractChecks.unique(matches, "8.0 widget catalog reload");
     }
 
     static Field toolbarView(Method render) throws ReflectiveOperationException {

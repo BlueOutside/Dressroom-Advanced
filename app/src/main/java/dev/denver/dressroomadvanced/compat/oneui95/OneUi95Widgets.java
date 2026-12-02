@@ -54,13 +54,13 @@ final class OneUi95Widgets {
                         && NativeContract.hasConstructor(field.getType().getComponentType(), MENU_ARGS))
                 .toList();
         if (arrays.isEmpty()) return null;
-        Field items = OneUi95Editor.unique(arrays, "editor toolbar items");
+        Field items = ContractChecks.unique(arrays, "editor toolbar items");
         items.setAccessible(true);
         Class<?> itemType = items.getType().getComponentType();
         String anchor = "weatherEffect";
         String ownerType = DexSignatures.descriptor(owner);
         try {
-            Method render = OneUi95Editor.unique(DexSignatures.find(loader, Set.of(anchor))
+            Method render = ContractChecks.unique(DexSignatures.find(loader, Set.of(anchor))
                     .stream().filter(body -> body.owner().equals(ownerType)
                             && body.result().equals("V") && body.parameters().isEmpty()
                             && !Modifier.isStatic(body.access())
@@ -75,7 +75,7 @@ final class OneUi95Widgets {
                     DexSignatures.descriptor(itemType), "Ljava/lang/String;", null).field(loader);
             Constructor<?> constructor = itemType.getDeclaredConstructor(MENU_ARGS);
             constructor.setAccessible(true);
-            Field context = OneUi95Editor.unique(java.util.Arrays.stream(owner.getDeclaredFields())
+            Field context = ContractChecks.unique(java.util.Arrays.stream(owner.getDeclaredFields())
                     .filter(field -> !Modifier.isStatic(field.getModifiers())
                             && field.getType() == Context.class)
                     .toList(), "editor toolbar context");
@@ -89,7 +89,7 @@ final class OneUi95Widgets {
     static Method gridMetrics(ClassLoader loader, Class<?> grid, Class<?> align)
             throws ReflectiveOperationException {
         try {
-            return OneUi95Editor.unique(DexSignatures.find(loader,
+            return ContractChecks.unique(DexSignatures.find(loader,
                     Set.of("AbstractMethodError getLockWidgetGridSize")).stream()
                     .filter(body -> !Modifier.isStatic(body.access()) && body.result().equals("V")
                             && body.parameters().equals(List.of(DexSignatures.descriptor(grid),
@@ -103,7 +103,7 @@ final class OneUi95Widgets {
     static Method cellMetrics(ClassLoader loader, Class<?> grid, Class<?> size)
             throws ReflectiveOperationException {
         try {
-            Class<?> owner = OneUi95Editor.unique(DexSignatures.find(loader,
+            Class<?> owner = ContractChecks.unique(DexSignatures.find(loader,
                     Set.of("WidgetSizeRepositoryImpl")).stream()
                     .filter(body -> body.name().equals("getTag") && body.parameters().isEmpty()
                             && body.result().equals("Ljava/lang/String;"))
@@ -116,7 +116,7 @@ final class OneUi95Widgets {
 
     static Method resizeAnimation(ClassLoader loader) throws ReflectiveOperationException {
         try {
-            return OneUi95Editor.unique(
+            return ContractChecks.unique(
                     DexSignatures.find(loader, Set.of("view")).stream()
                             .filter(body -> Modifier.isStatic(body.access())
                                     && body.result().equals("V")
@@ -140,7 +140,7 @@ final class OneUi95Widgets {
     static Method lifecycle(ClassLoader loader) throws ReflectiveOperationException {
         Set<String> anchors = Set.of("resume check ui mode ", "requestChangeToSettingHostIds");
         try {
-            Method lifecycle = OneUi95Editor.unique(
+            Method lifecycle = ContractChecks.unique(
                     DexSignatures.find(loader, anchors).stream()
                             .filter(body -> !Modifier.isStatic(body.access())
                                     && body.parameters().size() == 1 && body.result().equals("V")
@@ -162,7 +162,7 @@ final class OneUi95Widgets {
         String invalid = "The tag for widget_align_assist_layout is invalid. Received: ";
         String dataBinding = "Landroidx/databinding/ViewDataBinding;";
         try {
-            DexSignatures.Body mapper = OneUi95Editor.unique(
+            DexSignatures.Body mapper = ContractChecks.unique(
                     DexSignatures.find(loader, Set.of(tag, invalid)).stream()
                             .filter(body -> body.name().equals("getDataBinder")
                                     && body.result().equals(dataBinding)
@@ -171,7 +171,7 @@ final class OneUi95Widgets {
                                             "Landroid/view/View;", "I"))
                                     && body.anchors().keySet().containsAll(Set.of(tag, invalid)))
                             .toList(), "widget rotation guide layout mapping");
-            DexSignatures.Call constructor = OneUi95Editor.unique(mapper.calls().stream()
+            DexSignatures.Call constructor = ContractChecks.unique(mapper.calls().stream()
                     .filter(call -> call.offset() > mapper.anchors().get(tag)
                             && call.offset() < mapper.anchors().get(invalid)
                             && call.name().equals("<init>")

@@ -377,7 +377,7 @@ final class OneUi9WidgetEditor {
         ClassLoader loader = preview.getClass().getClassLoader();
         Method getter = getGrid(loader);
         Object wrapper =
-                WidgetEditorBinding.unwrapSupplier(preview, "a", getter.getDeclaringClass());
+                NativeDependency.unwrapSupplier(preview, "a", getter.getDeclaringClass());
         return getter.invoke(wrapper);
     }
 

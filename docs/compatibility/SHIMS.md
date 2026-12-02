@@ -1,8 +1,15 @@
 # Shim layout
 
-`compat/shared` contains the binding contracts used by both supported setups.
-`compat/oneui85` maps the inspected 8.5 Clock Style and AOD methods; `compat/oneui9`
-maps the reference AOD and Clock Style methods. All classes retain the existing Java package.
+The current structure is described in [the shim architecture](SHIM_ARCHITECTURE.md).
+`compat/core` owns reflection, DEX inspection, contract checks, dependency access,
+ABI descriptions and hook rollback. `compat/shared` owns native roles used across
+releases. `compat/oneui80`, `oneui85`, `oneui9` and `oneui95` hold the remaining
+generation-specific adapters. All classes retain the existing Java package.
+
+Selection uses the loaded app's contracts, independently for editor and clock provider.
+An APK version may order existing checked hints; it cannot force an ABI or turn an
+ambiguous match into a fallback. The notes below also retain historical investigations
+and validation limits; they are not a current all-features support matrix.
 
 ## Shared lifecycle rules
 

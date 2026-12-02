@@ -116,6 +116,81 @@ public final class VideoDepthRenderProbe {
             Region shifted=new Region();shifted.setPath(host.submitted.mClipPath,new Region(0,0,500,500));
             check(shifted.contains(60,60)&&!shifted.contains(10,10),"Native blur glyph stayed at its previous position");
             clock.setTranslationX(0);clock.setTranslationY(0);
+            VideoDepthBlur.submitted(clock,host,info,0,0,glyph);
+            check(host.getVisibility()==android.view.View.INVISIBLE,"Lifecycle fixture was not covered");
+            DepthBlurHooks.clockBlurSubmitted(host,null);
+            check(host.getVisibility()==android.view.View.VISIBLE,"Native clear stranded a depth-hidden host");
+            VideoDepthBlur.submitted(clock,host,info,0,0,glyph);
+            host.setVisibility(android.view.View.GONE);
+            VideoDepthBlur.release(clock);
+            check(host.getVisibility()==android.view.View.GONE,"Depth cleanup overrode native GONE");
+            host.setVisibility(android.view.View.VISIBLE);
+            VideoDepthBlur.submitted(clock,host,info,0,0,glyph);
+            VideoDepthBlur.clear();
+            check(host.getVisibility()==android.view.View.VISIBLE,"Full cleanup stranded a covered blur host");
+
+            TestHost outgoing=new TestHost(context);outgoing.layout(0,0,20,24);
+            entries.put(outgoing,entry);
+            try {
+                VideoDepthBlur.submitted(outgoing,host,info,0,0,glyph);
+                VideoDepthBlur.submitted(clock,host,info,0,0,glyph);
+                check(!VideoDepthBlur.ready(outgoing)&&VideoDepthBlur.ready(clock),"Shared host retained two owners");
+                outgoing.setTranslationX(50);
+                check(VideoDepthBlur.refresh(outgoing)&&host.getVisibility()==android.view.View.INVISIBLE,
+                        "Outgoing clone rewrote the current owner's clip");
+                VideoDepthBlur.release(outgoing);
+                check(host.getVisibility()==android.view.View.INVISIBLE,"Outgoing clone exposed current owner's covered host");
+                VideoDepthBlur.release(clock);
+                check(host.getVisibility()==android.view.View.VISIBLE,"Current owner could not release its host");
+                VideoDepthBlur.submitted(clock,host,info,0,0,glyph);
+                TestHost nativeClock=new TestHost(context);nativeClock.layout(0,0,20,24);
+                VideoDepthBlur.submitted(nativeClock,host,info,0,0,glyph);
+                check(!VideoDepthBlur.ready(clock)&&host.getVisibility()==android.view.View.VISIBLE,
+                        "Clock without depth could not take over a shared native host");
+            } finally { entries.remove(outgoing); VideoDepthBlur.release(outgoing); }
+
+            Class<?> keyType=Class.forName("dev.denver.dressroomadvanced.GraphicalDepthClient$Key");
+            var keyConstructor=keyType.getDeclaredConstructors()[0];keyConstructor.setAccessible(true);
+            Object key=keyConstructor.newInstance("com.samsung.android.wallpaper.content.gate85",true,2,-1,0);
+            var drawable=GraphicalDepthClient.class.getDeclaredMethod("drawable",android.view.View.class,keyType);drawable.setAccessible(true);
+            check(Boolean.TRUE.equals(drawable.invoke(null,clock,key)),"Visible editor rejected graphical frames");
+            clock.windowVisibility=android.view.View.GONE;
+            check(clock.isShown()&&!Boolean.TRUE.equals(drawable.invoke(null,clock,key)),"Hidden editor window kept sampling");
+            clock.windowVisibility=android.view.View.VISIBLE;
+            check(Boolean.TRUE.equals(drawable.invoke(null,clock,key)),"Reopened editor could not resume sampling");
+
+            // A new widget/clock can join a paused native scene, with no changed pixels
+            // for the worker to publish. It must receive even an empty cached frame.
+            TestHost replacement=new TestHost(new android.content.ContextWrapper(context) {
+                @Override public String getPackageName() { return "com.samsung.android.app.dressroom"; }
+            });
+            replacement.layout(0,0,20,24);
+            Object replacementEntry=ctor.newInstance(new byte[]{1,2,3},mask);
+            for(String name:new String[]{"enabled","editor"}) {
+                var f=entryType.getDeclaredField(name);f.setAccessible(true);f.setBoolean(replacementEntry,true);
+            }
+            var presentedField=GraphicalDepthClient.class.getDeclaredField("presented");presentedField.setAccessible(true);
+            Map presented=(Map)presentedField.get(null);
+            Object mainKey=keyConstructor.newInstance("com.samsung.android.wallpaper.content.gate85",true,2,-1,ScreenIdentity.MAIN);
+            android.os.Bundle profile=new android.os.Bundle();profile.putString(DepthMetadata.GRAPHICAL,"com.samsung.android.wallpaper.content.gate85");
+            profile.putInt(ScreenIdentity.FIELD,ScreenIdentity.MAIN);
+            var dynamicEmpty=entryType.getDeclaredField("dynamicEmpty");dynamicEmpty.setAccessible(true);
+            var replaySource=DepthEffects.class.getDeclaredField("activeGraphicalSource");replaySource.setAccessible(true);
+            Object priorReplaySource=replaySource.get(null);
+            try {
+                replaySource.set(null,"com.samsung.android.wallpaper.content.gate85");
+                entries.put(replacement,replacementEntry);presented.put(mainKey,null);
+                GraphicalDepthClient.bind(replacement,profile,true);
+                check(dynamicEmpty.getBoolean(replacementEntry),"Paused empty scene retained a new owner's seed mask");
+                var frame=new VideoDepthTrack.DecodedFrame(small,255,new Rect(0,0,20,24),small,window.width(),window.height());
+                presented.put(mainKey,frame);
+                GraphicalDepthClient.bind(replacement,profile,true);
+                var dynamic=entryType.getDeclaredField("dynamicFrame");dynamic.setAccessible(true);
+                check(dynamic.get(replacementEntry)==frame,"Stationary scene was not replayed on rebind");
+            } finally {
+                GraphicalDepthClient.bind(replacement,profile,false);entries.remove(replacement);presented.remove(mainKey);
+                replaySource.set(null,priorReplaySource);
+            }
             var source=DepthEffects.class.getDeclaredField("activeGraphicalSource");source.setAccessible(true);
             Object previousSource=source.get(null);
             try {
@@ -147,9 +222,11 @@ public final class VideoDepthRenderProbe {
     }
     public static final class TestHost extends android.view.View {
         TestBlurInfo submitted;
+        int windowVisibility=VISIBLE;
         TestHost(android.content.Context context) { super(context); }
         @Override public boolean isAttachedToWindow() { return true; }
         @Override public boolean isShown() { return getVisibility()==VISIBLE; }
+        @Override public int getWindowVisibility() { return windowVisibility; }
         public void semSetBlurInfo(TestBlurInfo info) { submitted=info; }
     }
 }

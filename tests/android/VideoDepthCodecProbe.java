@@ -24,6 +24,14 @@ public final class VideoDepthCodecProbe {
             memory.getMethod("setInstance", memory).invoke(null, memory.getMethod("create").invoke(null));
         } catch (ClassNotFoundException olderFramework) {}
         Class.forName("android.app.ActivityThread").getMethod("systemMain").invoke(null);
+        runChecks(path);
+    }
+    static void run(android.content.Context context) throws Exception {
+        String path=new java.io.File(context.getCacheDir(),"video-depth-codec-check.mp4").getPath();
+        try { runChecks(path); cacheHit(context,path); }
+        finally {new java.io.File(path).delete();new java.io.File(path+".long.mp4").delete();}
+    }
+    private static void runChecks(String path) throws Exception {
         encode(path);
         var bake = VideoDepthBaker.class.getDeclaredMethod("bake", String.class, int.class, int.class,
                 Object.class, java.util.function.BooleanSupplier.class, VideoDepthBaker.Progress.class);
@@ -34,10 +42,12 @@ public final class VideoDepthCodecProbe {
             public void onSkipped(String reason) { throw new AssertionError(reason); }
         };
         long start = android.os.SystemClock.elapsedRealtime();
-        byte[] bytes = (byte[]) bake.invoke(null, path, 64, 64, new Detector(),
+        Detector detector = new Detector();
+        byte[] bytes = (byte[]) bake.invoke(null, path, 64, 64, detector,
                 (java.util.function.BooleanSupplier) () -> false, progress);
         VideoDepthTimeline track = VideoDepthTimeline.decode(bytes);
         check(track != null && track.frames.size() == TIMES.length, "Decoder dropped native video frames");
+        check(detector.inputs.size()==2,"Detail bitmap was reallocated for each source frame");
         for (int i = 0; i < TIMES.length; i++) {
             check(track.frames.get(i).ptsMs() == TIMES[i] / 1000, "Variable presentation timestamp was guessed");
             byte[] alpha = VideoDepthTimeline.inflate(track.frames.get(i));
@@ -71,6 +81,37 @@ public final class VideoDepthCodecProbe {
         System.out.println("15s guard before detector initialization and safe cancellation/restart: passed");
         System.out.println("Real MediaCodec VFR timestamps, every source frame and lossless soft alpha: passed ("
                 + (android.os.SystemClock.elapsedRealtime() - start) + "ms)");
+    }
+    private static void cacheHit(android.content.Context context,String path) throws Exception {
+        byte[] track=new VideoDepthTimeline(64,64,200,List.of(VideoDepthTimeline.compress(0,0,0,2,2,new byte[]{0,127,(byte)128,(byte)255}))).encode();
+        VideoDepthCache cache=new VideoDepthCache(new java.io.File(context.getCacheDir(),"dressroom-advanced-video-depth-v1"));
+        String backend=android.os.Build.FINGERPRINT+"\n"+VideoDepthPolicy.fileStamp(context.getApplicationInfo().sourceDir);
+        String key=VideoDepthCache.key(path,64,64,backend,()->false);cache.put(key,track,()->false);
+        boolean[] restored={false};
+        VideoDepthBaker.bakeSync(context,path,64,64,()->false,new VideoDepthBaker.Progress(){
+            public void onProgress(int done,int total){throw new AssertionError("Cached track was decoded again");}
+            public void onComplete(byte[] bytes,int count,int duration){check(Arrays.equals(track,bytes),"Cached track changed");restored[0]=true;}
+            public void onSkipped(String reason){throw new AssertionError("Cache hit reached detector: "+reason);}
+        });
+        check(restored[0],"Prepared cache did not bypass detector initialization");
+        boolean[] bypassed={false};
+        VideoDepthBaker.bakeSync(context,path,64,64,true,()->false,new VideoDepthBaker.Progress(){
+            public void onProgress(int done,int total){}
+            public void onComplete(byte[] bytes,int count,int duration){throw new AssertionError("Fresh detection reused cached track");}
+            public void onSkipped(String reason){bypassed[0]=true;}
+        });
+        check(bypassed[0],"Fresh detection did not bypass cache");
+        boolean[] ordinaryPreparation={false};
+        VideoDepthBaker.bakeSync(new android.content.ContextWrapper(context) {
+            @Override public java.io.File getCacheDir() { throw new SecurityException("Isolated cache denial"); }
+        },path,64,64,()->false,new VideoDepthBaker.Progress(){
+            public void onStage(String stage){ordinaryPreparation[0]|=stage.equals("Preparing full-quality video depth...");}
+            public void onProgress(int done,int total){}
+            public void onComplete(byte[] bytes,int count,int duration){throw new AssertionError("Test app unexpectedly initialized a Samsung detector");}
+            public void onSkipped(String reason){check(ordinaryPreparation[0],"Optional cache permission failure blocked detection");}
+        });
+        check(ordinaryPreparation[0],"Cache denial did not use ordinary preparation");
+        System.out.println("Prepared cache bypasses decoder/detector; explicit fresh request bypasses cache: passed");
     }
     private static void encode(String path) throws Exception { encode(path, TIMES); }
     private static void encode(String path, long[] times) throws Exception {
@@ -127,11 +168,13 @@ public final class VideoDepthCodecProbe {
         }
     }
     public static final class Detector {
+        final Set<Bitmap> inputs=Collections.newSetFromMap(new IdentityHashMap<>());
         final Runnable afterCapture;
         int calls;
         Detector() { this(null); }
         Detector(Runnable afterCapture) { this.afterCapture = afterCapture; }
         public Result capture(Bitmap bitmap) {
+            inputs.add(bitmap);
             calls++;
             Result result = new Result(bitmap.getWidth(), bitmap.getHeight());
             if (afterCapture != null) afterCapture.run();

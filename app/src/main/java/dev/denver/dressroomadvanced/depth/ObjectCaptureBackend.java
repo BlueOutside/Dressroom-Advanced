@@ -57,7 +57,7 @@ final class ObjectCaptureBackend {
                 : unavailable;
     }
 
-    private static boolean library(ClassLoader loader, String name) {
+    static boolean library(ClassLoader loader, String name) {
         try {
             Object path =
                     loader.getClass().getMethod("findLibrary", String.class).invoke(loader, name);
@@ -93,6 +93,7 @@ final class ObjectCaptureBackend {
                                     .newInstance(context));
         }
         return choose(factories, new ArrayList<>(), ObjectCaptureBackend::tryInitArcSoft, detector -> {
+            RuntimeDiagnostics.used(context, detector);
             android.util.Log.i(
                     DressroomModule.TAG, "Scanning subject with " + detector.getClass().getSimpleName());
             return scan.run(detector);

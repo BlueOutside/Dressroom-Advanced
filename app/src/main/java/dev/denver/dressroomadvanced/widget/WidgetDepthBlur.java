@@ -87,6 +87,8 @@ final class WidgetDepthBlur {
                                 chain -> {
                                     View view = (View) chain.getThisObject();
                                     Object original = chain.getArg(0);
+                                    if (DepthTransitionBlur.surface(view)) return chain.proceed();
+                                    if (original == null) DepthTransitionBlur.clear(view);
                                     if (EditorWidgetBlur.isCanvasRequest(original)) return chain.proceed();
                                     if (module.inEditorProcess() && original == null)
                                         EditorBlurCapture.clear(view);
@@ -97,8 +99,10 @@ final class WidgetDepthBlur {
                                     boolean widget = isBackground(view);
                                     boolean clock = isClockBlurHost(view);
                                     if (early && clock) return chain.proceed();
-                                    if (clock && OneUi85FullscreenArt.suppressClockBlur(view, original))
+                                    if (clock && OneUi85FullscreenArt.suppressClockBlur(view, original)) {
+                                        DepthTransitionBlur.clear(view);
                                         return chain.proceed(new Object[] {null});
+                                    }
                                     String surface = BlurAppearance.surface(view, clock, widget);
                                     if (!widget) {
                                         NowBarGlass.nativeRequest(view, original);
@@ -134,7 +138,7 @@ final class WidgetDepthBlur {
                                     boolean depthClipped = false;
                                     try {
                                         Path subject =
-                                                original == null || separateSurfaces
+                                                original == null || (separateSurfaces && !DepthEffects.transitioning(view))
                                                         ? null
                                                         : DepthEffects.localSubjectPath(view);
                                         Path cover =
@@ -189,6 +193,17 @@ final class WidgetDepthBlur {
                                             }
                                         } else submitted = null;
                                     }
+                                    if (!module.inEditorProcess() && original != null && !blurOff(view)
+                                            && DepthEffects.transitioning(view) && copies.supportsPathClip()) {
+                                        try {
+                                            Object styled=submitted!=null?submitted:BlurAppearance.submit(view,original,original,surface);
+                                            Path base=copies.baseShape(original,view.getWidth(),view.getHeight());
+                                            Path cover=WidgetMediaOcclusion.localPath(view);
+                                            if(cover!=null)base=DepthGeometry.subtractFast(base,cover);
+                                            Object uncut=styled==null?null:copies.clipped(styled,base);
+                                            DepthTransitionBlur.update(view,uncut,DepthEffects.localSubjectPath(view),DepthEffects.cutStrength(view),copies);
+                                        }catch(ReflectiveOperationException | RuntimeException error){DepthTransitionBlur.clear(view);}
+                                    } else DepthTransitionBlur.clear(view);
                                     Object result = submitted == original
                                             ? chain.proceed()
                                             : chain.proceed(new Object[] {submitted});

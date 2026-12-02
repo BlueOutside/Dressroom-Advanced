@@ -60,3 +60,48 @@ A small editor-only file-identity watcher notices a new output path or an in-pla
 When both clock and widget depth are off, queued work is invalidated, the watcher stops, preview tracks/decoded caches and draft track metadata are cleared, and stale progress/results cannot reactivate depth. A native call already in progress may finish; no subsequent retry, detail pass or frame starts. This avoids interrupting JNI. Previously saved assets used by other profiles are not deleted.
 
 The isolated Android codec probe also verifies that an over-15-second file waits before detector initialization, that cancellation after the first capture skips all remaining passes, and that decoding can restart afterward with resources released. The normal short-video VFR case continues to pass.
+
+## Completed preparation reuse and allocation reduction (2026-12-02)
+
+The saved-profile restoration path already reuses a saved video track. A separate bounded
+cache now also reuses successful preparations after an unsaved draft is closed or depth is
+turned off. It lives in Dressroom's cache directory, targets a 45 MiB/four-entry limit, and
+stores only complete, validated DRA3 tracks with a SHA-256 payload checksum. Writes use a
+same-directory temporary file and atomic replacement; cancellation/failure removes that
+temporary file. Cache I/O/permission failures fall back to ordinary detection.
+
+The key hashes the entire input file plus the detail viewport, an explicit preparation revision,
+the firmware fingerprint and installed Dressroom APK identity. Identical Samsung copies can
+reuse a track; a changed trim, viewport or backend cannot. File size/mtime alone is not the
+cache identity. The existing actual-file 15-second guard runs before cache lookup or detector
+initialization. Explicit Detect wallpaper subject again bypasses the cache and refreshes it
+only after a successful complete bake. Completed cache entries are independent of saved masks
+and remain reusable when current draft depth is cancelled; incomplete work never becomes one.
+
+First preparations still decode sequentially and run the same full-image/retry/detail detection
+for every source frame. No frame skipping, lower-resolution inference or interpolation was
+introduced. The bake now reuses its detail bitmap/Canvas/Paint/matrices and packing row/alpha
+buffers instead of allocating them per frame. Crops, mapping, soft alpha and compression stay
+the same. An explicit alpha length keeps unused capacity from leaking into compressed mattes.
+
+Preparation reports cache-check/restore, detection and save stages. Frame progress updates at
+four-frame intervals. Clock Advanced shows a Cancel action while a request is queued/running;
+it disables the current screen's clock/widget depth drafts using the existing cleanup path,
+preserving wallpaper identity and user-owned stretch. Generation checks discard queued/stale
+results. A JNI call already in progress may finish normally; it is never interrupted.
+
+Validation: 38 JVM suites passed, including content-based keys despite unchanged file
+size/timestamp, viewport/backend separation, round-trip reuse, corrupt-entry rejection,
+atomic replacement, cancellation/temp cleanup, cache budgets and packing-capacity tails.
+VideoDepthCodecProbe now runs in the isolated Activity with the videoPreparation extra.
+On the connected S26 Ultra it passed actual codec VFR/every-frame/soft-alpha checks, verified
+one shared detail bitmap across frames, cancellation/restart, the over-15-second guard before
+detector initialization, cached restoration without decoding/detection, and explicit fresh
+cache bypass. Its deterministic detector tests plumbing, not Samsung model quality or a
+measured speedup for arbitrary user videos. Test files/cache belong to the isolated app and
+are removed with it; no wallpaper or saved module settings are changed.
+
+Deployment: 3.0.1-video-preparation-preview1 (30001029) installed on the connected S26 Ultra;
+Dressroom/SystemUI reloaded once. The publisher was not restarted and no wallpaper was applied.
+The probe app was removed. Actual Samsung inference speed and the Cancel action's visual
+presentation on a user-selected video remain user checks, separate from the isolated results.

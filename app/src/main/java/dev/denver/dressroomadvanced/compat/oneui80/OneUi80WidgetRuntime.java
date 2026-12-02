@@ -47,7 +47,7 @@ final class OneUi80WidgetRuntime {
             Object key = id != null
                     ? id.get(grid)
                     : Reflect.call(
-                            RuntimeWidgetHooks.widgetMember(grid, "containerManager"),
+                            NativeDependency.member(grid, "containerManager"),
                             "getContainerId");
             Object owner = manager.invoke(grid);
             if (key == null || !find.getDeclaringClass().isInstance(owner)) return true;
@@ -88,7 +88,7 @@ final class OneUi80WidgetRuntime {
                         || manager.getReturnType().isAssignableFrom(lookupOwner))
                     matches.putIfAbsent(candidate, call.offset());
             }
-            Method find = OneUi95Editor.unique(List.copyOf(matches.keySet()), "8.0 grid lookup");
+            Method find = ContractChecks.unique(List.copyOf(matches.keySet()), "8.0 grid lookup");
             int lookupOffset = matches.get(find);
             var itemGetters = new LinkedHashSet<Method>();
             for (var call : body.calls()) {
@@ -98,7 +98,7 @@ final class OneUi80WidgetRuntime {
                 if (find.getReturnType().isAssignableFrom(getter.getDeclaringClass()))
                     itemGetters.add(getter);
             }
-            Method items = OneUi95Editor.unique(List.copyOf(itemGetters), "8.0 grid cells");
+            Method items = ContractChecks.unique(List.copyOf(itemGetters), "8.0 grid cells");
             Method arrange = NativeContract.findMethod(items.getDeclaringClass(), null, boolean.class,
                     List.class, Set.class, boolean.class);
             return new Grid(manager, id, find, items, arrange);
@@ -133,7 +133,7 @@ final class OneUi80WidgetRuntime {
         Method refresh = NativeContract.method(host, "refreshBlur", void.class, float.class);
         try {
             var body = DexSignatures.body(refresh);
-            var apply = OneUi95Editor.unique(body.calls().stream()
+            var apply = ContractChecks.unique(body.calls().stream()
                     .filter(call -> call.isStatic() && call.result().equals("V")
                             && call.parameters().equals(List.of(
                                     "Landroid/view/View;", "F", "[F", "Ljava/lang/Integer;")))

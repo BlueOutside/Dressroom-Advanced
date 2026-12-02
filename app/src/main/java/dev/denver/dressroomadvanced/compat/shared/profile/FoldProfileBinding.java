@@ -83,7 +83,7 @@ final class FoldProfileBinding {
         try {
             return Class.forName(MANAGER_CLASS, false, loader);
         } catch (ClassNotFoundException renamed) {
-            return OneUi95Editor.unique(DexSignatures.find(loader, Set.of("AODDataManager"))
+            return ContractChecks.unique(DexSignatures.find(loader, Set.of("AODDataManager"))
                     .stream().filter(body -> body.name().equals("getTag")
                             && !Modifier.isStatic(body.access()) && body.parameters().isEmpty()
                             && body.result().equals("Ljava/lang/String;")).toList(),
@@ -121,11 +121,11 @@ final class FoldProfileBinding {
             boolean isProvider =
                     provider != null
                             ? provider.isAssignableFrom(candidate.getType())
-                            : WidgetEditorBinding.isZeroArgSupplier(candidate.getType());
+                            : NativeDependency.isZeroArgSupplier(candidate.getType());
             boolean isLazy =
                     lazy != null
                             ? lazy.isAssignableFrom(candidate.getType())
-                            : WidgetEditorBinding.isZeroArgSupplier(candidate.getType());
+                            : NativeDependency.isZeroArgSupplier(candidate.getType());
             boolean wrapsContext = isLazy
                     && DexSignatures.body(candidate.getType().getMethod("get")).reads().stream()
                             .anyMatch(value -> value.field().owner().equals(read.field().type())

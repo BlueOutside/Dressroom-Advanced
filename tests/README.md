@@ -1,5 +1,25 @@
 # Test suites
 
+`DexQueryCacheTest` checks session-local DEX query reuse with real DEX 041 fixtures:
+immutable results, target/anchor separation, bounded caching, file replacement,
+malformed-input recovery, nested scope cleanup and concurrent-thread isolation.
+It checks avoided scans directly, not animation FPS or device startup latency.
+
+`ShimCoreTest` checks shared ABI selection, ambiguity, ordered call boundaries,
+direct/inherited/provider dependencies, null readiness, replaceable values and
+getter failures. The offline [shim corpus checker](../scripts/shims/check.ps1)
+audits the fingerprinted APK expectations in [corpus.json](../scripts/shims/corpus.json).
+It checks DEX declarations and call sites without loading Samsung code. These checks
+do not establish full device rendering/feature parity; see [shim architecture](../docs/compatibility/SHIM_ARCHITECTURE.md).
+
+`StatusTransitionTest` checks capability-reporter allowlists, detector labels and
+native AOD cut-weight endpoints/monotonicity. The isolated graphical Activity's
+`statusDepth` extra runs `StatusDepthTransitionProbe`: private report sanitization,
+real Canvas fade alpha, temporary outline release, complementary blur-region geometry
+and cleanup on native host takeover. Its blur-info endpoint is a fake; it does not
+certify Samsung compositor pixels. No wallpaper or saved module settings are changed.
+See [Status and AOD depth](../docs/research/STATUS_AND_AOD_DEPTH.md).
+
 `WidgetMediaBlurReturnProbe` checks native blur-clear cleanup after fullscreen
 cover clipping temporarily hides a widget blur surface. Its eight Android checks
 cover independent surfaces, ownership cleanup, native INVISIBLE/GONE states and
@@ -106,10 +126,21 @@ The APK binding probe also checks the upstream DEX final-save completion roles.
 
 Video depth: `VideoDepthQualityTest` covers lossless cropped alpha, malformed tracks, timestamp selection and preview reload safety. `VideoDepthRenderProbe` checks real Android Canvas/SemBlurInfo behavior; `VideoDepthCodecProbe` checks real variable-rate codec timestamps with a deterministic detector. The latter probes do not change wallpaper or module settings.
 
+`VideoDepthCacheTest` checks completed-track reuse, content/viewport/backend identity,
+corruption rejection, atomic replacement, cancellation cleanup and cache budgets. The isolated
+Activity's `videoPreparation` extra runs VideoDepthCodecProbe without app_process initialization:
+actual VFR frames and soft alpha, detail-bitmap reuse, cancellation/restart, trimming guard,
+cache hits without decoding/detector initialization and forced cache bypass.
+
 Graphical depth: `GraphicalDepthPacketTest` runs in the JVM suite and checks dimensions, cropped/empty packet metadata, leases and torn-frame rejection. `GraphicalDepthBoundsTest` checks conservative projection, movement, near-plane fallback and unions. `GraphicalDepthRunsTest` checks lossless scanline coalescing against 100 random masks and solid-block batching. `GraphicalDepthGpuProbe`/`GraphicalDepthProbeActivity` are an isolated test-APK harness requiring the eight local graphical packs (including Gate) and the phone's SpriteWallpaper APK. They compare cropped and full-viewport alpha pixel for pixel, and check actual libGDX mesh coverage, material-alpha changes, camera movement and GL-state restoration without binding/applying a wallpaper. They are intentionally separate from the generic app_process suite; see [the graphical-depth notes](../docs/research/GRAPHICAL_WALLPAPER_DEPTH.md) for scope and measured limits. The test Activity is never part of the production manifest.
 
 
 The isolated graphical Activity also runs VideoDepthRenderProbe's real Canvas checks and a fully covered/uncovered host lifecycle test through a fake blur-info endpoint. Samsung's hidden copy constructor is not accessible to this ordinary test app; real SemBlurInfo reflection checks remain in the platform-exempt standalone entry point. The fake-endpoint lifecycle result is not a claim about framework compositor pixels.
+
+The lifecycle cases also cover native clears outside the render scope, outgoing/current clock
+ownership of one blur host (including takeover without depth), depth-owned INVISIBLE versus
+native GONE, hidden-window sampling eligibility and replay of stationary/empty graphical frames.
+These tests change no wallpaper or saved module settings.
 
 
 Preview 10 extends that Activity check with uniform-opacity path frames (no bitmap upload), hole/opacity preservation, blur-glyph movement and graphical viewport anchoring while the clock moves. The eight-pack GPU comparison includes the audited Gate red-frame / Geometry blue-piece role selection. These tests do not certify live frame pacing or wallpaper Apply.

@@ -366,6 +366,15 @@ final class RuntimeClockHooks {
                                         return result;
                                     }));
             Method dozing = base.getDeclaredMethod("setDozing", boolean.class);
+            try {
+                Method amount=base.getDeclaredMethod("setDozeAmount",float.class);
+                record(module.hook(amount).setId("dressroom-advanced.depth-aod-blend").intercept(chain->{
+                    Object result=chain.proceed();
+                    DepthAodBlend.update((View)chain.getThisObject(),((Number)chain.getArg(0)).floatValue());
+                    return result;
+                }));
+                module.deoptimize(amount);
+            } catch(NoSuchMethodException unavailable) { /* Native endpoints retain their previous policy. */ }
             record(
                     module.hook(dozing)
                             .setId("dressroom-advanced.runtime-depth-doze")
@@ -454,7 +463,7 @@ final class RuntimeClockHooks {
                                         }));
                 module.deoptimize(media);
                 try {
-                    String anchor = OneUi95MediaState.PAGE_LOG;
+                    String anchor = MediaExpansionBinding.PAGE_LOG;
                     String owner = DexSignatures.descriptor(base);
                     Class<?> page = Class.forName(
                             "com.samsung.android.app.facewidget.pages.clock.FaceWidgetClockPage", false, loader);
@@ -473,7 +482,7 @@ final class RuntimeClockHooks {
                             boolean betaMediaObserver = PlatformGate.oneUiVersion() >= 90500
                                     || ClockTransitionBinding.of(base).transition.getParameterCount() == 3;
                             var pageExpanded = betaMediaObserver
-                                    ? OneUi95MediaState.pageExpanded(body, pageType, owner, loader)
+                                    ? MediaExpansionBinding.pageExpanded(body, pageType, owner, loader)
                                     : null;
                             record(module.hook(observer).setId("dressroom-advanced.media-page-return")
                                     .intercept(chain -> {
@@ -932,6 +941,7 @@ final class RuntimeClockHooks {
             Bundle settings = loaded != null && java.util.Objects.equals(loaded.identity(), identity)
                     ? loaded.settings() : read(view, identity).settings();
             providerReady = true;
+            RuntimeDiagnostics.clock(view);
             VariableFonts.configure(module, view, settings);
             boolean waitingForFont = identity != null && identity.font() == 0;
             if (settings != null || !waitingForFont) settingsRetries.remove(view);

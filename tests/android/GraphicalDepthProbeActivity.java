@@ -6,6 +6,20 @@ public final class GraphicalDepthProbeActivity extends android.app.Activity {
         super.onCreate(state);
         setShowWhenLocked(true); setTurnScreenOn(true);
         getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (getIntent().getBooleanExtra("statusDepth", false)) {
+            try {StatusDepthTransitionProbe.run(this);}
+            catch(Throwable error){android.util.Log.e("StatusDepthProbe","FAIL: status/depth transition",error);}
+            finally {finish();}
+            return;
+        }
+        if (getIntent().getBooleanExtra("videoPreparation", false)) {
+            new Thread(() -> {
+                try { VideoDepthCodecProbe.run(this); android.util.Log.i("VideoPrepareProbe","PASS: video preparation"); }
+                catch(Throwable error) { android.util.Log.e("VideoPrepareProbe","FAIL: video preparation",error); }
+                finally { runOnUiThread(this::finish); }
+            },"video-preparation-check").start();
+            return;
+        }
         if (getIntent().getBooleanExtra("options", false)) {
             try { OptionControlsProbe.run(this); WidgetTouchBoundsProbe.run(this); }
             catch (Throwable error) { android.util.Log.e("OptionControlsProbe", "FAIL: option state", error); }

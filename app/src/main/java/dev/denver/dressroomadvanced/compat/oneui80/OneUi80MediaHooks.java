@@ -26,7 +26,7 @@ final class OneUi80MediaHooks {
     static io.github.libxposed.api.XposedInterface.HookHandle install(
             DressroomModule module, Class<?> base) throws ReflectiveOperationException, IOException {
         ClassLoader loader = base.getClassLoader();
-        var observer = OneUi95MediaState.resolve(loader);
+        var observer = MediaExpansionBinding.resolve(loader);
         Field clock = clockField(loader, base);
         module.deoptimize(observer.changed());
         return module.hook(observer.changed()).setId("dressroom-advanced.80-media-clock")

@@ -150,6 +150,7 @@ public final class NowBarStudioActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ui = new DiyStudioUi(this);
+        if(getIntent().getBooleanExtra("show_status",false))managerTab=3;
         Window window = getWindow();
         if (window != null) {
             window.setDecorFitsSystemWindows(false);
@@ -314,7 +315,8 @@ public final class NowBarStudioActivity extends Activity {
                         new String[] {
                             str(R.string.nowbar_tab_cards),
                             str(R.string.nowbar_tab_stack_order),
-                            str(R.string.nowbar_tab_labs)
+                            str(R.string.nowbar_tab_labs),
+                            str(R.string.status_title)
                         },
                         managerTab,
                         idx -> {
@@ -335,7 +337,9 @@ public final class NowBarStudioActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(0, 0, 0, ui.dp(24));
 
-        if (managerTab == 1) {
+        if (managerTab == 3) {
+            buildCompatibilityTab(body);
+        } else if (managerTab == 1) {
             buildStackOrderManagerTab(body);
         } else if (managerTab == 2) {
             buildLabsManagerTab(body);
@@ -346,6 +350,42 @@ public final class NowBarStudioActivity extends Activity {
         scroll.addView(body);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         rootHost.addView(page);
+    }
+
+    private void buildCompatibilityTab(LinearLayout body) {
+        body.addView(ui.footerNote(str(R.string.status_loading)));
+        worker.execute(()->{
+            CompatibilityStatus.Report report;
+            try {report=CompatibilityStatus.collect(this);}
+            catch(RuntimeException unavailable) {
+                runOnUiThread(()->{
+                    if(isFinishing() || isDestroyed() || managerTab!=3)return;
+                    body.removeAllViews();body.addView(ui.footerNote("Status is unavailable. Reopen Studio to retry."));
+                });
+                return;
+            }
+            runOnUiThread(()->{
+                if(isFinishing() || isDestroyed() || managerTab!=3 || body.getParent()==null)return;
+                body.removeAllViews();
+                LinearLayout actions=ui.cardGroup();
+                actions.addView(ui.prefRow(str(R.string.status_copy),str(R.string.status_copy_summary),true,()->{
+                    android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                    if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText(str(R.string.status_title),report.text()));
+                }));
+                actions.addView(ui.insetDivider());
+                actions.addView(ui.prefRow(str(R.string.status_refresh),null,true,this::showManager));
+                body.addView(actions);
+                String section="";LinearLayout group=null;
+                for(CompatibilityStatus.Row row:report.rows()) {
+                    if(!row.section().equals(section)) {
+                        section=row.section();body.addView(ui.sectionHeader(section,""));
+                        group=ui.cardGroup();body.addView(group);
+                    } else group.addView(ui.insetDivider());
+                    group.addView(ui.prefRow(row.title(),row.detail(),false,null));
+                }
+                body.addView(ui.footerNote(str(R.string.status_footer)));
+            });
+        });
     }
 
     private void buildCardsManagerTab(LinearLayout body) {

@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "apks": [
+    {
+      "id": "8.0 Dressroom",
+      "role": "editor",
+      "abi": "EARLY",
+      "path": "../analysis-inputs/oneui80-sm-g990b2/Dressroom.apk",
+      "sha256": "5BDBC6CEA046B38EF537D53B48BB2FF23450C450CA34F51B3DB98ABB06C196AF",
+      "required": true
+    },
+    {
+      "id": "8.0 AOD",
+      "role": "provider",
+      "abi": "NATIVE_HEIGHTS",
+      "path": "../analysis-inputs/oneui80-sm-g990b2/AOD.apk",
+      "sha256": "CA9197DAF79AF6075B3EA9444391F2BFC5EB7697C66FB686D790C6F773C209EE",
+      "required": true
+    },
+    {
+      "id": "8.0 Clock Style",
+      "role": "provider",
+      "abi": "NATIVE_HEIGHTS",
+      "path": "../analysis-inputs/oneui80-sm-g990b2/ClockStyle.apk",
+      "sha256": "6579347551C4B0B628B12A344A69B62E5E88B5D1252ABFADB2CA1926C39043C5",
+      "required": true
+    },
+    {
+      "id": "8.5 Dressroom 2.9.60.42",
+      "role": "editor",
+      "abi": "LEGACY",
+      "path": "../apk-collection/Dressroom-Android16-OneUI8.5-2.9.60.42.apk",
+      "sha256": "7A396000BE897D21FA69A961B4DF372DCA3506970EC3C8B1D0B1566AD1BA0090",
+      "required": true
+    },
+    {
+      "id": "8.5 Dressroom 2.9.60.50",
+      "role": "editor",
+      "abi": "LEGACY",
+      "path": "../apk-collection/Dressroom-Android16-OneUI8.5-2.9.60.50.apk",
+      "sha256": "FA385C0ACA137B8597FF25F3F95AD33D631B99FF4FAEEE9F253979154DD2B185",
+      "required": true
+    },
+    {
+      "id": "8.5 Dressroom 2.9.60.51",
+      "role": "editor",
+      "abi": "LEGACY",
+      "path": "../apk-collection/Dressroom-Android16-OneUI8.5-2.9.60.51.apk",
+      "sha256": "0FA224AC1B812B6C155E5AECFE3B87476E12551ABCCF192B1C9D1F786C916DD3",
+      "required": true
+    },
+    {
+      "id": "8.5 AOD 8.9.32.95",
+      "role": "provider",
+      "abi": "LIST_HEIGHTS",
+      "path": "../apk-collection/AOD-Android16-OneUI8.5-8.9.32.95.apk",
+      "sha256": "9AFD419F2CB3925C3AE4544DBC940DC4B36F6BC27D5F8807902A6A23EEFB4F91",
+      "required": true
+    },
+    {
+      "id": "8.5 AOD 8.9.36.23-ea8ad221",
+      "role": "provider",
+      "abi": "LIST_HEIGHTS",
+      "path": "../apk-collection/AOD-Android16-OneUI8.5-8.9.36.23-ea8ad221.apk",
+      "sha256": "EA8AD221A10CE2E2A47E03CF9A5C5781E4063379F82D3FF1015B4817579B23AE",
+      "required": true
+    },
+    {
+      "id": "8.5 AOD 8.9.36.23-4dce599d",
+      "role": "provider",
+      "abi": "LIST_HEIGHTS",
+      "path": "../apk-collection/AOD-Android16-OneUI8.5-8.9.36.23-4dce599d.apk",
+      "sha256": "4DCE599DCB0DF6E27CA6F9D99BC0B24C1BF90C11A79AD0AE5128C68F58689AB1",
+      "required": true
+    },
+    {
+      "id": "8.5 Clock Style",
+      "role": "provider",
+      "abi": "LIST_HEIGHTS",
+      "path": "../apk-collection/ClockStyle-Android16-OneUI8.5-8.9.35.60.apk",
+      "sha256": "5AABEEE49653EF62A675C7FC4B79E1B67BA5F2B00F21518C2CC86B26098E4725",
+      "required": true
+    },
+    {
+      "id": "9.0 AOD 8.9.57.1",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": "../apk-collection/AOD-Android17-OneUI9.0-8.9.57.1.apk",
+      "sha256": "CB5B0BCE22E10A9D1E9629DEBCCC1F382FAD42DB8F8E354E9A5B35F77FA90AF7",
+      "required": true
+    },
+    {
+      "id": "9.0 AOD 8.9.65.81",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": "../apk-collection/AOD-Android17-OneUI9.0-8.9.65.81.apk",
+      "sha256": "077DA1810D9C93AD45EF8F32F8B82C0FE271FE3894DC87AD91206BD7FA32B9AB",
+      "required": true
+    },
+    {
+      "id": "9.0 AOD 8.9.66.1",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": "../apk-collection/AOD-Android17-OneUI9.0-8.9.66.1.apk",
+      "sha256": "1D1B07DB9855D7044E53B492106607ADE40DD59B5ED41B5B85BFC1656CB52C52",
+      "required": true
+    },
+    {
+      "id": "9.0 Dressroom f493af98",
+      "role": "editor",
+      "abi": "MODERN",
+      "path": "../apk-collection/Dressroom-Android17-OneUI9.0-3.0.10.38-f493af98.apk",
+      "sha256": "F493AF985544C1F08B6146A0D3D71C40B9E2C7E5161E102F9B8619F712A90600",
+      "required": true
+    },
+    {
+      "id": "9.0 Dressroom 2fb28118",
+      "role": "editor",
+      "abi": "MODERN",
+      "path": "../apk-collection/Dressroom-Android17-OneUI9.0-3.0.10.38-2fb28118.apk",
+      "sha256": "2FB281188AEC57028C6F2C9E0F43880EECF424789C922F1F84E39AD0F41F8057",
+      "required": true
+    },
+    {
+      "id": "9.0 Clock Style",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": "../apk-collection/ClockStyle-Android17-OneUI9.0-8.9.65.92.apk",
+      "sha256": "55CB7B857F865880DEFF6362F08B286F39DCF8518CE9A4F404F10BC545248936",
+      "required": true
+    },
+    {
+      "id": "Older Dressroom 2.9.50.90",
+      "role": "editor",
+      "abi": "LEGACY",
+      "path": "../apk-collection/Dressroom-Android16-OneUIunknown-2.9.50.90.apk",
+      "sha256": "030F4386D53E7B8A849928EEB5AE726D3FEE4A64A6EC754975A5341296BA2EFF",
+      "required": true
+    },
+    {
+      "id": "Older AOD 8.9.28.18",
+      "role": "provider",
+      "abi": "LIST_HEIGHTS",
+      "path": "../apk-collection/AOD-Android16-OneUIunknown-8.9.28.18.apk",
+      "sha256": "02AE3A7B32CEB04AE314D91AAB8084EF6828D2FE8C50225385096466B46EE137",
+      "required": true
+    },
+    {
+      "id": "9.5 Dressroom",
+      "role": "editor",
+      "abi": "REVISED",
+      "path": null,
+      "sha256": "8140AF05202808B8CA86A72BA901114FCC09944A42791240A257ABD0D9041E6A",
+      "required": false
+    },
+    {
+      "id": "9.5 AOD",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": null,
+      "sha256": "55557795719B97C7751F38EF9923FC9CDED22442F96156EAD1D2183845122555",
+      "required": false
+    }
+  ]
+}

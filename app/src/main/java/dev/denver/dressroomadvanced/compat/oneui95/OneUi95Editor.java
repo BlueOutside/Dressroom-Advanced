@@ -17,7 +17,6 @@ final class OneUi95Editor {
     private static final String ENTITY =
             "com.samsung.android.lockscreen.editor.item.domain.entity.";
     private static final String TAB_LAYOUT = "Lcom/google/android/material/tabs/TabLayout;";
-    private static final String CLICK = "onClick";
     private static final String CLOCK_CHANGE = "onClockTypeChanged: ";
     private static final String WEATHER = "EnableWeatherInfoUseCase";
 
@@ -26,15 +25,6 @@ final class OneUi95Editor {
             Field root, Field dataUseCase, Field helper, Field clock, Field model, Field activity,
             Field scaleUseCase, Field scaleRepo, Field managerWrapper, Method manager,
             Field focusedSceneUseCase, Method focusedSceneRepo) {}
-
-    static String rowTag(EditorBinding.Row row) {
-        return switch (row) {
-            case TABS -> "binding_1";
-            case LABEL -> "binding_13";
-            case TOGGLE -> "binding_12";
-            case SLIDER -> "binding_6";
-        };
-    }
 
     static void editing(Object model, boolean changing) throws ReflectiveOperationException {
         Class<?> type = model.getClass();
@@ -57,7 +47,7 @@ final class OneUi95Editor {
     static Class<?> resolve(ClassLoader loader, Class<?> clockData)
             throws ReflectiveOperationException {
         try {
-            return unique(DexSignatures.find(loader, Set.of(CLOCK_CHANGE)).stream()
+            return ContractChecks.unique(DexSignatures.find(loader, Set.of(CLOCK_CHANGE)).stream()
                     .filter(body -> body.parameters().equals(List.of(
                             "Landroid/widget/FrameLayout;", DexSignatures.descriptor(clockData)))
                             && body.result().equals("V") && (body.access() & 8) == 0).toList(),
@@ -74,7 +64,7 @@ final class OneUi95Editor {
         try {
             Method create = NativeContract.findMethod(owner, null, void.class,
                     FrameLayout.class, clockData);
-            DexSignatures.Body click = openBody(loader, controller);
+            DexSignatures.Body click = EditorPanelSignatures.openBody(loader, controller);
             Method open = click.method(loader);
             Field root = panelRoot(click, loader, controller);
             Field activity = NativeContract.findField(owner, null, WeakReference.class);
@@ -90,12 +80,12 @@ final class OneUi95Editor {
                     "clock repository use case");
             Method repo = NativeContract.findMethod(dataUseCase.getType(), null, observable);
             Field model = uniqueField(click, controller,
-                    call(click, "Landroid/view/LayoutInflater;", "from").offset(),
+                    ContractChecks.firstCall(click, "Landroid/view/LayoutInflater;", "from").offset(),
                     loader, field -> NativeContract.hasMethod(field.getType(), Object.class)
                             && hasGet(field.getType()), "clock panel model");
 
             DexSignatures.Body creation = DexSignatures.body(create);
-            Method bind = unique(creation.calls().stream()
+            Method bind = ContractChecks.unique(creation.calls().stream()
                     .filter(call -> call.parameters().equals(List.of("Landroid/view/View;"))
                             && call.result().equals("V")
                             && !call.isStatic()
@@ -114,7 +104,7 @@ final class OneUi95Editor {
                     "clock manager wrapper");
             Method manager = NativeContract.findMethod(wrapper.getType(), null, managerType);
 
-            DexSignatures.Call scale = call(click,
+            DexSignatures.Call scale = ContractChecks.firstCall(click,
                     "Lcom/samsung/android/lockscreen/editor/item/domain/entity/system/PreviewScale;",
                     "getScale");
             Field scaleUseCase = null, scaleRepo = null;
@@ -130,7 +120,7 @@ final class OneUi95Editor {
             }
             if (scaleUseCase == null) throw new NoSuchFieldException("Missing preview scale");
 
-            Class<?> useCase = unique(DexSignatures.find(loader, Set.of(WEATHER)).stream()
+            Class<?> useCase = ContractChecks.unique(DexSignatures.find(loader, Set.of(WEATHER)).stream()
                     .filter(body -> body.name().equals("getTag") && body.parameters().isEmpty())
                     .toList(), "weather use case").loadOwner(loader);
             Method weather = NativeContract.findMethod(useCase, null, void.class,
@@ -181,21 +171,9 @@ final class OneUi95Editor {
         return false;
     }
 
-    static DexSignatures.Body openBody(ClassLoader loader, String controller)
-            throws IOException, ReflectiveOperationException {
-        return unique(DexSignatures.find(loader, Set.of(CLICK, "getRoot(...)")).stream()
-                .filter(body -> (controller == null || body.owner().equals(controller))
-                        && body.parameters().isEmpty() && body.result().equals("Z")
-                        && (body.access() & 8) == 0 && body.anchors().containsKey(CLICK)
-                        && body.anchors().containsKey("getRoot(...)")
-                        && body.calls().stream().anyMatch(call -> call.owner().equals(TAB_LAYOUT)
-                                && call.name().equals("setTabTextColors"))).toList(),
-                "clock panel opener");
-    }
-
     private static Field panelRoot(DexSignatures.Body body, ClassLoader loader, String owner)
             throws ReflectiveOperationException {
-        int after = call(body, TAB_LAYOUT, "setSelectedTabIndicatorColor").offset();
+        int after = ContractChecks.firstCall(body, TAB_LAYOUT, "setSelectedTabIndicatorColor").offset();
         return body.writes().stream()
                 .filter(write -> write.offset() > after && write.field().owner().equals(owner)
                         && write.field().type().equals("Landroid/view/View;"))
@@ -231,19 +209,7 @@ final class OneUi95Editor {
             Field field = read.field().field(loader);
             if (match.test(field)) fields.add(field);
         }
-        return unique(List.copyOf(fields), role);
+        return ContractChecks.unique(List.copyOf(fields), role);
     }
 
-    static DexSignatures.Call call(DexSignatures.Body body, String owner, String name)
-            throws NoSuchMethodException {
-        return body.calls().stream().filter(call -> call.owner().equals(owner)
-                && call.name().equals(name)).findFirst()
-                .orElseThrow(() -> new NoSuchMethodException(owner + "." + name));
-    }
-
-    static <T> T unique(List<T> matches, String role) throws NoSuchMethodException {
-        if (matches.size() != 1)
-            throw new NoSuchMethodException("Expected one " + role + ", found " + matches.size());
-        return matches.get(0);
-    }
 }

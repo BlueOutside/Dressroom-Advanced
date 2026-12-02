@@ -40,13 +40,13 @@ record OneUi80Panel(Method open, Method create, Method bind, Method readRepo,
         try {
             var bodies = DexSignatures.find(loader, Set.of("onClick", "panelView",
                     "setClockView: ", change, weatherListener, WEATHER, STRETCH));
-            var panel = OneUi95Editor.unique(bodies.stream()
+            var panel = ContractChecks.unique(bodies.stream()
                     .filter(b -> b.owner().equals(owner) && b.anchors().containsKey("panelView")
                             && b.parameters().isEmpty() && b.result().equals(VIEW)
                             && b.calls().stream().anyMatch(call ->
                                     call.owner().equals("Lcom/google/android/material/tabs/TabLayout;")))
                     .toList(), "8.0 clock panel factory");
-            var open = OneUi95Editor.unique(bodies.stream()
+            var open = ContractChecks.unique(bodies.stream()
                     .filter(b -> b.owner().equals(owner) && b.anchors().containsKey("onClick")
                             && b.parameters().isEmpty() && b.result().equals("Z")
                             && b.calls().stream().anyMatch(call ->
@@ -57,10 +57,10 @@ record OneUi80Panel(Method open, Method create, Method bind, Method readRepo,
                             && !call.isStatic())
                     .findFirst().orElseThrow(() -> new NoSuchMethodException("8.0 clock repository"));
             Method repo = readRepo.method(loader);
-            Field dataUseCase = OneUi95Editor.unique(open.reads().stream()
+            Field dataUseCase = ContractChecks.unique(open.reads().stream()
                     .filter(read -> read.field().owner().equals(owner) && read.offset() < readRepo.offset())
                     .toList(), "8.0 clock repository owner").field().field(loader);
-            Method create = OneUi95Editor.unique(bodies.stream()
+            Method create = ContractChecks.unique(bodies.stream()
                     .filter(b -> b.owner().equals(owner) && b.anchors().containsKey(change)
                             && b.parameters().equals(List.of(DexSignatures.descriptor(ViewGroup.class),
                                     DexSignatures.descriptor(data))) && b.result().equals("V"))
@@ -68,18 +68,18 @@ record OneUi80Panel(Method open, Method create, Method bind, Method readRepo,
             Class<?> helper = Class.forName(
                     "com.samsung.android.lockscreen.editor.item.core.util.b", false, loader);
             String helperOwner = DexSignatures.descriptor(helper);
-            Method bind = OneUi95Editor.unique(bodies.stream()
+            Method bind = ContractChecks.unique(bodies.stream()
                     .filter(b -> b.owner().equals(helperOwner) && b.anchors().containsKey("setClockView: ")
                             && b.parameters().equals(List.of(VIEW)) && b.result().equals("V"))
                     .toList(), "8.0 clock view binding").method(loader);
-            var weatherRegistration = OneUi95Editor.unique(bodies.stream()
+            var weatherRegistration = ContractChecks.unique(bodies.stream()
                     .filter(b -> b.owner().equals(owner) && b.anchors().containsKey(weatherListener))
                     .toList(), "8.0 clock weather listener");
-            Method weatherSupported = OneUi95Editor.unique(weatherRegistration.calls().stream()
+            Method weatherSupported = ContractChecks.unique(weatherRegistration.calls().stream()
                     .filter(call -> call.parameters().equals(List.of(CATEGORY, "I"))
                             && call.result().equals("Z") && !call.isStatic())
                     .toList(), "8.0 clock weather capability").method(loader);
-            Class<?> weatherOwner = OneUi95Editor.unique(bodies.stream()
+            Class<?> weatherOwner = ContractChecks.unique(bodies.stream()
                     .filter(b -> b.name().equals("<init>") && b.anchors().containsKey(WEATHER))
                     .toList(), "8.0 weather use case").loadOwner(loader);
             Method weather = NativeContract.findMethod(weatherOwner, null, void.class, boolean.class);
@@ -102,14 +102,14 @@ record OneUi80Panel(Method open, Method create, Method bind, Method readRepo,
         ClassLoader loader = owner.getClassLoader();
         Class<?> measured = Class.forName(
                 "com.samsung.android.clockpack.plugins.clock.StretchMeasureData", false, loader);
-        Class<?> stretchType = OneUi95Editor.unique(bodies.stream()
+        Class<?> stretchType = ContractChecks.unique(bodies.stream()
                 .filter(b -> b.name().equals("<init>") && b.anchors().containsKey(STRETCH))
                 .toList(), "8.0 stretch result use case").loadOwner(loader);
         Method apply = NativeContract.findMethod(stretchType, null, void.class,
                 boolean.class, measured, List.class, Region.class);
         var inputs = List.of(DexSignatures.descriptor(clockData),
                 DexSignatures.descriptor(measured), "Ljava/util/List;");
-        Class<?> trimmer = OneUi95Editor.unique(DexSignatures.body(apply).calls().stream()
+        Class<?> trimmer = ContractChecks.unique(DexSignatures.body(apply).calls().stream()
                 .filter(call -> !call.isStatic() && call.result().equals("V")
                         && call.parameters().equals(inputs)).toList(),
                 "8.0 stretch trimmer").method(loader).getDeclaringClass();

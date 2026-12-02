@@ -465,7 +465,7 @@ final class NowBarGlass {
                 if (DexSignatures.body(method, Set.of(anchor)).anchors().containsKey(anchor))
                     selectors.add(method);
             }
-            return OneUi95Editor.unique(List.copyOf(selectors), "Now Bar local color preset");
+            return ContractChecks.unique(List.copyOf(selectors), "Now Bar local color preset");
         }
     }
 

@@ -189,7 +189,7 @@ final class RuntimeWidgetHooks {
                             "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController",
                             false,
                             loader);
-            boolean tracksCompletion = PlatformGate.oneUiVersion() >= 90500
+            boolean tracksCompletion = WidgetLayoutCompletion.present(controller)
                     && installLayoutCompletion(controller, hooks);
             for (Method method : controller.getDeclaredMethods()) {
                 if (method.isBridge()) continue;
@@ -287,7 +287,7 @@ final class RuntimeWidgetHooks {
                                             try {
                                                 Object controllerObj = chain.getThisObject();
                                                 Object grid =
-                                                        resolveControllerMember(
+                                                        NativeDependency.member(
                                                                 controllerObj,
                                                                 "complicationGridUIController",
                                                                 "complicationGridUIControllerProvider");
@@ -432,7 +432,7 @@ final class RuntimeWidgetHooks {
 
     private boolean installLayoutCompletion(Class<?> controller, HookTransaction hooks) {
         try (HookTransaction optional = new HookTransaction()) {
-            var layout = OneUi95WidgetRuntime.layout(controller);
+            var layout = WidgetLayoutCompletion.layout(controller);
             for (Method method : List.of(layout.applyLayout(), layout.refresh())) {
                 optional.add(module.hook(method)
                         .setId("dressroom-advanced.widget-layout-completed-" + method.getName())
@@ -528,36 +528,6 @@ final class RuntimeWidgetHooks {
         }
     }
 
-    static Object resolveControllerMember(
-            Object controller, String directName, String providerName)
-            throws ReflectiveOperationException {
-        try {
-            return widgetMember(controller, directName);
-        } catch (NoSuchFieldException migrated) {
-            Object provider = Reflect.field(controller, providerName);
-            return provider == null ? null : Reflect.call(provider, "get");
-        }
-    }
-
-    static Object widgetMember(Object owner, String name) throws ReflectiveOperationException {
-        var field = Reflect.findField(owner.getClass(), name);
-        Object value = field.get(owner);
-        return value != null && field.getType().getName().equals("javax.inject.Provider")
-                ? field.getType().getMethod("get").invoke(value) : value;
-    }
-
-    static Object resolveControllerProvider(
-            Object controller, String directName, String providerName)
-            throws ReflectiveOperationException {
-        Object provider;
-        try {
-            provider = Reflect.field(controller, directName);
-        } catch (NoSuchFieldException migrated) {
-            provider = Reflect.field(controller, providerName);
-        }
-        return provider == null ? null : Reflect.call(provider, "get");
-    }
-
     private void trackAodState(Object controller, String method, Object arg) {
         if (controller == null) return;
         State state = controllers.computeIfAbsent(controller, ignored -> new State());
@@ -621,7 +591,7 @@ final class RuntimeWidgetHooks {
             Object container = Reflect.field(controller, "container");
             if (!(container instanceof ViewGroup root)) return;
             Object nativeGrid =
-                    resolveControllerMember(
+                    NativeDependency.member(
                             controller,
                             "complicationGridUIController",
                             "complicationGridUIControllerProvider");
@@ -679,7 +649,7 @@ final class RuntimeWidgetHooks {
             boolean alignChanged = false;
             if (widgets.getBoolean("layout") || state.layout.startsWith("true:")) {
                 Object nativeData =
-                        resolveControllerProvider(
+                        NativeDependency.provided(
                                 controller, "aodDataManager", "aodDataManagerProvider");
                 if (nativeData != null) {
                     Object align =
@@ -706,7 +676,7 @@ final class RuntimeWidgetHooks {
             }
             syncParentHeight(controller, root, nativeGrid);
             Object provider =
-                    resolveControllerMember(
+                    NativeDependency.member(
                             controller, "keyguardClockProvider", "keyguardClockProviderProvider");
             Object item = provider == null ? null : Reflect.field(provider, "clockItem");
             if (item != null) {

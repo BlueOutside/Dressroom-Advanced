@@ -305,6 +305,8 @@ public final class DressroomModule extends XposedModule {
             editorContext = application;
         else if (editorContext == null) editorContext = context;
         draftSettings = new android.os.Bundle(settings);
+        if(editorBinding!=null)RuntimeDiagnostics.editor(editorBinding.abi);
+        RuntimeDiagnostics.observe(editorContext,"editor",false);
         layoutCheckpointed = false;
         draftSettings.putInt(LayoutOrientation.FIELD, orientation);
         draftSettings.putInt(ScreenIdentity.FIELD, editorScreen);
@@ -330,7 +332,12 @@ public final class DressroomModule extends XposedModule {
         if (depthAuto == null) throw new IllegalStateException(
                 ModuleStrings.getOrFallback(activeEditorContext(), R.string.depth_detector_unavailable,
                         "Subject detection is unavailable. Reopen the editor and try again."));
+        DepthEffects.freshVideoPreparation();
         depthAuto.retry();
+    }
+
+    void cancelDepthPreparation() {
+        if (DepthEffects.videoPreparing()) clearDepthDrafts(null, false);
     }
 
     void widgetDepthChanged() {
@@ -460,6 +467,7 @@ public final class DressroomModule extends XposedModule {
         processName = param.getProcessName();
         try {
             ModuleStrings.setModuleInfo(getModuleApplicationInfo());
+            RuntimeDiagnostics.module(getModuleApplicationInfo());
         } catch (RuntimeException ignored) {
         }
         if (!PlatformGate.supported() && !platformReported) {
@@ -766,6 +774,11 @@ public final class DressroomModule extends XposedModule {
     private void record(io.github.libxposed.api.XposedInterface.HookHandle handle) {
         HookTransaction transaction = editorInstallation.get();
         if (transaction != null) transaction.add(handle::unhook);
+    }
+
+    void commitEditorHooks(HookTransaction hooks) {
+        HookTransaction parent=editorInstallation.get();
+        if(parent==null)hooks.commit();else hooks.commitTo(parent);
     }
 
     private android.os.Bundle clockSnapshotWithoutPanel() {
@@ -1688,7 +1701,10 @@ public final class DressroomModule extends XposedModule {
         ClassLoader loader = param.getClassLoader();
         synchronized (installed) {
             if (installed.contains(loader) || !installing.add(loader)) return;
+            EditorBinding previousBinding=editorBinding;
+            EditorWidgets previousWidgets=editorWidgets;
             DexSignatures.cachedRun(() -> {
+            boolean coreCommitted=false;
             try (HookTransaction transaction = new HookTransaction()) {
                 editorInstallation.set(transaction);
                 editorBinding =
@@ -1711,8 +1727,7 @@ public final class DressroomModule extends XposedModule {
                         widgets.install(loader);
                     } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                         editorWidgets = null;
-                        if (editorBinding.beta == null) throw error;
-                        report("Optional beta widget editor unavailable", error);
+                        report("Optional widget editor unavailable", error);
                     }
                 }
                 installCommitHook(loader);
@@ -1735,18 +1750,24 @@ public final class DressroomModule extends XposedModule {
                                         }));
                 deoptimize(open);
                 transaction.commit();
+                coreCommitted=true;
                 installed.add(loader);
                 if (editorBinding.legacy) {
                     try {
                         DepthBinding.validateEditor(loader);
-                        // Reference installs tracking through EditorWidgets. Dressroom 3.0.01.20 installs it
-                        // here so depth remains independent of widget toolbar support.
+                        // Depth remains independent of widget toolbar support on every editor ABI.
                         DepthEffects.watchEditorWallpaper(this, loader, editorBinding.legacy);
                         legacyDepthReady = true;
                     } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                         legacyDepthReady = false;
                         legacyDepthFailure = DepthBinding.failureReason(error);
                         report("Legacy editor depth source unavailable", error);
+                    }
+                } else {
+                    // Wallpaper tracking belongs to depth, not to the optional widget toolbar.
+                    try {DepthEffects.watchEditorWallpaper(this,loader);}
+                    catch(ReflectiveOperationException | RuntimeException | LinkageError error) {
+                        report("Optional editor depth source unavailable",error);
                     }
                 }
                 if (editorBinding.legacy) {
@@ -1769,7 +1790,11 @@ public final class DressroomModule extends XposedModule {
                                         ? "Dressroom 2.9.60.50/51 (core controls)"
                                         : "Dressroom signature shim"));
             } catch (ReflectiveOperationException | LinkageError | RuntimeException e) {
-                report("Unsupported Dressroom; clock panel injection rolled back", e);
+                if(!coreCommitted) {
+                    editorBinding=previousBinding;
+                    editorWidgets=previousWidgets;
+                    report("Unsupported Dressroom; clock panel injection rolled back", e);
+                } else report("Optional editor startup feature unavailable; core retained",e);
             } finally {
                 editorInstallation.remove();
                 installing.remove(loader);

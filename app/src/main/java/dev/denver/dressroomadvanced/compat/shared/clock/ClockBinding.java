@@ -4,6 +4,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
 final class ClockBinding {
+    final ClockAbi abi;
     final boolean legacy;
     final boolean early;
     final boolean clockStyle;
@@ -89,9 +90,10 @@ final class ClockBinding {
             normalizer = null;
         }
         balance = normalizer;
-        early = normalizer == null;
-        balanceHeights = balance == null || balance.getParameterCount() == 1 ? 0 : 2;
-        legacy = balanceHeights == 0;
+        abi = normalizer == null ? ClockAbi.NATIVE_HEIGHTS : ClockAbi.normalized(normalizer.getParameterCount());
+        early = abi.early;
+        balanceHeights = abi.heightsArgument;
+        legacy = abi.legacy;
 
         fontType = NativeContract.method(type, "getFontType", int.class);
         // Requested font identity can differ from the temporary FontData used by a transition.

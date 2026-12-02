@@ -350,9 +350,9 @@ final class WidgetPlacement {
     private static View findPageClock(View root) {
         if (!shown(root)) return null;
         for (Class<?> type = root.getClass(); type != null; type = type.getSuperclass()) {
-            if (!type.getName().equals(OneUi95WidgetRuntime.CLOCK_PAGE)) continue;
+            if (!type.getName().equals(WidgetLayoutCompletion.CLOCK_PAGE)) continue;
             try {
-                Object clock = OneUi95WidgetRuntime.currentClock(type).invoke(root);
+                Object clock = WidgetLayoutCompletion.currentClock(type).invoke(root);
                 if (clock instanceof View view && view.isAttachedToWindow() && shown(view)
                         && view.getWidth() > 0 && view.getHeight() > 0) return view;
             } catch (ReflectiveOperationException | RuntimeException unavailable) {

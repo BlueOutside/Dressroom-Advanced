@@ -61,11 +61,11 @@ Unlike Samsung's 2D layout avoidance, Dressroom Advanced extracts true soft-alph
   - `alignedOriginal`: Unwraps a `LayerDrawable` with `>= 2` layers if aspect-ratio difference is `<= .01`, avoiding baked-in filter/dimming overlays when possible.
   - `fingerprint`: Hashes a 64×64 sample via `DepthStorage.hash`.
   - `bake`: Caps editor-baked mask width at `Math.min(1440, view.getWidth())`.
-- **`depth/ObjectCaptureBackend.java`**, **`depth/DepthAuto.java`**, **`depth/MaskAlpha.java`**, **`depth/DepthStorage.java`**, **`depth/DepthMetadata.java`**, **`depth/DepthSafety.java`**, **`compat/shared/DepthBinding.java`**, **`compat/shared/WallpaperSourceBinding.java`**, **`ScreenIdentity.java`**: Handle Samsung `ObjectCapture` segmentation, alpha matte refinement, fingerprint caching, and SystemUI binding.
+- **`depth/ObjectCaptureBackend.java`**, **`depth/DepthAuto.java`**, **`depth/MaskAlpha.java`**, **`depth/DepthStorage.java`**, **`depth/DepthMetadata.java`**, **`depth/DepthSafety.java`**, **`compat/shared/depth/DepthBinding.java`**, **`compat/shared/wallpaper/WallpaperSourceBinding.java`**, **`ScreenIdentity.java`**: Handle Samsung `ObjectCapture` segmentation, alpha matte refinement, fingerprint caching, and SystemUI binding.
 
 ### 2.2 Real-Time Wallpaper Motion & AOD Transition IPC
 
-- **`depth/WallpaperMotionPublisher.java`** & **`compat/shared/WallpaperMotionBinding.java`**:
+- **`depth/WallpaperMotionPublisher.java`** & **`compat/shared/wallpaper/WallpaperMotionBinding.java`**:
   - Hooks `com.samsung.android.wallpaper.live` (`drawRenderNodes: durDraw=`, `draw: drawable is null`, `SwitchableWallpaperService$DelegatorEngine.onCommand`) to stream live wallpaper scale and translation transforms during screen-on, lock/unlock, and AOD transitions.
 - **`compat/shared/WallpaperMotionPacket.java`** (lines 9–55):
   - Lock-free `SharedMemory` region `"Dressroom-wallpaper-motion"` with `SLOTS = 16` and `STRIDE = 64`.

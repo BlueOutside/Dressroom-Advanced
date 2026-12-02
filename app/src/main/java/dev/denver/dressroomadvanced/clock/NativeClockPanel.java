@@ -88,7 +88,7 @@ final class NativeClockPanel {
     private float initialBlurVisibility = -1f;
     private boolean depthEnabled, initialDepthEnabled;
     private CompoundButton depthControl, depthAodControl;
-    private TextView depthDetectControl, depthAvailability;
+    private TextView depthDetectControl, depthAvailability, depthCancelControl;
     private boolean updatingDepthAvailability;
     private int depthSourceRetries;
     private final Runnable checkDepthSource = this::checkDepthSource;
@@ -225,7 +225,7 @@ final class NativeClockPanel {
         ready = false;
         handler.removeCallbacks(checkDepthSource);
         depthControl = depthAodControl = null;
-        depthDetectControl = depthAvailability = null;
+        depthDetectControl = depthAvailability = depthCancelControl = null;
         heightAxisControl = null;
         depthSourceRetries = 0;
         content.removeAllViews();
@@ -534,6 +534,9 @@ final class NativeClockPanel {
                 TextView detectSubject = action(str(R.string.clock_detect_subject_again), "");
                 depthDetectControl = detectSubject;
                 detectSubject.setEnabled(imageAvailable);
+                depthCancelControl = action(str(R.string.common_cancel), "");
+                depthCancelControl.setVisibility(DepthEffects.videoPreparing() ? View.VISIBLE : View.GONE);
+                depthCancelControl.setOnClickListener(v -> module.cancelDepthPreparation());
                 depthAvailability = label(depthSourceExplanation(), 12, false);
                 depthAvailability.setVisibility(imageAvailable ? View.GONE : View.VISIBLE);
                 if (!imageAvailable && !module.depthSourceKnown())
@@ -2121,6 +2124,8 @@ final class NativeClockPanel {
     }
 
     private void setStatus(String message) {
+        if (depthCancelControl != null)
+            depthCancelControl.setVisibility(DepthEffects.videoPreparing() ? View.VISIBLE : View.GONE);
         if (status == null) return;
         status.setText(message);
         status.setVisibility(message == null || message.isBlank() ? View.GONE : View.VISIBLE);

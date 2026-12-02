@@ -40,6 +40,7 @@ final class GraphicalDepthClient {
     private static Scan encodedScan; // worker only
     private static byte[] encodedSeed;
     private static final android.view.Choreographer.FrameCallback vsync = frameTime -> tick();
+    private static final Runnable deferredTick = GraphicalDepthClient::tick;
     private static long lowPowerSince;
     private static Scan scan;
     private record Key(String source, boolean editor, int which, int wallpaper, int screen) {}
@@ -63,7 +64,8 @@ final class GraphicalDepthClient {
         public void close() {
             if (data != null) SharedMemory.unmap(data);
             if (memory != null) memory.close();
-            memory = null; data = null; frame = null; channel = ""; lastSequence = 0;
+            memory = null; data = null; frame = published = null; delivered = false;
+            channel = ""; lastSequence = 0;
             alpha = tile = rgba = previousRgba = null;
             previousWidth = previousHeight = -1;
         }
@@ -71,13 +73,23 @@ final class GraphicalDepthClient {
     static void bind(View view, Bundle profile, boolean enabled) {
         String source = profile == null ? "" : profile.getString(DepthMetadata.GRAPHICAL, "");
         DepthEffects.graphicalBinding(view, enabled ? source : "");
-        if (!enabled || source.isEmpty()) { targets.remove(view);GraphicalDepthCadence.maintain(targets.keySet(),SystemClock.uptimeMillis());return; }
+        if (!enabled || source.isEmpty()) {
+            if (targets.remove(view) != null) requestTick();
+            GraphicalDepthCadence.maintain(targets.keySet(), SystemClock.uptimeMillis());
+            return;
+        }
         boolean editor = DepthEffects.isEditorClock(view) || "com.samsung.android.app.dressroom".equals(view.getContext().getPackageName());
         int screen = profile == null ? ScreenIdentity.MAIN : ScreenIdentity.value(profile);
         int which = screen == ScreenIdentity.SUB ? 18 : 2;
         int wallpaper = editor ? -1 : profile.getInt("wallpaperId", -1);
-        targets.put(view, new Key(source, editor, which, wallpaper, screen));
-        schedule();
+        Key key = new Key(source, editor, which, wallpaper, screen);
+        Key previous = targets.put(view, key);
+        // A newly created owner also needs a stationary/empty last frame. Waiting for
+        // pixels to change can otherwise leave the initial seed on a paused scene.
+        if (presented.containsKey(key) && drawable(view, key))
+            DepthEffects.applyGraphicalFrame(key.source, key.editor, key.screen, presented.get(key));
+        if (!key.equals(previous)) requestTick();
+        else schedule();
     }
     static void scan(View clock, DepthEffects.Result callback, Runnable finished) {
         cancelScan();
@@ -86,11 +98,14 @@ final class GraphicalDepthClient {
         int screen = ScreenIdentity.current();
         Key key = new Key(source, true, screen == ScreenIdentity.SUB ? 18 : 2, -1, screen);
         scan = new Scan(new WeakReference<>(clock), key, SystemClock.uptimeMillis() + 15_000, callback, finished);
-        schedule();
+        requestTick();
     }
     static void cancelScan() {
         Scan old = scan; scan = null;
-        if (old != null) old.finished.run();
+        if (old != null) {
+            requestTick();
+            old.finished.run();
+        }
     }
     static void clearEditor() {
         cancelScan(); targets.entrySet().removeIf(item -> {
@@ -98,7 +113,31 @@ final class GraphicalDepthClient {
             DepthEffects.graphicalBinding(item.getKey(), ""); return true;
         });
         GraphicalDepthCadence.maintain(targets.keySet(),SystemClock.uptimeMillis());
+        requestTick();
     }
+
+    /** A view can be shown inside a stopped Activity's invisible window. */
+    private static boolean drawable(View view, Key key) {
+        android.view.Display display = view.getDisplay();
+        return view.isAttachedToWindow() && view.isShown()
+                && view.getWindowVisibility() == View.VISIBLE
+                && (display == null || display.getState() != android.view.Display.STATE_OFF)
+                && (key.editor || (!DepthEffects.wallpaperHidden(view) && !DepthEffects.mediaActive(view)));
+    }
+
+    static void visibilityChanged() {
+        if (!targets.isEmpty() || scan != null) requestTick();
+    }
+
+    private static void requestTick() {
+        if (scheduled) {
+            main.removeCallbacks(deferredTick);
+            android.view.Choreographer.getInstance().removeFrameCallback(vsync);
+        }
+        scheduled = true;
+        main.post(deferredTick);
+    }
+
     private static void schedule() {
         if (scheduled) return;
         boolean editor = scan != null || targets.values().stream().anyMatch(key -> key.editor);
@@ -106,9 +145,10 @@ final class GraphicalDepthClient {
         if (editor || WallpaperMotion.interactive()) lowPowerSince = 0;
         else if (lowPowerSince == 0) lowPowerSince = now;
         // Follow the wake/doze transition at full cadence; settled AOD must not keep a 60 Hz timer.
-        long delay = lowPowerSince != 0 && now - lowPowerSince > 1500 ? 250 : 16;
+        long delay = work.requests.isEmpty()
+                || (lowPowerSince != 0 && now - lowPowerSince > 1500) ? 250 : 16;
         scheduled = true;
-        if (delay == 250) main.postDelayed(GraphicalDepthClient::tick, delay);
+        if (delay == 250) main.postDelayed(deferredTick, delay);
         else android.view.Choreographer.getInstance().postFrameCallback(vsync);
     }
     private static void tick() {
@@ -125,14 +165,18 @@ final class GraphicalDepthClient {
         else GraphicalDepthCadence.clear();
         for (var item : targets.entrySet()) {
             View view = item.getKey(); Key key = item.getValue();
-            if (view.isShown() && requests.stream().noneMatch(r -> r.key.equals(key)))
+            if (drawable(view, key) && requests.stream().noneMatch(r -> r.key.equals(key)))
                 requests.add(new Request(key, view.getContext().getApplicationContext()));
         }
         Scan pending = scan;
         if (pending != null) {
             View clock = pending.clock.get();
             if (clock == null || !clock.isAttachedToWindow() || !pending.key.source.equals(GraphicalDepthScene.source(DepthEffects.currentEditorData()))) cancelScan();
-            else if (SystemClock.uptimeMillis() >= pending.until) {
+            else if (!drawable(clock, pending.key)) {
+                // Do not fail an in-flight request because its editor went to the background.
+                scan = new Scan(pending.clock, pending.key, SystemClock.uptimeMillis() + 15_000,
+                        pending.callback, pending.finished);
+            } else if (SystemClock.uptimeMillis() >= pending.until) {
                 scan = null; pending.callback.done(null, "Native graphical frame is not ready. Reopen this wallpaper's preview and retry."); pending.finished.run();
             } else if (requests.stream().noneMatch(r -> r.key.equals(pending.key))) requests.add(new Request(pending.key, clock.getContext().getApplicationContext()));
         }
@@ -142,7 +186,7 @@ final class GraphicalDepthClient {
         if(!targets.isEmpty() || scan!=null)schedule();
     }
     private static void startPolling() {
-        if(polling.compareAndSet(false,true))worker.execute(GraphicalDepthClient::poll);
+        if(!work.requests.isEmpty() && polling.compareAndSet(false,true))worker.execute(GraphicalDepthClient::poll);
     }
     private static void poll() {
         Work snapshot=work;
@@ -298,6 +342,7 @@ final class GraphicalDepthClient {
                     DepthEffects.graphicalReady(pending.key.source, png);
                     pending.callback.done(png, "Native graphical subject ready · follows the scene");
                     Bundle profile = new Bundle(); profile.putString(DepthMetadata.GRAPHICAL, pending.key.source);
+                    profile.putInt(ScreenIdentity.FIELD, pending.key.screen);
                     bind(clock, profile, true);
                 }
                 pending.finished.run();
@@ -306,9 +351,10 @@ final class GraphicalDepthClient {
         java.util.HashSet<Key> applied = new java.util.HashSet<>();
         for (var item : new ArrayList<>(targets.entrySet())) {
             Key key = item.getValue();
-            if (!applied.add(key) || !results.containsKey(key)) continue;
+            if (!drawable(item.getKey(), key) || !applied.add(key) || !results.containsKey(key)) continue;
             VideoDepthTrack.DecodedFrame frame=results.get(key);
-            if(frame!=null && frame.drawable() && presented.put(key,frame)!=frame
+            VideoDepthTrack.DecodedFrame previous = presented.put(key, frame);
+            if(frame!=null && frame.drawable() && previous!=frame
                     && (key.editor || WallpaperMotion.interactive()))
                 for(var target:targets.entrySet())if(target.getValue().equals(key))
                     GraphicalDepthCadence.moving(target.getKey(),SystemClock.uptimeMillis());

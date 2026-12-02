@@ -40,6 +40,9 @@ final class DepthBlurHooks {
 
     static void clockBlurSubmitted(View host, Object info) {
         if (VideoDepthBlur.refreshing()) return;
+        // clearBlur() is invoked by the property delegate and detach path, outside
+        // applyBlur()'s render scope. Do not retain its old clipped template.
+        if (info == null) VideoDepthBlur.cleared(host);
         Scope scope = current.get();
         if (scope != null && scope.origin != null)
             VideoDepthBlur.submitted(scope.clock, host, info, scope.origin.x, scope.origin.y,scope.glyph);

@@ -11,6 +11,7 @@ import java.util.function.BooleanSupplier;
 /** Prepares every video frame using the same Object Capture SDK and detail pass as static depth. */
 final class VideoDepthBaker {
     interface Progress {
+        default void onStage(String stage) {}
         void onProgress(int done, int total);
         void onComplete(byte[] trackBytes, int frameCount, int durationMs);
         void onSkipped(String reason);
@@ -86,6 +87,11 @@ final class VideoDepthBaker {
 
     static void bakeSync(Context context, String path, int viewportWidth, int viewportHeight,
             BooleanSupplier cancelled, Progress callback) {
+        bakeSync(context, path, viewportWidth, viewportHeight, false, cancelled, callback);
+    }
+
+    static void bakeSync(Context context, String path, int viewportWidth, int viewportHeight,
+            boolean fresh, BooleanSupplier cancelled, Progress callback) {
         int priority = android.os.Process.getThreadPriority(android.os.Process.myTid());
         try {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
@@ -93,6 +99,29 @@ final class VideoDepthBaker {
             // Inspect the file before initializing either detector or creating a decoder.
             requireTrimmedFile(path);
             checkCancelled(cancelled);
+            VideoDepthCache cache = null;
+            String cacheKey = null;
+            String sourceStamp = VideoDepthPolicy.fileStamp(path);
+            if (context != null) try {
+                callback.onStage("Checking prepared video depth...");
+                cache = new VideoDepthCache(new File(context.getCacheDir(), "dressroom-advanced-video-depth-v1"));
+                String backend = android.os.Build.FINGERPRINT + "\n"
+                        + VideoDepthPolicy.fileStamp(context.getApplicationInfo().sourceDir);
+                cacheKey = VideoDepthCache.key(path, viewportWidth, viewportHeight, backend, cancelled);
+                checkCancelled(cancelled);
+                if (!sourceStamp.equals(VideoDepthPolicy.fileStamp(path))) throw new InterruptedException("Video changed");
+                byte[] saved = fresh ? null : cache.read(cacheKey, cancelled);
+                if (saved != null) {
+                    VideoDepthTimeline timeline = VideoDepthTimeline.decode(saved);
+                    checkCancelled(cancelled);
+                    callback.onStage("Restoring prepared video depth...");
+                    callback.onComplete(saved, timeline.frames.size(), timeline.durationMs);
+                    return;
+                }
+            } catch (IOException | RuntimeException cacheUnavailable) {
+                cache = null; // Optional cache I/O must not disable full-quality preparation.
+            }
+            callback.onStage("Preparing full-quality video depth...");
             byte[] result = ObjectCaptureBackend.detect(context, context.getClassLoader(),
                     detector -> {
                         checkCancelled(cancelled);
@@ -102,6 +131,12 @@ final class VideoDepthBaker {
             if (result == null) { callback.onSkipped("No subject found in the video"); return; }
             VideoDepthTimeline timeline = VideoDepthTimeline.decode(result);
             if (timeline == null) throw new IOException("Video matte validation failed");
+            if (cache != null && cacheKey != null && sourceStamp.equals(VideoDepthPolicy.fileStamp(path))) {
+                callback.onStage("Saving prepared video depth...");
+                try { cache.put(cacheKey, result, cancelled); }
+                catch (IOException | RuntimeException cacheUnavailable) { /* Preparation remains usable without a cache. */ }
+            }
+            checkCancelled(cancelled);
             callback.onComplete(result, timeline.frames.size(), timeline.durationMs);
         } catch (VideoDepthPolicy.InputNotReady pending) {
             if (!cancelled.getAsBoolean()) callback.onWaitingForTrim(pending.getMessage());
@@ -146,6 +181,7 @@ final class VideoDepthBaker {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
         Bitmap input = null;
+        DetailPass detail = null;
         try {
             extractor.setDataSource(path);
             MediaFormat format = null;
@@ -167,6 +203,9 @@ final class VideoDepthBaker {
             double scale = Math.min(1d, Math.min(4096d / Math.max(width, height), Math.sqrt(4_500_000d / ((double) width * height))));
             width = Math.max(1, (int) Math.floor(width * scale)); height = Math.max(1, (int) Math.floor(height * scale));
             input = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            detail = new DetailPass(width, height, viewportWidth, viewportHeight);
+            final DetailPass detailPass = detail;
+            PackWorkspace packing = new PackWorkspace();
             int[] pixels = new int[width * height];
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
             codec = startDecoder(format);
@@ -229,22 +268,23 @@ final class VideoDepthBaker {
                     if (mask == null) mask = MaskAlpha.detect(detector, input, "video frame retry");
                     checkCancelled(cancelled);
                     final Bitmap fullInput = input;
-                    mask = MaskAlpha.refine(mask, () -> detail(detector, fullInput, viewportWidth, viewportHeight, cancelled));
+                    mask = MaskAlpha.refine(mask, () -> detailPass.detect(detector, fullInput, cancelled));
                     checkCancelled(cancelled);
-                    matte = mask == null ? VideoDepthTimeline.compress(pts, 0, 0, 0, 0, new byte[0]) : packFrame(pts, mask);
+                    matte = mask == null ? VideoDepthTimeline.compress(pts, 0, 0, 0, 0, new byte[0]) : packFrame(pts, mask, packing);
                     checkCancelled(cancelled);
                 } finally { if (mask != null && !mask.isRecycled()) mask.recycle(); }
                 anySubject |= !matte.empty();
                 frames.add(matte); bytes += 24 + matte.compressed().length;
                 if (frames.size() > VideoDepthTimeline.MAX_FRAMES || bytes > VideoDepthTimeline.MAX_BYTES)
                     throw new IOException("Full-quality video depth exceeds budget; choose a shorter video");
-                if (frames.size() == 1 || frames.size() % 8 == 0)
+                if (frames.size() == 1 || frames.size() % 4 == 0)
                     progress.onProgress(frames.size(), Math.max(frames.size(), Math.round(durationMs * Math.max(1, fps) / 1000f)));
             }
             checkCancelled(cancelled);
             if (frames.isEmpty()) throw new IOException("No video frames decoded");
             return anySubject ? new VideoDepthTimeline(width, height, durationMs, frames).encode() : null;
         } finally {
+            if (detail != null) detail.close();
             if (codec != null) {
                 try { codec.stop(); } catch (RuntimeException ignored) {}
                 try { codec.release(); } catch (RuntimeException ignored) {}
@@ -276,41 +316,70 @@ final class VideoDepthBaker {
     }
 
     static VideoDepthTimeline.Frame packFrame(int pts, Bitmap mask) {
-        Rect bounds = MaskAlpha.bounds(mask);
-        if (bounds.isEmpty()) return VideoDepthTimeline.compress(pts, 0, 0, 0, 0, new byte[0]);
-        byte[] alpha = new byte[bounds.width() * bounds.height()];
-        int[] row = new int[bounds.width()];
-        for (int y = 0; y < bounds.height(); y++) {
-            mask.getPixels(row, 0, row.length, bounds.left, bounds.top + y, row.length, 1);
-            for (int x = 0; x < row.length; x++) alpha[y * row.length + x] = (byte) (row[x] >>> 24);
-        }
-        return VideoDepthTimeline.compress(pts, bounds.left, bounds.top, bounds.width(), bounds.height(), alpha);
+        return packFrame(pts, mask, new PackWorkspace());
     }
 
-    private static Bitmap detail(Object detector, Bitmap input, int viewportWidth, int viewportHeight, BooleanSupplier cancelled) throws Exception {
-        if (viewportWidth <= 0 || viewportHeight <= 0) return null;
-        float scale = Math.min(1f, Math.min(1440f / viewportWidth, 4096f / viewportHeight));
-        int width = Math.max(1, Math.round(viewportWidth * scale)), height = Math.max(1, Math.round(viewportHeight * scale));
-        float zoom = Math.max(width / (float) input.getWidth(), height / (float) input.getHeight());
-        Matrix mapping = new Matrix(); mapping.setScale(zoom, zoom);
-        mapping.postTranslate((width - input.getWidth() * zoom) * .5f, (height - input.getHeight() * zoom) * .5f);
-        Matrix inverse = new Matrix();
-        if (!mapping.invert(inverse)) return null;
-        Bitmap detail = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        Bitmap mask = null;
-        try {
-            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-            new Canvas(detail).drawBitmap(input, mapping, paint);
-            checkCancelled(cancelled);
-            mask = MaskAlpha.detect(detector, detail, "video visible detail");
-            checkCancelled(cancelled);
-            if (mask == null) mask = MaskAlpha.detect(detector, detail, "video visible detail retry");
-            checkCancelled(cancelled);
-            if (mask == null) return null;
-            Bitmap full = Bitmap.createBitmap(input.getWidth(), input.getHeight(), Bitmap.Config.ARGB_8888);
-            new Canvas(full).drawBitmap(mask, inverse, paint);
-            return full;
-        } finally { detail.recycle(); if (mask != null) mask.recycle(); }
+    private static final class PackWorkspace {
+        byte[] alpha = new byte[0];
+        int[] row = new int[0];
+    }
+
+    private static VideoDepthTimeline.Frame packFrame(int pts, Bitmap mask, PackWorkspace workspace) {
+        Rect bounds = MaskAlpha.bounds(mask);
+        if (bounds.isEmpty()) return VideoDepthTimeline.compress(pts, 0, 0, 0, 0, new byte[0]);
+        int width = bounds.width(), length = width * bounds.height();
+        if (workspace.alpha.length < length) workspace.alpha = new byte[length];
+        if (workspace.row.length < width) workspace.row = new int[width];
+        byte[] alpha = workspace.alpha;
+        int[] row = workspace.row;
+        for (int y = 0; y < bounds.height(); y++) {
+            mask.getPixels(row, 0, width, bounds.left, bounds.top + y, width, 1);
+            for (int x = 0; x < width; x++) alpha[y * width + x] = (byte) (row[x] >>> 24);
+        }
+        return VideoDepthTimeline.compress(pts, bounds.left, bounds.top, bounds.width(), bounds.height(), alpha, length);
+    }
+
+    private static final class DetailPass implements AutoCloseable {
+        final int width, height;
+        final Matrix mapping = new Matrix(), inverse = new Matrix();
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        Bitmap bitmap;
+        Canvas canvas;
+        DetailPass(int inputWidth, int inputHeight, int viewportWidth, int viewportHeight) {
+            if (viewportWidth <= 0 || viewportHeight <= 0) { width = height = 0; return; }
+            float scale = Math.min(1f, Math.min(1440f / viewportWidth, 4096f / viewportHeight));
+            width = Math.max(1, Math.round(viewportWidth * scale));
+            height = Math.max(1, Math.round(viewportHeight * scale));
+            float zoom = Math.max(width / (float) inputWidth, height / (float) inputHeight);
+            mapping.setScale(zoom, zoom);
+            mapping.postTranslate((width - inputWidth * zoom) * .5f, (height - inputHeight * zoom) * .5f);
+            mapping.invert(inverse);
+        }
+        Bitmap detect(Object detector, Bitmap input, BooleanSupplier cancelled) throws Exception {
+            if (width <= 0 || height <= 0) return null;
+            if (bitmap == null) {
+                bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                canvas = new Canvas(bitmap);
+            }
+            bitmap.eraseColor(Color.TRANSPARENT);
+            canvas.drawBitmap(input, mapping, paint);
+            Bitmap mask = null;
+            try {
+                checkCancelled(cancelled);
+                mask = MaskAlpha.detect(detector, bitmap, "video visible detail");
+                checkCancelled(cancelled);
+                if (mask == null) mask = MaskAlpha.detect(detector, bitmap, "video visible detail retry");
+                checkCancelled(cancelled);
+                if (mask == null) return null;
+                Bitmap full = Bitmap.createBitmap(input.getWidth(), input.getHeight(), Bitmap.Config.ARGB_8888);
+                new Canvas(full).drawBitmap(mask, inverse, paint);
+                return full;
+            } finally { if (mask != null) mask.recycle(); }
+        }
+        public void close() {
+            if (bitmap != null) bitmap.recycle();
+            bitmap = null; canvas = null;
+        }
     }
 
     private static boolean yuv420ImageToCenterCropArgb(

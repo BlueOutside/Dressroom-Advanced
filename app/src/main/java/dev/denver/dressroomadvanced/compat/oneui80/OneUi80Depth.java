@@ -25,6 +25,7 @@ final class OneUi80Depth {
                 boolean alreadyInitialized = ready.get();
                 try {
                     init.invoke(detector);
+                    RuntimeDiagnostics.used(context,detector);
                     return scan.run(detector);
                 } finally {
                     // Dressroom's own intelligent crop can already have a session open.

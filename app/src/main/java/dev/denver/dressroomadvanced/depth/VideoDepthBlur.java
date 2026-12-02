@@ -23,24 +23,40 @@ final class VideoDepthBlur {
         }
     }
     private static final WeakHashMap<View, Host> hosts = new WeakHashMap<>();
+    private static final WeakHashMap<View, WeakReference<Host>> owners = new WeakHashMap<>();
     private static WidgetBlurInfo copies;
+    private static Host owner(View host) {
+        WeakReference<Host> reference = owners.get(host);
+        return reference == null ? null : reference.get();
+    }
     static boolean ready(View clock) {
         Host state=hosts.get(clock);
         View host=state==null?null:state.view.get();
-        return host!=null && host.isAttachedToWindow() && (state.covered || host.isShown());
+        return host!=null && owner(host)==state && host.isAttachedToWindow()
+                && (state.covered || host.isShown());
     }
 
     static void submitted(View clock, View host, Object info, float x, float y, Path glyph) {
-        if (!DepthEffects.dynamicSubject(clock)) { hosts.remove(clock); return; }
-        if (info == null) { hosts.remove(clock); return; }
+        Host old=hosts.get(clock);
+        boolean keep=info!=null && old!=null && old.view.get()==host && DepthEffects.transitioning(clock);
+        release(clock,keep);
+        // A native submission is authoritative even when the incoming clock has no depth.
+        Host previous = owner(host);
+        owners.remove(host);
+        if (previous != null && previous.covered && host.getVisibility() == View.INVISIBLE)
+            host.setVisibility(View.VISIBLE);
+        if (!DepthEffects.hasSubject(clock) || info == null) {DepthTransitionBlur.clear(host);return;}
         try {
             if (copies == null) copies = new WidgetBlurInfo(info.getClass());
-            if (!copies.supportsPathClip()) return;
+            if (!copies.supportsPathClip()) {DepthTransitionBlur.clear(host);return;}
             Object template=glyph==null?copies.copy(info):copies.clipped(info,glyph);
-            hosts.put(clock, new Host(clock,host, template, x, y));
+            Host state = new Host(clock,host, template, x, y);
+            hosts.put(clock, state);
+            owners.put(host, new WeakReference<>(state));
             refresh(clock);
         } catch (ReflectiveOperationException | RuntimeException error) {
-            hosts.remove(clock);
+            release(clock);
+            DepthTransitionBlur.clear(host);
         }
     }
 
@@ -48,6 +64,9 @@ final class VideoDepthBlur {
         Host state = hosts.get(clock);
         View host = state == null ? null : state.view.get();
         if (host == null) { hosts.remove(clock); return false; }
+        // Native transitions reuse one surface for multiple clock instances. Only the
+        // latest actual submission may reclip it; an outgoing clone keeps no ownership.
+        if (owner(host) != state) return true;
         if (!host.isAttachedToWindow() || (!host.isShown() && !state.covered)) return true;
         if (state.covered && host.getParent() instanceof View parent && !parent.isShown()) return true;
         try {
@@ -66,6 +85,7 @@ final class VideoDepthBlur {
                 }
             }
             Path subject = DepthEffects.nativeSubjectPath(clock,originX,originY);
+            DepthTransitionBlur.update(host,template,subject,DepthEffects.cutStrength(clock),copies);
             Path visible = copies.visible(template, host.getWidth(), host.getHeight(), subject);
             // Samsung treats an empty clip as unrestricted blur. Keep the uncut template,
             // hide only our fully occluded host, and restore it when the subject moves away.
@@ -82,12 +102,40 @@ final class VideoDepthBlur {
             host.invalidate();
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) {
-            hosts.remove(clock);
+            release(clock);
             return false;
         }
     }
     // Samsung submission hooks run synchronously on the main thread, including reentrant calls.
     private static boolean refreshing;
     static boolean refreshing() { return refreshing; }
-    static void clear() { hosts.clear(); }
+    static void cleared(View host) {
+        DepthTransitionBlur.clear(host);
+        Host state = owner(host);
+        if (state == null) return;
+        for (var entry : hosts.entrySet()) {
+            if (entry.getValue() != state) continue;
+            release(entry.getKey());
+            return;
+        }
+    }
+
+    static void release(View clock) {
+        release(clock,false);
+    }
+    private static void release(View clock,boolean keepTransition) {
+        Host state = hosts.remove(clock);
+        View host = state == null ? null : state.view.get();
+        if (host == null || owner(host) != state) return;
+        if(!keepTransition)DepthTransitionBlur.clear(host);
+        owners.remove(host);
+        // Only undo the INVISIBLE state we own. A native GONE/hidden parent still wins.
+        if (state.covered && host.getVisibility() == View.INVISIBLE)
+            host.setVisibility(View.VISIBLE);
+    }
+
+    static void clear() {
+        for (View clock : new java.util.ArrayList<>(hosts.keySet())) release(clock);
+        owners.clear();
+    }
 }

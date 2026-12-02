@@ -185,6 +185,7 @@ final class GraphicalDepthPublisher {
                 try {
                     Bundle result = identity.context.getContentResolver().call(SettingsProvider.URI, GraphicalDepthBroker.REGISTER, null, message);
                     if (generation == bufferGeneration && !closed) registered = result != null && result.getBoolean("ready");
+                    if (registered) RuntimeDiagnostics.observe(identity.context,"wallpaper",false);
                 } catch (Exception ignored) {}
             });
         }

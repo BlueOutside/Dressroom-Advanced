@@ -116,7 +116,7 @@ final class WidgetEngine {
         if (c == null) {
             c =
                     (Context)
-                            RuntimeWidgetHooks.resolveControllerMember(
+                            NativeDependency.member(
                                     manager, "context", "contextProvider");
             if (c != null) managerContexts.put(manager, c);
         }
@@ -420,7 +420,7 @@ final class WidgetEngine {
                                 .intercept(
                                         chain -> {
                                             Object controller =
-                                                    RuntimeWidgetHooks.widgetMember(
+                                                    NativeDependency.member(
                                                             chain.getThisObject(),
                                                             "complicationGridUIController");
                                             Object manager =

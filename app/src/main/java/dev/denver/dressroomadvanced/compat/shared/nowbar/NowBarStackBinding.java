@@ -240,7 +240,7 @@ final class NowBarStackBinding {
             String anchor = "NowBar_NowBarCardStackView.#refreshAllViews";
             ClassLoader loader = stack.getClassLoader();
             try {
-                return OneUi95Editor.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
+                return ContractChecks.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
                         .filter(body -> body.owner().equals(DexSignatures.descriptor(stack))
                                 && (body.access() & 8) == 0 && body.result().equals("V")
                                 && body.parameters().equals(List.of(DexSignatures.descriptor(item),
@@ -270,7 +270,7 @@ final class NowBarStackBinding {
             throws ReflectiveOperationException, java.io.IOException {
         String anchor = "NowBar_NowBarCardStackView.#makeNowBarCardView";
         String stackType = DexSignatures.descriptor(stack);
-        return OneUi95Editor.unique(DexSignatures.find(stack.getClassLoader(), Set.of(anchor))
+        return ContractChecks.unique(DexSignatures.find(stack.getClassLoader(), Set.of(anchor))
                 .stream().filter(candidate -> candidate.owner().equals(stackType)
                         && candidate.result().equals("Landroid/view/View;")
                         && candidate.parameters().equals(
@@ -282,7 +282,7 @@ final class NowBarStackBinding {
             Class<?> stack, Class<?> card, DexSignatures.Body body)
             throws ReflectiveOperationException {
         String stackType = DexSignatures.descriptor(stack);
-        int setter = OneUi95Editor.call(body, DexSignatures.descriptor(card),
+        int setter = ContractChecks.firstCall(body, DexSignatures.descriptor(card),
                 "setInitialDozing").offset();
         DexSignatures.Read read = body.reads().stream()
                 .filter(field -> field.offset() < setter && field.field().owner().equals(stackType)

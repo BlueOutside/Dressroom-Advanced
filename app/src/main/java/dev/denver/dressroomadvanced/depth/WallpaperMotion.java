@@ -94,7 +94,10 @@ final class WallpaperMotion implements Choreographer.FrameCallback {
         interactive = awake;
         showMain = main;
         showSub = sub;
-        if (changed != 0 && notify) DepthEffects.wallpaperMotionChanged(changed);
+        if (changed != 0 && notify) {
+            DepthEffects.wallpaperMotionChanged(changed);
+            GraphicalDepthClient.visibilityChanged();
+        }
     }
 
     static boolean visible(int screen) {

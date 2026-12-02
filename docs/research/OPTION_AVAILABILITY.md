@@ -76,3 +76,5 @@ repair, cancellation before repair, nested delivery without duplication, unrelat
 decoration wrappers, completion/cancellation, hidden targets, custom-grid/scale scope and reset
 to defaults. The revised isolated phone probe and 37 JVM suites passed. The reporting user's
 exact setup still needs a retest; this is not confirmation that their failure is resolved.
+
+Follow-up (2026-12-02): the user confirmed that preview 9 fixed the reporting user's widget taps.

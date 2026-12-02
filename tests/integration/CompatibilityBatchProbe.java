@@ -254,23 +254,23 @@ public final class CompatibilityBatchProbe {
                         Class<?> card = load(provider,
                                 "com.samsung.android.app.facewidget.presentation.NowBarCardViewModel");
                         OneUi95MediaCollapse.mediaProvider(card, OneUi95MediaCollapse.viewModel(provider));
-                        OneUi95MediaState.resolve(provider);
+                        MediaExpansionBinding.resolve(provider);
                         Class<?> page = load(provider,
                                 "com.samsung.android.app.facewidget.pages.clock.FaceWidgetClockPage");
                         String clock = DexSignatures.descriptor(base);
-                        var observer = OneUi95Editor.unique(DexSignatures.find(provider,
-                                        Set.of(OneUi95MediaState.PAGE_LOG)).stream()
+                        var observer = ContractChecks.unique(DexSignatures.find(provider,
+                                        Set.of(MediaExpansionBinding.PAGE_LOG)).stream()
                                 .filter(body -> body.calls().stream().anyMatch(call ->
                                         call.owner().equals(clock) && call.name().equals("setMediaExpanded")))
                                 .toList(), "clock page media observer");
-                        OneUi95MediaState.pageExpanded(observer, DexSignatures.descriptor(page),
+                        MediaExpansionBinding.pageExpanded(observer, DexSignatures.descriptor(page),
                                 clock, provider);
                     });
                     audit.check("beta widget layout completion and active clock", () -> {
                         Class<?> widget = load(provider,
                                 "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController");
-                        OneUi95WidgetRuntime.layout(widget);
-                        OneUi95WidgetRuntime.currentClock(load(provider, OneUi95WidgetRuntime.CLOCK_PAGE));
+                        WidgetLayoutCompletion.layout(widget);
+                        WidgetLayoutCompletion.currentClock(load(provider, WidgetLayoutCompletion.CLOCK_PAGE));
                     });
                     audit.check("beta directional AOD widget blur", () -> {
                         String prefix = "com.samsung.android.app.facewidget.complication.";
@@ -345,7 +345,7 @@ public final class CompatibilityBatchProbe {
                             () -> OneUi80WidgetRuntime.grid(load(provider, WidgetEngine.GRID)));
                     audit.check("8.0 native media clock",
                             () -> {
-                                OneUi95MediaState.resolve(provider);
+                                MediaExpansionBinding.resolve(provider);
                                 OneUi80MediaHooks.clockField(provider, base);
                             });
                 }

@@ -77,11 +77,11 @@ final class OneUi80ClockSeconds {
     }
 
     static Dashboard dashboard(ClassLoader loader) throws ReflectiveOperationException, IOException {
-        var entry = OneUi95Editor.unique(DexSignatures.find(loader, Set.of(DASHBOARD)).stream()
+        var entry = ContractChecks.unique(DexSignatures.find(loader, Set.of(DASHBOARD)).stream()
                 .filter(body -> body.anchors().containsKey(DASHBOARD) && (body.access() & 8) == 0
                         && body.parameters().equals(List.of("Z")) && body.result().equals("V"))
                 .toList(), "8.0 clock dashboard open");
-        var call = OneUi95Editor.unique(entry.calls().stream()
+        var call = ContractChecks.unique(entry.calls().stream()
                 .filter(c -> !c.isStatic() && c.owner().equals(WINDOW_MANAGER)
                         && c.result().equals("Z") && c.parameters().size() == 1)
                 .toList(), "8.0 clock dashboard window");

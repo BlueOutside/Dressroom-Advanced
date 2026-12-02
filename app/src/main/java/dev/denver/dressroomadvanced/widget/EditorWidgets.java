@@ -616,7 +616,6 @@ final class EditorWidgets {
     }
 
     void install(ClassLoader loader) throws ReflectiveOperationException {
-        DepthEffects.watchEditorWallpaper(module, loader);
         try (HookTransaction hooks = new HookTransaction()) {
             Method rebuild = OneUi9WidgetEditor.toolbar(loader);
             hooks.add(
@@ -860,7 +859,7 @@ final class EditorWidgets {
                                         }
                                     })::unhook);
             module.deoptimize(rotate);
-            hooks.commit();
+            module.commitEditorHooks(hooks);
         }
     }
 

@@ -31,13 +31,13 @@ final class OneUi95Aod {
         ClassLoader loader = clock.getClassLoader();
         String clockType = DexSignatures.descriptor(clock);
         try {
-            Method springPolicy = OneUi95Editor.unique(
+            Method springPolicy = ContractChecks.unique(
                     DexSignatures.find(loader, Set.of(springAnchor)).stream()
                             .filter(body -> !Modifier.isStatic(body.access())
                                     && body.result().equals("Z")
                                     && body.parameters().equals(List.of("Ljava/util/ArrayList;", "Z")))
                             .toList(), "clock spring policy").method(loader);
-            return OneUi95Editor.unique(DexSignatures.callers(springPolicy).stream()
+            return ContractChecks.unique(DexSignatures.callers(springPolicy).stream()
                     .filter(body -> body.owner().equals(clockType)
                             && !Modifier.isStatic(body.access()) && body.result().equals("V")
                             && body.parameters().equals(List.of("F", "F", "Z")))
@@ -71,9 +71,9 @@ final class OneUi95Aod {
         var calls = DexSignatures.body(refresh).calls().stream()
                 .filter(call -> call.isStatic() && call.owner().equals(owner)
                         && call.parameters().equals(parameters)).toList();
-        var curve = OneUi95Editor.unique(calls.stream()
+        var curve = ContractChecks.unique(calls.stream()
                 .filter(call -> call.result().equals("[F")).toList(), "directional widget blur curve");
-        var tint = OneUi95Editor.unique(calls.stream()
+        var tint = ContractChecks.unique(calls.stream()
                 .filter(call -> call.result().equals("Ljava/lang/Integer;")).toList(),
                 "directional widget blur tint");
         ClassLoader loader = refresh.getDeclaringClass().getClassLoader();
@@ -84,7 +84,7 @@ final class OneUi95Aod {
             throws ReflectiveOperationException {
         String anchor = "setBackgroundCornerRadius(...)";
         try {
-            return OneUi95Editor.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
+            return ContractChecks.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
                     .filter(body -> Modifier.isStatic(body.access()) && body.result().equals("V")
                             && body.parameters().equals(List.of("Landroid/widget/FrameLayout;",
                                     "Landroid/content/Context;", DexSignatures.descriptor(style),

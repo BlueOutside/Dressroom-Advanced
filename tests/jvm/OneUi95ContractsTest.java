@@ -145,7 +145,7 @@ public final class OneUi95ContractsTest {
     }
 
     // Minimal DEX 041 container builder with two sections sharing one string table in section 1.
-    private static byte[] buildDex041Container(
+    static byte[] buildDex041Container(
             String class0,
             String method0,
             String anchor0,
@@ -420,26 +420,26 @@ public final class OneUi95ContractsTest {
 
     private static void verifySupplierAndWidgetRoot() throws Exception {
         check(
-                WidgetEditorBinding.isZeroArgSupplier(ObfuscatedLazy.class),
+                NativeDependency.isZeroArgSupplier(ObfuscatedLazy.class),
                 "R8 obfuscated single-method Object get() interface must match");
         check(
-                !WidgetEditorBinding.isZeroArgSupplier(NotASupplier.class),
+                !NativeDependency.isZeroArgSupplier(NotASupplier.class),
                 "Multi-method interface must not match supplier");
         check(
-                !WidgetEditorBinding.isZeroArgSupplier(WrongReturnSupplier.class),
+                !NativeDependency.isZeroArgSupplier(WrongReturnSupplier.class),
                 "Non-Object get() interface must not match erased Lazy/Provider supplier");
         check(
-                !WidgetEditorBinding.isZeroArgSupplier(ConcreteSupplier.class),
+                !NativeDependency.isZeroArgSupplier(ConcreteSupplier.class),
                 "Concrete class must not match supplier interface");
 
         FakeWrapper expected = new FakeWrapper();
         check(
-                WidgetEditorBinding.unwrapSupplier(
+                NativeDependency.unwrapSupplier(
                                 new FakePreviewWithObfuscatedLazy(expected), "a", FakeWrapper.class)
                         == expected,
                 "Preferred field 'a' obfuscated Lazy must unwrap cleanly");
         check(
-                WidgetEditorBinding.unwrapSupplier(
+                NativeDependency.unwrapSupplier(
                                 new FakePreviewWithMovedLazy(expected), "a", FakeWrapper.class)
                         == expected,
                 "Moved obfuscated Lazy field must unwrap via fallback scan");
@@ -543,7 +543,7 @@ public final class OneUi95ContractsTest {
         check(
                 "grid90"
                         .equals(
-                                RuntimeWidgetHooks.resolveControllerMember(
+                                NativeDependency.member(
                                         c90,
                                         "complicationGridUIController",
                                         "complicationGridUIControllerProvider")),
@@ -551,7 +551,7 @@ public final class OneUi95ContractsTest {
         check(
                 "aod90"
                         .equals(
-                                RuntimeWidgetHooks.resolveControllerProvider(
+                                NativeDependency.provided(
                                         c90, "aodDataManager", "aodDataManagerProvider")),
                 "9.0 aodDataManager provider must unwrap");
 
@@ -559,7 +559,7 @@ public final class OneUi95ContractsTest {
         check(
                 "grid95"
                         .equals(
-                                RuntimeWidgetHooks.resolveControllerMember(
+                                NativeDependency.member(
                                         c95,
                                         "complicationGridUIController",
                                         "complicationGridUIControllerProvider")),
@@ -567,7 +567,7 @@ public final class OneUi95ContractsTest {
         check(
                 "clock95"
                         .equals(
-                                RuntimeWidgetHooks.resolveControllerMember(
+                                NativeDependency.member(
                                         c95,
                                         "keyguardClockProvider",
                                         "keyguardClockProviderProvider")),
@@ -575,7 +575,7 @@ public final class OneUi95ContractsTest {
         check(
                 "aod95"
                         .equals(
-                                RuntimeWidgetHooks.resolveControllerProvider(
+                                NativeDependency.provided(
                                         c95, "aodDataManager", "aodDataManagerProvider")),
                 "9.5 aodDataManagerProvider must unwrap");
     }

@@ -90,7 +90,7 @@ public final class Scan {
         Files.write(Path.of(args[3]), out);
     }
 
-    private static List<DexBackedDexFile> dexSections(byte[] bytes) {
+    static List<DexBackedDexFile> dexSections(byte[] bytes) {
         if (bytes.length < 120) {
             return List.of(new DexBackedDexFile(Opcodes.getDefault(), bytes));
         }

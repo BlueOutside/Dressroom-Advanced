@@ -376,9 +376,9 @@ final class WidgetEditorBinding {
         } catch (ClassNotFoundException | NoSuchFieldException newerSupplier) {
             var providers = java.util.Arrays.stream(metricsRepo.getClass().getDeclaredFields())
                     .filter(field -> !java.lang.reflect.Modifier.isStatic(field.getModifiers())
-                            && isZeroArgSupplier(field.getType()))
+                            && NativeDependency.isZeroArgSupplier(field.getType()))
                     .toList();
-            providerField = OneUi95Editor.unique(providers, "widget sizing provider");
+            providerField = ContractChecks.unique(providers, "widget sizing provider");
             providerField.setAccessible(true);
         }
         Object provider = providerField.get(metricsRepo);
@@ -579,75 +579,8 @@ final class WidgetEditorBinding {
                 owner, "n", entity(owner.getClass().getClassLoader(), "item.widget.WidgetData"));
     }
 
-    static boolean isZeroArgSupplier(Class<?> type) {
-        if (type == null || !type.isInterface()) return false;
-        Method[] methods = type.getMethods();
-        if (methods.length != 1) return false;
-        Method m = methods[0];
-        return m.getName().equals("get")
-                && m.getParameterCount() == 0
-                && m.getReturnType() == Object.class;
-    }
-
-    static Object unwrapSupplier(Object owner, String preferredField, Class<?> expectedValue)
-            throws ReflectiveOperationException {
-        if (preferredField != null) {
-            try {
-                java.lang.reflect.Field f = owner.getClass().getDeclaredField(preferredField);
-                if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
-                    f.setAccessible(true);
-                    Object raw = f.get(owner);
-                    if (raw != null) {
-                        if (expectedValue.isInstance(raw)) return raw;
-                        if (isZeroArgSupplier(f.getType())) {
-                            Object supplied = Reflect.call(raw, "get");
-                            if (expectedValue.isInstance(supplied)) return supplied;
-                        }
-                    }
-                }
-            } catch (ReflectiveOperationException ignored) {
-            }
-        }
-        Object matched = null;
-        for (java.lang.reflect.Field f : owner.getClass().getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive())
-                continue;
-            f.setAccessible(true);
-            Object raw = f.get(owner);
-            if (raw == null) continue;
-            Object candidate = null;
-            if (expectedValue.isInstance(raw)) {
-                candidate = raw;
-            } else if (isZeroArgSupplier(f.getType())) {
-                try {
-                    Object supplied = Reflect.call(raw, "get");
-                    if (expectedValue.isInstance(supplied)) candidate = supplied;
-                } catch (ReflectiveOperationException ignored) {
-                }
-            }
-            if (candidate != null) {
-                if (matched != null && matched != candidate) {
-                    throw new NoSuchFieldException(
-                            "Ambiguous supplier for "
-                                    + expectedValue.getName()
-                                    + " on "
-                                    + owner.getClass().getName());
-                }
-                matched = candidate;
-            }
-        }
-        if (matched == null) {
-            throw new NoSuchFieldException(
-                    "Missing supplier for "
-                            + expectedValue.getName()
-                            + " on "
-                            + owner.getClass().getName());
-        }
-        return matched;
-    }
-
     Object grid(Object owner) throws ReflectiveOperationException {
-        Object wrapper = unwrapSupplier(owner, "a", getGrid.getDeclaringClass());
+        Object wrapper = NativeDependency.unwrapSupplier(owner, "a", getGrid.getDeclaringClass());
         return getGrid.invoke(wrapper);
     }
 

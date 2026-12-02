@@ -95,6 +95,17 @@ public final class SettingsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String argument, Bundle extras) {
+        if (RuntimeDiagnostics.READ.equals(method)) {
+            if (Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException("Private capability report");
+            return RuntimeDiagnostics.read(getContext());
+        }
+        if (RuntimeDiagnostics.WRITE.equals(method)) {
+            if(extras==null)throw new IllegalArgumentException("Missing observation");
+            String[] packages=getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
+            if(packages==null || !RuntimeDiagnostics.allowed(extras.getString("role",""),new java.util.HashSet<>(Arrays.asList(packages))))
+                throw new SecurityException("Unsupported capability reporter");
+            return RuntimeDiagnostics.store(getContext(),extras);
+        }
         if (GraphicalDepthBroker.REGISTER.equals(method) || GraphicalDepthBroker.REMOVE.equals(method)) {
             String[] packages = getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
             if (packages == null || !java.util.Arrays.asList(packages).contains("com.samsung.android.wallpaper.live"))

@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="status_title">Status</string>
+    <string name="status_loading">Checking versions and recorded capabilities…</string>
+    <string name="status_copy">Copy diagnostic report</string>
+    <string name="status_copy_summary">Versions and capability observations. Nothing is uploaded.</string>
+    <string name="status_refresh">Refresh</string>
+    <string name="status_footer">Open the editor and lockscreen to collect observations. Library presence does not guarantee successful initialization. Reports exclude wallpaper paths, images, serials and logs.</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
     <string name="module_description">Your lockscreen, your way!</string>
     <string name="diy_nowbar_setting_title">DIY Now Bar</string>

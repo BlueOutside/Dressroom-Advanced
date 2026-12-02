@@ -53,13 +53,17 @@ final class VideoDepthTimeline {
     }
 
     static Frame compress(int ptsMs, int left, int top, int width, int height, byte[] alpha) {
+        return compress(ptsMs, left, top, width, height, alpha, alpha.length);
+    }
+
+    static Frame compress(int ptsMs, int left, int top, int width, int height, byte[] alpha, int length) {
         if (width < 0 || height < 0 || (long) width * height > MAX_PIXELS
-                || alpha.length != (long) width * height)
+                || length != (long) width * height || length > alpha.length)
             throw new IllegalArgumentException("Invalid video alpha size");
-        if (alpha.length == 0) return new Frame(ptsMs, 0, 0, 0, 0, new byte[0]);
+        if (length == 0) return new Frame(ptsMs, 0, 0, 0, 0, new byte[0]);
         Deflater deflater = new Deflater(Deflater.BEST_SPEED);
         try {
-            deflater.setInput(alpha);
+            deflater.setInput(alpha, 0, length);
             deflater.finish();
             ByteArrayOutputStream output = new ByteArrayOutputStream();
             byte[] chunk = new byte[16_384];

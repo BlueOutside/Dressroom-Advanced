@@ -36,6 +36,7 @@ jobs:
         run: |
           ./scripts/check-repository.ps1
           ./scripts/check-layout.ps1
+          python scripts/check-shims.py
           python scripts/compatibility-inventory.py --check
           python scripts/dev-version.py --self-test
           python scripts/check-translations.py --self-test

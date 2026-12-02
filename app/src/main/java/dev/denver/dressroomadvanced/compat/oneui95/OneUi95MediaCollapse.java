@@ -21,7 +21,7 @@ final class OneUi95MediaCollapse {
                     observerOwners.add(member.owner());
             }
         }
-        var constructor = OneUi95Editor.unique(
+        var constructor = ContractChecks.unique(
                 DexSignatures.find(loader, Set.of("getNowBarMediaExpandStateUseCaseProvider"))
                         .stream().filter(body -> body.name().equals("<init>")
                                 && observerOwners.contains(body.owner()))
@@ -33,7 +33,7 @@ final class OneUi95MediaCollapse {
             throws ReflectiveOperationException, IOException {
         String cardType = DexSignatures.descriptor(card);
         String modelType = DexSignatures.descriptor(model);
-        var body = OneUi95Editor.unique(DexSignatures.find(card.getClassLoader(),
+        var body = ContractChecks.unique(DexSignatures.find(card.getClassLoader(),
                 Set.of("hideMediaOutputView: MediaOutput already hide")).stream()
                 .filter(method -> method.owner().equals(cardType)
                         && method.parameters().equals(List.of("Z")) && method.result().equals("V")

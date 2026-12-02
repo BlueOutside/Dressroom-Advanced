@@ -923,3 +923,23 @@ callback classes were not renamed wholesale.
 named anchors: `SubLauncherLockIconView`, `SubLauncherBouncerIconView`(LottieAnimationView),
 `BouncerAnimationUtilsKt`, `ISubLauncherLockIcon`, layout `sub_launcher_lock_icon.xml`
 (lottie `lock_icon_large_screen.json`), drawables `lock_ic_lock_mtrl_*`. See HIDDEN_FEATURES.md.
+
+## Depth lifecycle / blur-state collector pass (2026-12-02)
+
+JADX MCP on AOD 8.9.66.1; names are analysis aliases, not production lookup strings.
+
+| Raw class | Alias | Fields renamed | Verified role |
+|---|---|---|---|
+| `aod.fl7` | `SubLauncherEditBlurStateCollector` | `f10178o` → `presentMode`, `f10179p` → `editProgress`, `f10180q` → `blurController` | Combines PresentMode with edit fraction and updates the EDIT_MODE_ANIMATING blocker/debouncer. |
+| `aod.cl7` | `SubLauncherBooleanBlurStateCollector` | `f5195o` → `collectorKind`, `f5196p` → `stateValue`, `f5197q` → `blurController` | Shared boolean collector for screen/flex/blur-enabled/frame/profile/default-page state. |
+| `aod.dl7` | `SubLauncherFractionBlurStateCollector` | `f7085o` → `collectorKind`, `f7086p` → `fraction`, `f7087q` → `blurController` | Shared fraction collector for doze/unlock alpha/pinch/quick-panel state. |
+
+Rechecked xrefs: CombinedBlurStrategy.clearBlur is invoked from ClockBlurPropertyDelegate
+and AbsClockView.onDetachedFromWindow, outside its applyBlur scope. The native global-layout
+listener rebuilds/submits blur on an isShown false→true change; it is not evidence that a
+background window remains visible. See GRAPHICAL_WALLPAPER_DEPTH.md for the module corrections.
+
+Additional doze pass: AbsClockView raw `j0` (JADX `mo16935j0`) →
+`refreshPaletteFromStyle`, verified by the `refreshColor:` body and its custom/adaptive/preset
+palette switch. `setDozeAmount(float)` calls it at both endpoints and blends the current
+lockscreen/AOD palettes between them. The public setter remains the runtime hook contract.

@@ -5,7 +5,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Set;
 
-final class OneUi95MediaState {
+final class MediaExpansionBinding {
     static final String PAGE_LOG = "onMediaExpandStateChanged() mIsMediaExpanded: ";
     private static final String MEDIA_BLUR_LOG = "animateBlur isExpand=";
 
@@ -33,7 +33,7 @@ final class OneUi95MediaState {
                 .filter(call -> call.owner().equals(clock) && call.name().equals("setMediaExpanded"))
                 .findFirst().orElseThrow(() -> new NoSuchMethodException("Page media setter"))
                 .offset();
-        var field = OneUi95Editor.unique(body.reads().stream()
+        var field = ContractChecks.unique(body.reads().stream()
                 .filter(read -> read.offset() > log && read.offset() < setter
                         && read.field().owner().equals(page) && read.field().type().equals("Z"))
                 .map(DexSignatures.Read::field).distinct()

@@ -16,7 +16,7 @@ record OneUi95ClockPlacement(
         String anchor = "getClockView use cached clock - ";
         String view = "Lcom/samsung/android/uniform/widget/clock/AbsClockView;";
         String font = "Lcom/samsung/android/clockpack/plugins/clock/ClockFontData;";
-        return OneUi95Editor.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
+        return ContractChecks.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
                 .filter(body -> body.parameters().equals(List.of("Ljava/util/List;", "I"))
                         && body.result().equals(view)
                         && body.calls().stream().anyMatch(call -> call.name().equals("setFontType")
@@ -34,14 +34,14 @@ record OneUi95ClockPlacement(
         String info = "Lcom/samsung/android/clockpack/plugins/clock/ClockInfo;";
         Set<String> anchors = Set.of("getFontHeights: from WallpaperDataBundle (size=",
                 "getFontHeights: from ClockItem (size=");
-        var body = OneUi95Editor.unique(DexSignatures.find(loader, anchors).stream()
+        var body = ContractChecks.unique(DexSignatures.find(loader, anchors).stream()
                 .filter(candidate -> candidate.owner().equals(owner)
                         && candidate.result().equals(config)
                         && candidate.parameters().equals(List.of(
                                 "Lcom/android/systemui/plugins/aod/PluginAOD$UICallback;"))
                         && candidate.anchors().keySet().containsAll(anchors)).toList(),
                 "AOD clock configuration");
-        var clockInfo = OneUi95Editor.unique(body.writes().stream()
+        var clockInfo = ContractChecks.unique(body.writes().stream()
                 .map(DexSignatures.Write::field).distinct().filter(field -> field.type().equals(info))
                 .toList(), "AOD clock info");
         String carrier = clockInfo.owner();
@@ -57,7 +57,7 @@ record OneUi95ClockPlacement(
                         && call.owner().equals("Lcom/samsung/android/sdk/aodservice/entities/font/Font;"))
                 .findFirst().orElseThrow(() -> new NoSuchMethodException("AOD font path read"))
                 .offset();
-        var fontIndex = OneUi95Editor.unique(body.writes().stream()
+        var fontIndex = ContractChecks.unique(body.writes().stream()
                 .filter(write -> write.offset() > fontTypeCall && write.offset() < fontPathCall
                         && write.field().owner().equals(carrier) && write.field().type().equals("I"))
                 .map(DexSignatures.Write::field).distinct().toList(), "AOD preset font index");

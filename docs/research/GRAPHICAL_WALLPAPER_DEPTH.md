@@ -261,3 +261,67 @@ Validation: signed build, 37 JVM suites and isolated Android graphics tests. Gra
 **User validation:** on preview 12, after moving/throwing Basketball, the user confirmed "NOW ITS SMOOTH". The independent ready-before-draw handoff is the confirmed visible improvement; the earlier faster decoder/high-category request alone had not resolved the complaint. This is a subjective end-to-end check on the connected S26 Ultra, not certification of every pack/provider/device or an exact 120 FPS measurement. The editor reader logged no graphical frame/cadence exceptions during the final check. No further pacing change was made after that confirmation.
 
 The platform frame-rate request follows the public [Android adaptive refresh-rate API](https://developer.android.com/develop/ui/views/animations/adaptive-refresh-rate). It remains a best-effort lease, not a claim that every OEM honors it or that a ViewGroup request propagates to child views. The successful user check above validates the handoff change, not a specific display-rate override.
+
+## Depth lifecycle and shared blur ownership (2026-12-02)
+
+Reference JADX MCP: AOD 8.9.66.1, Android 17. Rechecked CombinedBlurStrategy,
+ClockBlurStateMachine, the global-layout listener and the property delegate. Xrefs to
+CombinedBlurStrategy.clearBlur identify the property delegate and AbsClockView detach path.
+Those clears occur outside the applyBlur render scope; a render-scoped observer alone cannot
+invalidate their cached dynamic clip. The state machine also distinguishes motion from actual
+visibility, profile, bouncer and page blockers. This pass retains those native decisions.
+
+Confirmed integration gaps and changes:
+
+- Graphic sampling now requires an attached/shown target, a visible window, an active display,
+  and (at runtime) an unsuppressed wallpaper/depth target. View.isShown alone misses background
+  Activity windows. A hidden/suppressed target retains its subscription for resumption but has
+  no pixel-read requests; its main-thread eligibility check backs off to 250 ms. The worker
+  stops and releases mappings/buffers when no requests remain. This is not a claim of zero
+  maintenance callbacks or a measured battery saving.
+- Removing a subscription/cancelling a scan schedules a prompt eligibility update, including
+  from settled AOD. Screen/settings/doze/media changes also wake that check. The existing
+  2 ms independent sampling and ready-before-draw presentation remain for active scenes;
+  settled visible AOD keeps its 250 ms sampling. Publisher heartbeats stop with requests;
+  the existing producer lease still controls when extra GPU coverage stops.
+- A stationary or empty last frame is replayed when a clock/widget binds. Previously it
+  could keep its initial seed until the next changed native frame. Empty frames now replace
+  cached drawable frames as well. A newly detected editor profile keeps its fold-screen key.
+- VideoDepthBlur tracks the latest actual submission owning each shared native surface.
+  Outgoing clock instances cannot reclip or unhide a surface taken over by another clock,
+  including a new clock without depth. Native null submissions invalidate the owner even
+  outside the render scope. Cleanup/source replacement undoes only depth-owned INVISIBLE;
+  native GONE and hidden parents remain authoritative. This addresses concrete ownership
+  failures; it does not certify every previously reported idle/minute/animation symptom fixed.
+
+Static-photo detection quality, video-bake quality, native glyph geometry, foreground selection,
+mask resolution and the mesh/readback implementation are unchanged. GraphicalDepthClient's
+malformed CRCRLF line endings were normalized while editing it.
+
+Offline checks used the existing clock-ownership rules on seven provider APKs: 8.0 AOD
+8.9.15.50 / Clock Style 8.9.15.39, 8.5 AOD 8.9.36.23 / Clock Style 8.9.35.60,
+9.0 AOD 8.9.66.1 / Clock Style 8.9.65.92, and 9.5 AOD 8.9.81.55. All have the
+base/doze contract. Missing native glass/media contracts on 8.0 are expected. The old retry
+log anchor is absent on 9.5; its existing shim explicitly accepts the synchronous success/empty
+submission anchors instead. This pass adds no new obfuscated runtime lookup or native hook.
+Editor-blur checks also covered Dressroom 2.9.10.46, 2.9.60.50, 3.0.10.38 and 3.0.50.60.
+The structural setting-gate and callback matches are unique on 8.5/9.0/9.5; a bare
+isClockBlurAvailable name has multiple matches and must not be used alone. 8.0 lacks these
+native clock-glass entries. Scan outputs: ignored .build/depth-lifecycle-audit and
+.build/depth-lifecycle-editor-audit. These are bytecode-contract checks, not device certification.
+
+Validation: 37 JVM suites passed. The isolated Activity on the S26 Ultra passed real Canvas
+alpha/hole checks, fake-endpoint covered-host restoration, native clear outside render scope,
+shared-host takeover, preservation of native GONE, hidden-window eligibility and unchanged/empty
+frame replay. Shared-memory sampling still advanced independently of display ticks and released
+its channel on idle. All eight real graphical packs passed cropped/full alpha equivalence,
+opacity clearing and GL-state restoration. The fake blur endpoint does not test compositor
+pixels or the framework's hidden copy constructor. No wallpaper/profile was applied.
+Visual idle/minute continuity, player return, AOD wallpaper-off and save/reopen still require
+confirmation in the hooked apps after loading this preview.
+
+Deployment: 3.0.1-depth-lifecycle-preview1 (30001028) installed on the connected S26 Ultra;
+Dressroom/SystemUI reloaded once. Focused startup output confirmed Continuous native clock blur
+installed and editor/runtime video-depth synchronization hooks. The wallpaper publisher was not
+restarted, no Apply was performed, and the isolated probe app was removed. Visual confirmation
+remains separate from these startup/test results.

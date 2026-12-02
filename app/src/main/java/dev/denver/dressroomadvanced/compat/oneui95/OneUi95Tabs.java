@@ -13,7 +13,7 @@ final class OneUi95Tabs {
         ClassLoader loader = strip.getClassLoader();
         String owner = DexSignatures.descriptor(strip);
         try {
-            Method create = OneUi95Editor.unique(Arrays.stream(strip.getDeclaredMethods())
+            Method create = ContractChecks.unique(Arrays.stream(strip.getDeclaredMethods())
                     .filter(method -> !Modifier.isStatic(method.getModifiers())
                             && method.getParameterCount() == 0
                             && method.getReturnType().getPackageName().equals(strip.getPackageName())
@@ -24,7 +24,7 @@ final class OneUi95Tabs {
             create.setAccessible(true);
             Class<?> tab = create.getReturnType();
             Method text = NativeContract.findMethod(tab, null, void.class, CharSequence.class);
-            Class<?> listener = OneUi95Editor.unique(Arrays.stream(strip.getDeclaredMethods())
+            Class<?> listener = ContractChecks.unique(Arrays.stream(strip.getDeclaredMethods())
                     .filter(method -> method.getName().equals("setOnTabSelectedListener")
                             && method.getParameterCount() == 1)
                     .map(method -> method.getParameterTypes()[0])
@@ -34,7 +34,7 @@ final class OneUi95Tabs {
                     .toList(), "TabLayout listener");
             Method listenerSetter = NativeContract.method(strip, "setOnTabSelectedListener",
                     void.class, listener);
-            Method listen = OneUi95Editor.unique(DexSignatures.body(listenerSetter).calls().stream()
+            Method listen = ContractChecks.unique(DexSignatures.body(listenerSetter).calls().stream()
                     .filter(call -> call.owner().equals(owner) && !call.isStatic()
                             && call.result().equals("V")
                             && call.parameters().equals(List.of(DexSignatures.descriptor(listener)))
@@ -61,9 +61,9 @@ final class OneUi95Tabs {
             }
             if (add == null) throw new NoSuchMethodException("Missing tab insertion");
 
-            DexSignatures.Body open = OneUi95Editor.openBody(loader, null);
-            int before = OneUi95Editor.call(open, owner, "setTabTextColors").offset();
-            Method style = OneUi95Editor.unique(open.calls().stream()
+            DexSignatures.Body open = EditorPanelSignatures.openBody(loader, null);
+            int before = ContractChecks.firstCall(open, owner, "setTabTextColors").offset();
+            Method style = ContractChecks.unique(open.calls().stream()
                     .filter(call -> call.offset() < before && call.owner().equals(owner)
                             && call.parameters().isEmpty() && call.result().equals("V")
                             && !call.isStatic()).toList(), "native sub-tab style").method(loader);
