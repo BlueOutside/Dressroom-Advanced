@@ -12,11 +12,14 @@ import java.util.WeakHashMap;
 
 /** A drawn child can extend beyond Samsung's original parent hit rectangle after free placement. */
 final class WidgetTouchBounds {
-    private static final Map<View, WeakReference<View>> gestures = new WeakHashMap<>();
-    private static final Map<View, Boolean> adjusted = new WeakHashMap<>();
+    private static final Map<View, WeakReference<View>> gestures =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, Boolean> adjusted =
+            java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Delivery> delivery = new ThreadLocal<>();
     private static final java.util.Set<Class<?>> monitoredHosts =
-            java.util.Collections.newSetFromMap(new WeakHashMap<>());
+            java.util.Collections.synchronizedSet(
+                    java.util.Collections.newSetFromMap(new WeakHashMap<>()));
 
     private static final class Delivery {
         final Delivery parent;
@@ -124,14 +127,16 @@ final class WidgetTouchBounds {
 
     private static boolean active(View root) {
         if (WidgetPlacement.isCustomPlacement(root)) return true;
-        if (adjusted.isEmpty()) return false;
-        for (View view = root; view != null;
-                view = view.getParent() instanceof View parent ? parent : null)
-            if (adjusted.containsKey(view)) return true;
-        for (View child : adjusted.keySet())
-            for (View view = child; view != null;
+        synchronized (adjusted) {
+            if (adjusted.isEmpty()) return false;
+            for (View view = root; view != null;
                     view = view.getParent() instanceof View parent ? parent : null)
-                if (view == root) return true;
+                if (adjusted.containsKey(view)) return true;
+            for (View child : adjusted.keySet())
+                for (View view = child; view != null;
+                        view = view.getParent() instanceof View parent ? parent : null)
+                    if (view == root) return true;
+        }
         return false;
     }
 
@@ -148,7 +153,8 @@ final class WidgetTouchBounds {
         WeakReference<View> reference = gestures.get(root);
         if (reference == null) return null;
         View target = reference.get();
-        if (target == null || !active(root) || !visibleWithin(target, root)) {
+        if (target == null || !active(root) || !visibleWithin(target, root)
+                || WidgetMediaOcclusion.active(target)) {
             cancel(root, event);
             return false;
         }

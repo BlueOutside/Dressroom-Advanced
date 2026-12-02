@@ -566,6 +566,8 @@ final class RuntimeWidgetHooks {
             DepthEffects.setDozing(root, false);
             WidgetMediaOcclusion.forget(root);
             DepthEffects.applyWidgetRoot(root, false, null);
+            DepthEffects.bindVideoTrack(root, null);
+            GraphicalDepthClient.bind(root, null, false);
             WidgetDepthBlur.blur(root, false);
             WidgetPlacement.clear(root);
         }
@@ -615,6 +617,8 @@ final class RuntimeWidgetHooks {
                     DepthEffects.setDozing(previous, false);
                     WidgetMediaOcclusion.forget(previous);
                     DepthEffects.applyWidgetRoot(previous, false, null);
+                    DepthEffects.bindVideoTrack(previous, null);
+                    GraphicalDepthClient.bind(previous, null, false);
                     WidgetDepthBlur.blur(previous, false);
                     WidgetPlacement.clear(previous);
                 }
@@ -711,12 +715,16 @@ final class RuntimeWidgetHooks {
                 boolean hideOnAod = WidgetPreferences.depthOffAod(widgets, state.depthProfile);
                 DepthEffects.applyWidgetRoot(
                         root, enabled, WidgetPreferences.mask(widgets, state.depthProfile), hideOnAod);
+                DepthEffects.bindVideoTrack(root, enabled ? videoTrack(widgets, state.depthProfile) : null);
                 GraphicalDepthClient.bind(root, graphicalProfile(widgets, state.depthProfile), enabled);
             } else {
                 state.type = state.font = -1;
                 state.fontPath = "";
                 state.depthProfile = null;
+                state.loaded = false;
                 DepthEffects.applyWidgetRoot(root, false, null);
+                DepthEffects.bindVideoTrack(root, null);
+                GraphicalDepthClient.bind(root, null, false);
             }
             DepthEffects.setDozing(root, state.dozing || state.aodRequested);
             WidgetDepthBlur.blur(root, widgets.getBoolean("blurOff"));
@@ -858,6 +866,7 @@ final class RuntimeWidgetHooks {
                 boolean hideOnAod = WidgetPreferences.depthOffAod(settings, state.depthProfile);
                 byte[] mask = WidgetPreferences.mask(settings, state.depthProfile);
                 DepthEffects.applyWidgetRoot(root, enabled, mask, hideOnAod);
+                DepthEffects.bindVideoTrack(root, enabled ? videoTrack(settings, state.depthProfile) : null);
                 GraphicalDepthClient.bind(root, graphicalProfile(settings, state.depthProfile), enabled);
                 DepthEffects.setDozing(root, state.dozing || state.aodRequested);
                 boolean ready = mask != null;
@@ -884,6 +893,8 @@ final class RuntimeWidgetHooks {
                 state.depthProfile = null;
                 state.depthEnabled = state.maskReady = false;
                 DepthEffects.applyWidgetRoot(root, false, null);
+                DepthEffects.bindVideoTrack(root, null);
+                GraphicalDepthClient.bind(root, null, false);
             }
         }
         state.loaded = depthLoaded;
@@ -955,6 +966,12 @@ final class RuntimeWidgetHooks {
 
     private static Bundle graphicalProfile(Bundle widgets, Bundle clock) {
         return widgets != null && !widgets.getString(DepthMetadata.GRAPHICAL, "").isEmpty() ? widgets : clock;
+    }
+
+    private static byte[] videoTrack(Bundle widgets, Bundle clock) {
+        byte[] track = widgets == null ? null : widgets.getByteArray(DepthMetadata.VIDEO_TRACK);
+        if (track != null && track.length > 0) return track;
+        return clock == null ? null : clock.getByteArray(DepthMetadata.VIDEO_TRACK);
     }
 
     private static Method zeroArgMethod(Object target, String name) {

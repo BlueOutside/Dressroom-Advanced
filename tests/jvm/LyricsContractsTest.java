@@ -413,6 +413,21 @@ public final class LyricsContractsTest {
             cache.clear();
             check(cache.getCacheInfo().trackCount() == 0, "Cache count after clear should be 0");
             check(cache.get("Artist1", "Track1") == null, "Get after clear should return null");
+
+            // Overflow beyond MAX_ENTRIES (500) must trim to 90% instead of wiping every entry.
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < 502; i++) {
+                File f = new File(tempDir, String.format("entry_%04d.json", i));
+                Files.writeString(f.toPath(), "{}");
+                f.setLastModified(now - (600L - i) * 1000L);
+            }
+            cache.put(new LyricsEntry("NewestArtist", "NewestTrack", "", 180000L,
+                    "[00:01.00]Survives", "Survives", "lrclib", now, false));
+            int afterCount = cache.getCacheInfo().trackCount();
+            check(afterCount >= 400 && afterCount <= 455,
+                    "Count eviction must retain ~90% of entries instead of wiping all, got " + afterCount);
+            check(cache.get("NewestArtist", "NewestTrack") != null,
+                    "Newest cached entry must survive LRU eviction");
         } finally {
             File[] files = tempDir.listFiles();
             if (files != null) for (File f : files) f.delete();

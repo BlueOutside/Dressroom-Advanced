@@ -231,6 +231,12 @@ public final class ReleaseVersionTest {
                 relaunch.indexOf("com.samsung.android.app.dressroom")
                         < relaunch.indexOf("com.android.systemui"),
                 "relaunchCommand kills dressroom before systemui");
+        check(
+                !relaunch.contains("awk") && !relaunch.contains("<<"),
+                "relaunchCommand must use pure POSIX shell without awk or heredocs");
+        check(
+                relaunch.contains("elif kill -0 \"$pid\""),
+                "relaunchCommand must verify pid is still alive before SIGKILL escalation");
         check(UpdateProcessRelaunch.needsReload(1000, 2000, 0, false),
                 "External installation is ignored without an in-app flag");
         check(UpdateProcessRelaunch.needsReload(1000, 2000, 1000, true),

@@ -75,8 +75,15 @@ final class NowBarStackBinding {
     static final class StackState {
         private static final String VIEW_MODE =
                 "com.samsung.android.app.facewidget.common.NowBarConstants$Companion$ViewMode";
-        private static final java.util.Map<Class<?>, StackState> CACHE =
-                java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+        private static final ClassValue<java.util.concurrent.atomic.AtomicReference<StackState>>
+                CACHE =
+                        new ClassValue<>() {
+                            @Override
+                            protected java.util.concurrent.atomic.AtomicReference<StackState>
+                                    computeValue(Class<?> type) {
+                                return new java.util.concurrent.atomic.AtomicReference<>();
+                            }
+                        };
 
         final Method expanded;
         final Method settingOpen;
@@ -98,7 +105,8 @@ final class NowBarStackBinding {
         }
 
         static StackState of(Class<?> root) throws ReflectiveOperationException {
-            StackState cached = CACHE.get(root);
+            var slot = CACHE.get(root);
+            StackState cached = slot.get();
             if (cached != null) return cached;
             StackState resolved;
             try {
@@ -110,8 +118,8 @@ final class NowBarStackBinding {
                         new NoSuchMethodException("Now Bar stack state: " + root.getName())
                                 .initCause(error);
             }
-            CACHE.put(root, resolved);
-            return resolved;
+            slot.compareAndSet(null, resolved);
+            return slot.get();
         }
 
         private static StackState resolve(Class<?> root) throws ReflectiveOperationException {

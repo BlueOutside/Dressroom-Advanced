@@ -40,14 +40,24 @@ final class ClockBlurContinuity {
         else submittingManager.set(previous);
     }
 
+    static boolean isBackgroundRevealing(Object manager) {
+        if (manager == null) return false;
+        AlphaContract contract = alphaContracts.get(manager.getClass());
+        if (contract == null || contract.revealAnimator == null) return false;
+        try {
+            return contract.revealAnimator.get(manager) instanceof ValueAnimator reveal
+                    && reveal.isRunning();
+        } catch (IllegalAccessException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
     static boolean isRevealing(Object manager) {
+        if (isBackgroundRevealing(manager)) return true;
         if (manager == null) return false;
         AlphaContract contract = alphaContracts.get(manager.getClass());
         if (contract == null) return false;
         try {
-            if (contract.revealAnimator != null
-                    && contract.revealAnimator.get(manager) instanceof ValueAnimator reveal
-                    && reveal.isRunning()) return true;
             if (contract.dashboardAnimator != null
                     && contract.dashboardAnimator.get(manager) instanceof ValueAnimator dash
                     && dash.isRunning()) return true;
@@ -214,7 +224,7 @@ final class ClockBlurContinuity {
                     || !Boolean.TRUE.equals(binding.enabled.invoke(manager))) return false;
             Object strategy = binding.strategy.get(manager);
             if (strategy == null || !(owner.host.invoke(strategy) instanceof View host)
-                    || !host.isShown() || host.getAlpha() <= 0f) return false;
+                    || !host.isShown() || MediaBlurHost.requestedAlpha(host) <= 0f) return false;
             return EditorBlurCapture.readySurface(host)
                     || (BlurAppearance.hasWindowDrawable(host)
                         && host.getBackground().getAlpha() > 0

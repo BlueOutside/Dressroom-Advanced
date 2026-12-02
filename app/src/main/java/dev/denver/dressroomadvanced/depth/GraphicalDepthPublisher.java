@@ -82,6 +82,10 @@ final class GraphicalDepthPublisher {
                             session = publisher.new Session(model, identity);
                             publisher.sessions.put(owner, session);
                         }
+                    } else if (session != null) {
+                        session.close();
+                        publisher.sessions.remove(owner);
+                        session = null;
                     }
                 } catch (Exception error) { DressroomModule.note("Graphical depth session unavailable", error); }
                 if (session == null) publisher.drawing.remove(); else publisher.drawing.set(session);
@@ -111,8 +115,10 @@ final class GraphicalDepthPublisher {
         Context context = (Context) fieldByType(renderer.getClass(), Context.class).get(renderer);
         boolean preview = (boolean) engine.getClass().getMethod("isPreview").invoke(engine);
         int source = (int) engine.getClass().getMethod("getSourceWhich").invoke(engine);
-        int which = (source & 16) != 0 ? 18 : 2;
         WallpaperManager manager = WallpaperManager.getInstance(context);
+        int lockWhich = (source & ~3) | 2;
+        boolean servesLock = preview || (source & 2) != 0 || manager.getWallpaperId(lockWhich) < 0;
+        int which = (source & 16) != 0 ? (servesLock ? 18 : 17) : (servesLock ? 2 : 1);
         int requested = (source & ~3) | ((source & 2) != 0 ? 2 : 1);
         int wallpaper = preview ? -1 : manager.getWallpaperId(requested);
         if (!preview && wallpaper < 0 && (requested & 2) != 0) wallpaper = manager.getWallpaperId((requested & ~3) | 1);
@@ -147,7 +153,15 @@ final class GraphicalDepthPublisher {
                     scene = GraphicalDepthScene.read(path, (identity.which & 16) != 0);
                 }
                 if (memory == null || w != width || h != height) {
-                    if (memory != null) { GraphicalDepthPacket.invalidate(data); SharedMemory.unmap(data); memory.close(); }
+                    if (memory != null) {
+                        GraphicalDepthPacket.invalidate(data);
+                        SharedMemory.unmap(data);
+                        SharedMemory oldMemory = memory;
+                        memory = null;
+                        data = null;
+                        // Close after any queued register() Binder call on the FIFO exchange thread finishes.
+                        exchange.execute(oldMemory::close);
+                    }
                     width = w; height = h; registered = false; registerAt = 0; bufferGeneration++;
                     memory = SharedMemory.create("Dressroom-graphical-coverage", GraphicalDepthPacket.bytes(w, h));
                     data = memory.mapReadWrite().order(ByteOrder.nativeOrder());
@@ -160,7 +174,9 @@ final class GraphicalDepthPublisher {
                     return;
                 }
                 if (gpu == null) gpu = new GraphicalDepthGpu(loader, scene, instanceField.get(model));
-                int sequence = GraphicalDepthPacket.begin(data);
+                int nowMs = (int) now;
+                if (nowMs == 0) nowMs = 1;
+                int sequence = GraphicalDepthPacket.begin(data, nowMs);
                 if (sequence == 0) return; // Reader copying pixels: never wait on the wallpaper GL thread.
                 ByteBuffer pixels = data.duplicate(); pixels.position(GraphicalDepthPacket.HEADER);
                 GraphicalDepthBounds.Box region = gpu.capture(batch, w, h, pixels.slice());
@@ -181,7 +197,7 @@ final class GraphicalDepthPublisher {
             message.putInt("width", width); message.putInt("height", height);
             message.putString("channel", channelId);
             exchange.execute(() -> {
-                if (closed) return;
+                if (closed || generation != bufferGeneration) return;
                 try {
                     Bundle result = identity.context.getContentResolver().call(SettingsProvider.URI, GraphicalDepthBroker.REGISTER, null, message);
                     if (generation == bufferGeneration && !closed) registered = result != null && result.getBoolean("ready");
@@ -192,11 +208,18 @@ final class GraphicalDepthPublisher {
         public void close() {
             closed = true;
             try { if (gpu != null) gpu.close(); } catch (RuntimeException ignored) {}
-            if (memory != null) { GraphicalDepthPacket.invalidate(data); SharedMemory.unmap(data); memory.close(); memory = null; }
+            SharedMemory oldMemory = memory;
+            if (oldMemory != null) {
+                GraphicalDepthPacket.invalidate(data);
+                SharedMemory.unmap(data);
+                memory = null;
+                data = null;
+            }
             exchange.execute(() -> {
                 try { Bundle message = new Bundle(); message.putBinder("owner", owner);
                     identity.context.getContentResolver().call(SettingsProvider.URI, GraphicalDepthBroker.REMOVE, null, message);
                 } catch (Exception ignored) {}
+                if (oldMemory != null) oldMemory.close();
             });
         }
     }

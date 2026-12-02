@@ -213,7 +213,7 @@ final class VideoDepthBaker {
             List<VideoDepthTimeline.Frame> frames = new ArrayList<>();
             boolean inputDone = false, outputDone = false, anySubject = false;
             int lastPts = -1, idle = 0, bytes = 24;
-            int fps = format.containsKey(MediaFormat.KEY_FRAME_RATE) ? format.getInteger(MediaFormat.KEY_FRAME_RATE) : 30;
+            int fps = frameRate(format);
             while (!outputDone) {
                 if (cancelled.getAsBoolean()) throw new InterruptedException("Video depth cancelled");
                 if (!inputDone) {
@@ -237,6 +237,15 @@ final class VideoDepthBaker {
                 outputDone = (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
                 int pts = (int) (info.presentationTimeUs / 1000);
                 boolean frame = info.size > 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0;
+                if (frame && info.presentationTimeUs < 0 && lastPts < 0) frame = false;
+                if (frame) {
+                    if (info.presentationTimeUs > VideoDepthPolicy.MAX_DURATION_US)
+                        throw new VideoDepthPolicy.TrimRequired();
+                    int maxDurationMs = (int) (VideoDepthPolicy.MAX_DURATION_US / 1000);
+                    if (pts == lastPts && pts + 1 < maxDurationMs) pts = lastPts + 1;
+                    if (pts >= maxDurationMs && lastPts < maxDurationMs - 1) pts = maxDurationMs - 1;
+                    if (pts >= durationMs && pts < maxDurationMs) durationMs = pts + 1;
+                }
                 try {
                     if (frame) {
                         if (pts < 0 || pts <= lastPts || pts >= durationMs) throw new IOException("Non-monotonic video frame timestamps");
@@ -291,6 +300,16 @@ final class VideoDepthBaker {
             }
             try { extractor.release(); } finally { if (input != null) input.recycle(); }
         }
+    }
+
+    static int frameRate(MediaFormat format) {
+        if (format == null || !format.containsKey(MediaFormat.KEY_FRAME_RATE)) return 30;
+        try {
+            Number value = format.getNumber(MediaFormat.KEY_FRAME_RATE);
+            if (value != null && Double.isFinite(value.doubleValue()) && value.doubleValue() > 0d)
+                return Math.max(1, (int) Math.round(value.doubleValue()));
+        } catch (RuntimeException ignored) {}
+        return 30;
     }
 
     private static MediaCodec startDecoder(MediaFormat format) throws IOException {

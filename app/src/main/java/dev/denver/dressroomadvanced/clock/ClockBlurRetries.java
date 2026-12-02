@@ -120,7 +120,7 @@ final class ClockBlurRetries {
                         // Only use it after our draw barrier on an already live native surface.
                         boolean forceSubmit = Boolean.FALSE.equals(chain.getArg(2))
                                 && lifecycle.forceAfterDraw(clock, manager);
-                        boolean revealingBefore = ClockBlurContinuity.isRevealing(manager);
+                        boolean revealingBefore = ClockBlurContinuity.isBackgroundRevealing(manager);
                         View revealHost = revealingBefore ? lifecycle.resolveHost(manager) : null;
                         int hostAlphaBefore = revealingBefore ? windowDrawableAlpha(revealHost) : -1;
                         Object previousSubmit = ClockBlurContinuity.enterSubmit(manager);
@@ -133,7 +133,7 @@ final class ClockBlurRetries {
                                     && hostAlphaBefore >= 0
                                     && hostAlphaBefore < 255
                                     && revealHost != null
-                                    && ClockBlurContinuity.isRevealing(manager)
+                                    && ClockBlurContinuity.isBackgroundRevealing(manager)
                                     && BlurAppearance.hasWindowDrawable(revealHost)
                                     && revealHost.getBackground().getAlpha() != hostAlphaBefore) {
                                 revealHost.getBackground().setAlpha(hostAlphaBefore);
@@ -245,7 +245,8 @@ final class ClockBlurRetries {
             Object strategy = binding.strategy.get(manager);
             if (strategy == null || !Boolean.TRUE.equals(binding.enabled.invoke(manager))) return false;
             Object value = blurHost.invoke(strategy);
-            if (!(value instanceof View host) || !host.isShown() || host.getAlpha() <= 0f)
+            if (!(value instanceof View host) || !host.isShown()
+                    || MediaBlurHost.requestedAlpha(host) <= 0f)
                 return false;
             if (EditorBlurCapture.readySurface(host)) return true;
             if (!BlurAppearance.hasWindowDrawable(host) || host.getBackground().getAlpha() <= 0)

@@ -84,6 +84,7 @@ public final class VideoDepthQualityTest {
         check(clock.sample(100, true, 3020, 110) == 10, "Playback wraps at video duration");
         check(!UpdateProcessRelaunch.autoReloadAllowed("3.0.1-live-depth-preview1"), "Preview reloads all hooked processes");
         check(UpdateProcessRelaunch.autoReloadAllowed("3.0.1"), "Stable update reload policy changed");
+        check(VideoDepthBaker.frameRate(null) == 30, "Null MediaFormat frameRate fallback changed");
         System.out.println("Full-quality video alpha, timestamps, corruption and preview safety: " + checks + " checks passed");
     }
 }

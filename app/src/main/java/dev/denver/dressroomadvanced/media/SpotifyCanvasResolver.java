@@ -459,24 +459,46 @@ final class SpotifyCanvasResolver {
                 + "\"}}}";
     }
 
+    record CanvasQueryResult(boolean valid, CanvasEntry entry) {}
+
+    /**
+     * Parses a Pathfinder {@code canvas} answer, distinguishing genuine {@code canvas: null}
+     * responses from GraphQL errors or malformed payloads so errors never poison the negative cache.
+     */
+    static CanvasQueryResult parseCanvasQueryResult(String pathfinderJson) {
+        Map<?, ?> root = asMap(parseJson(pathfinderJson));
+        if (root == null) return new CanvasQueryResult(false, null);
+        Object errors = root.get("errors");
+        if (errors instanceof List<?> errorList && !errorList.isEmpty()) {
+            return new CanvasQueryResult(false, null);
+        }
+        Map<?, ?> data = asMap(root.get("data"));
+        Map<?, ?> trackUnion = asMap(data != null ? data.get("trackUnion") : null);
+        if (trackUnion == null || !trackUnion.containsKey("canvas")) {
+            return new CanvasQueryResult(false, null);
+        }
+        Object rawCanvas = trackUnion.get("canvas");
+        if (rawCanvas == null) return new CanvasQueryResult(true, null);
+        Map<?, ?> canvas = asMap(rawCanvas);
+        if (canvas == null) return new CanvasQueryResult(false, null);
+        String videoUrl = asString(canvas.get("url"));
+        if (!isSupportedCanvasVideoUrl(videoUrl)) return new CanvasQueryResult(true, null);
+        return new CanvasQueryResult(
+                true,
+                new CanvasEntry(
+                        videoUrl,
+                        asString(canvas.get("uri")),
+                        asString(canvas.get("fileId")),
+                        asString(canvas.get("type"))));
+    }
+
     /**
      * Parses a Pathfinder {@code canvas} answer. Returns {@code null} both for a genuine
      * {@code canvas: null} (the track has no Canvas) and for unparseable payloads, so callers decide
      * how to cache the empty answer.
      */
     static CanvasEntry parseCanvasQueryResponse(String pathfinderJson) {
-        Map<?, ?> root = asMap(parseJson(pathfinderJson));
-        Map<?, ?> data = asMap(root != null ? root.get("data") : null);
-        Map<?, ?> trackUnion = asMap(data != null ? data.get("trackUnion") : null);
-        Map<?, ?> canvas = asMap(trackUnion != null ? trackUnion.get("canvas") : null);
-        if (canvas == null) return null;
-        String videoUrl = asString(canvas.get("url"));
-        if (!isSupportedCanvasVideoUrl(videoUrl)) return null;
-        return new CanvasEntry(
-                videoUrl,
-                asString(canvas.get("uri")),
-                asString(canvas.get("fileId")),
-                asString(canvas.get("type")));
+        return parseCanvasQueryResult(pathfinderJson).entry();
     }
 
     /**

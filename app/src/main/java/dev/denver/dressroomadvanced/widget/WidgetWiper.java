@@ -183,7 +183,8 @@ final class WidgetWiper {
         if (currentDraft != null) {
             Bundle merged = new Bundle(currentDraft);
             merged.putAll(clean);
-            merged.remove("depthMask");
+            DepthSafety.clearMask(merged);
+            merged.remove("depthImageKey");
             merged.remove("depthMaskWidth");
             merged.remove("depthMaskHeight");
             merged.remove("depthMaskClockHash");

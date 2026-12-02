@@ -127,6 +127,13 @@ public final class ClockBlurSyncProbe {
         ClockBlurSync.defer(view, v -> calls[0]++);
         view.draw(canvas);
         check(calls[0] == 14, "Failure blocked future work");
+        java.util.List<String> order = new java.util.ArrayList<>();
+        check(ClockBlurSync.deferAfter(view, v -> order.add("after")), "deferAfter rejected attached clock");
+        check(ClockBlurSync.defer(view, v -> order.add("primary")), "primary defer rejected alongside deferAfter");
+        view.draw(canvas);
+        check(
+                order.equals(java.util.List.of("primary", "after")),
+                "deferAfter was clobbered or ran before primary blur rebuild: " + order);
         check(BlurEffects.discardStrategy(view.h1.p), "Existing compositor strategy was not cleared");
         check(view.h1.p.clears == 1, "Compact surface was not cleared exactly once");
         check(

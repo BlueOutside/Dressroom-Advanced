@@ -45,6 +45,8 @@ final class WidgetClickBlock {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Class<?>> observedHostViews =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<Method> hookedHostMethods =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     record Targets(
             Method keyguardDispatchTouch,
@@ -194,8 +196,11 @@ final class WidgetClickBlock {
                 hooks.add(module.hook(added).setId("dressroom-advanced.widget-touch-host-added")
                         .intercept(chain -> {
                             Object result = chain.proceed();
-                            if (chain.getArg(0) instanceof AppWidgetHostView host)
+                            Object addedView = chain.getArg(0);
+                            if (addedView instanceof AppWidgetHostView host)
                                 installHostViewHook(module, host.getClass());
+                            else if (addedView instanceof ViewGroup nested)
+                                hookHostViews(module, nested);
                             return result;
                         })::unhook);
                 module.deoptimize(added);
@@ -410,10 +415,17 @@ final class WidgetClickBlock {
         synchronized (observedHostViews) {
             if (!observedHostViews.add(hostClass)) return;
         }
-        try (HookTransaction hooks = new HookTransaction()) {
-            try {
-                Method dispatch =
-                        hostClass.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
+        Method dispatch = findHostTouchMethod(hostClass, "dispatchTouchEvent");
+        if (dispatch != null) {
+            boolean alreadyHooked;
+            synchronized (hookedHostMethods) {
+                alreadyHooked = !hookedHostMethods.add(dispatch);
+            }
+            if (alreadyHooked) {
+                WidgetTouchBounds.monitor(hostClass);
+                return;
+            }
+            try (HookTransaction hooks = new HookTransaction()) {
                 hookDispatchSuppress(
                         module,
                         hooks,
@@ -423,37 +435,59 @@ final class WidgetClickBlock {
                 hooks.commit();
                 WidgetTouchBounds.monitor(hostClass);
                 return;
-            } catch (NoSuchMethodException ignored) {
+            } catch (RuntimeException | LinkageError ignored) {
+                hookedHostMethods.remove(dispatch);
             }
-            try {
-                Method intercept =
-                        hostClass.getDeclaredMethod("onInterceptTouchEvent", MotionEvent.class);
-                hooks.add(
-                        module.hook(intercept)
-                                .setId("dressroom-advanced.widget-click-block-host-intercept")
-                                .intercept(
-                                        chain -> {
-                                            if (chain.getThisObject() instanceof View view
-                                                    && isInLockscreenComplication(view)
-                                                    && chain.getArg(0) instanceof MotionEvent event)
-                                                WidgetTouchBounds.hostEvent(view, event);
-                                            if (chain.getThisObject() instanceof View view
-                                                    && isInLockscreenComplication(view)
-                                                    && !view.isClickable()
-                                                    && !view.isLongClickable()
-                                                    && !view.isContextClickable()
-                                                    && suppressTouch(view, chain.getArg(0))) {
-                                                return true;
-                                            }
-                                            return chain.proceed();
-                                        })
-                                ::unhook);
-                module.deoptimize(intercept);
-                hooks.commit();
-                WidgetTouchBounds.monitor(hostClass);
-            } catch (NoSuchMethodException ignored) {
-            }
-        } catch (RuntimeException | LinkageError ignored) {
         }
+        Method intercept = findHostTouchMethod(hostClass, "onInterceptTouchEvent");
+        if (intercept == null) return;
+        boolean alreadyHooked;
+        synchronized (hookedHostMethods) {
+            alreadyHooked = !hookedHostMethods.add(intercept);
+        }
+        if (alreadyHooked) {
+            WidgetTouchBounds.monitor(hostClass);
+            return;
+        }
+        try (HookTransaction hooks = new HookTransaction()) {
+            hooks.add(
+                    module.hook(intercept)
+                            .setId("dressroom-advanced.widget-click-block-host-intercept")
+                            .intercept(
+                                    chain -> {
+                                        if (chain.getThisObject() instanceof View view
+                                                && isInLockscreenComplication(view)
+                                                && chain.getArg(0) instanceof MotionEvent event)
+                                            WidgetTouchBounds.hostEvent(view, event);
+                                        if (chain.getThisObject() instanceof View view
+                                                && isInLockscreenComplication(view)
+                                                && !view.isClickable()
+                                                && !view.isLongClickable()
+                                                && !view.isContextClickable()
+                                                && suppressTouch(view, chain.getArg(0))) {
+                                            return true;
+                                        }
+                                        return chain.proceed();
+                                    })
+                            ::unhook);
+            module.deoptimize(intercept);
+            hooks.commit();
+            WidgetTouchBounds.monitor(hostClass);
+        } catch (RuntimeException | LinkageError ignored) {
+            hookedHostMethods.remove(intercept);
+        }
+    }
+
+    private static Method findHostTouchMethod(Class<?> hostClass, String name) {
+        // Walk up to AppWidgetHostView inclusive; never hook generic FrameLayout/ViewGroup/View.
+        for (Class<?> cursor = hostClass;
+                cursor != null && AppWidgetHostView.class.isAssignableFrom(cursor);
+                cursor = cursor.getSuperclass()) {
+            try {
+                return cursor.getDeclaredMethod(name, MotionEvent.class);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+        return null;
     }
 }

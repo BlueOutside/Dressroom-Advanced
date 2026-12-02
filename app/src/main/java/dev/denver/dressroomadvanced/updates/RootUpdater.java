@@ -47,11 +47,9 @@ final class RootUpdater {
      * Stops every process of the scoped host packages so they load the new module.
      *
      * <p>The listing asks for {@code ARGS}, the full command line, rather than {@code NAME}: NAME
-     * is the fifteen-character comm on several Android 16/17 builds, so a package match against
-     * it silently found nothing and the hosts kept the old module. PIDs come from awk instead of a
-     * shell loop reading a heredoc, because mksh needs a writable temporary directory for a
-     * heredoc and fails under a restricted shell. A process that outlives TERM is escalated to
-     * KILL instead of being reported as restarted.
+     * PIDs come from a pure POSIX shell pipeline instead of awk or a heredoc: stock Android shells
+     * can omit awk, and mksh needs a writable temporary directory for a heredoc. A process that
+     * outlives TERM is escalated to KILL instead of being reported as restarted.
      */
     static String relaunchCommand() {
         String packages =
@@ -62,7 +60,11 @@ final class RootUpdater {
                 pending=
                 for target in @PACKAGES@
                 do
-                    pids=$(printf '%s\\n' "$proc_list" | awk -v t="$target" '$1 ~ /^[0-9]+$/ && ($2 == t || index($2, t ":") == 1) { print $1 }')
+                    pids=$(printf '%s\\n' "$proc_list" | while read -r pid cmd rest
+                    do
+                        case "$pid" in ''|*[!0-9]*) continue ;; esac
+                        case "$cmd" in "$target"|"$target":*) printf '%s\\n' "$pid" ;; esac
+                    done)
                     if [ -z "$pids" ]; then
                         printf 'No process for %s\\n' "$target"
                         continue
@@ -96,7 +98,7 @@ final class RootUpdater {
                     target=${entry#*:}
                     if kill -KILL "$pid" 2>/dev/null; then
                         printf 'Force-stopped %s (pid %s)\\n' "$target" "$pid"
-                    else
+                    elif kill -0 "$pid" 2>/dev/null; then
                         printf 'Could not stop %s (pid %s)\\n' "$target" "$pid"
                         failed=1
                     fi

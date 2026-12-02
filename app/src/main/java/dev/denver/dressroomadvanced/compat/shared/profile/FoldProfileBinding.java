@@ -126,10 +126,28 @@ final class FoldProfileBinding {
                     lazy != null
                             ? lazy.isAssignableFrom(candidate.getType())
                             : NativeDependency.isZeroArgSupplier(candidate.getType());
-            boolean wrapsContext = isLazy
-                    && DexSignatures.body(candidate.getType().getMethod("get")).reads().stream()
-                            .anyMatch(value -> value.field().owner().equals(read.field().type())
-                                    && value.field().type().equals("Ljava/lang/Object;"));
+            boolean wrapsContext = false;
+            if (!isProvider && isLazy) {
+                if (candidate.getType().isInterface()) {
+                    wrapsContext = true;
+                } else {
+                    Method getter = candidate.getType().getMethod("get");
+                    wrapsContext =
+                            !Modifier.isAbstract(getter.getModifiers())
+                                    && DexSignatures.body(getter).reads().stream()
+                                            .anyMatch(
+                                                    value ->
+                                                            value.field()
+                                                                            .owner()
+                                                                            .equals(
+                                                                                    read.field()
+                                                                                            .type())
+                                                                    && value.field()
+                                                                            .type()
+                                                                            .equals(
+                                                                                    "Ljava/lang/Object;"));
+                }
+            }
             if (!isProvider && !wrapsContext) continue;
             if (found != null && !found.equals(candidate))
                 throw new NoSuchFieldException("Ambiguous context provider reads in " + activeMethod.getName());

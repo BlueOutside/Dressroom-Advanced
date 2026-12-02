@@ -392,8 +392,10 @@ final class SpotifyCanvasAnimatedCoverProvider implements AnimatedCoverProvider 
             if (token == null) return CanvasLookup.unavailable();
             HttpResult result = postPathfinder(body, token.accessToken(), true);
             if (result != null && result.isOk()) {
-                return CanvasLookup.answered(
-                        SpotifyCanvasResolver.parseCanvasQueryResponse(result.body()));
+                SpotifyCanvasResolver.CanvasQueryResult parsed =
+                        SpotifyCanvasResolver.parseCanvasQueryResult(result.body());
+                if (!parsed.valid()) return CanvasLookup.unavailable();
+                return CanvasLookup.answered(parsed.entry());
             }
             if (result == null || result.status() != 401) return CanvasLookup.unavailable();
         }

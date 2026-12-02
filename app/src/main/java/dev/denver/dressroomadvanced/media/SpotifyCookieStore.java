@@ -48,6 +48,10 @@ final class SpotifyCookieStore {
             String plain = decrypt(stored.substring(ENCRYPTED_PREFIX.length()));
             return SpotifyCanvasResolver.sanitizeSessionCookie(plain);
         } catch (Exception error) {
+            if (error instanceof android.security.keystore.KeyPermanentlyInvalidatedException
+                    || error instanceof java.security.UnrecoverableKeyException) {
+                deleteKey();
+            }
             Log.w(
                     DressroomModule.TAG,
                     "Stored Spotify cookie cannot be opened; ask for it again" + ": "
@@ -64,15 +68,30 @@ final class SpotifyCookieStore {
         String payload;
         try {
             payload = ENCRYPTED_PREFIX + encrypt(value);
-        } catch (Exception error) {
-            Log.w(
-                    DressroomModule.TAG,
-                    "Keystore unavailable for the Spotify cookie; falling back to app-private storage"
-                            + ": "
-                            + error.getClass().getSimpleName());
-            payload = PLAIN_PREFIX + value;
+        } catch (Exception firstError) {
+            // An invalidated alias throws until deleted and regenerated.
+            deleteKey();
+            try {
+                payload = ENCRYPTED_PREFIX + encrypt(value);
+            } catch (Exception error) {
+                Log.w(
+                        DressroomModule.TAG,
+                        "Keystore unavailable for the Spotify cookie; falling back to app-private storage"
+                                + ": "
+                                + error.getClass().getSimpleName());
+                payload = PLAIN_PREFIX + value;
+            }
         }
         return prefs.edit().putString(KEY_VALUE, payload).commit();
+    }
+
+    private static void deleteKey() {
+        try {
+            KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
+            keyStore.load(null);
+            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS);
+        } catch (Exception ignored) {
+        }
     }
 
     private static SharedPreferences prefs(Context context) {

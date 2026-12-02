@@ -25,8 +25,14 @@ final class RuntimeClockHooks {
     private final List<WeakReference<View>> clocks = new ArrayList<>();
     private final Set<View> effects =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private record MissingProfile(int orientation, int screen, long generation) {}
+
     private final java.util.Map<View, Bundle> profiles =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private final java.util.Map<View, MissingProfile> missingProfiles =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private final java.util.concurrent.atomic.AtomicLong settingsGeneration =
+            new java.util.concurrent.atomic.AtomicLong();
     private final ThreadLocal<Boolean> manual = ThreadLocal.withInitial(() -> false);
     private final Set<View> restoringFont =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
@@ -289,6 +295,7 @@ final class RuntimeClockHooks {
                                                             ? chain.proceed()
                                                             : chain.proceed(
                                                                     new Object[] {requestedFont});
+                                            missingProfiles.remove(view);
                                             apply(view, loaded);
                                             applyBlur((View) chain.getThisObject());
                                             if (binding.clockStyle && !binding.legacy)
@@ -957,6 +964,16 @@ final class RuntimeClockHooks {
             }
             if (settings == null) {
                 profiles.remove(view);
+                if (!waitingForFont && identity != null) {
+                    missingProfiles.put(
+                            view,
+                            new MissingProfile(
+                                    identity.orientation(),
+                                    identity.screen(),
+                                    settingsGeneration.get()));
+                } else {
+                    missingProfiles.remove(view);
+                }
                 DateEffects.bindSettings(view, null);
                 BlurEffects.bindSettings(view, null);
                 if (effects.remove(view)) ShadowEffects.apply(view, false, 0, 0, 0, 0);
@@ -974,6 +991,7 @@ final class RuntimeClockHooks {
                 }
                 return;
             }
+            missingProfiles.remove(view);
             profiles.put(view, settings);
             DateEffects.bindSettings(view, settings);
             BlurEffects.bindSettings(view, settings);
@@ -1050,17 +1068,32 @@ final class RuntimeClockHooks {
         clocks.add(new WeakReference<>(view));
         view.addOnLayoutChangeListener(
                 (clock, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                    int orientation = LayoutOrientation.current(clock.getContext());
+                    int screen = ScreenIdentity.current();
                     Bundle profile = profiles.get(clock);
-                    if (profile == null
-                            || profile.getInt(LayoutOrientation.FIELD)
-                                    != LayoutOrientation.current(clock.getContext())
-                            || ScreenIdentity.value(profile) != ScreenIdentity.current()) {
+                    if (profile == null) {
+                        MissingProfile missing = missingProfiles.get(clock);
+                        if (missing == null
+                                || missing.orientation() != orientation
+                                || missing.screen() != screen
+                                || missing.generation() != settingsGeneration.get()) {
+                            apply(clock);
+                            applyBlur(clock);
+                            DateEffects.apply(clock);
+                            profile = profiles.get(clock);
+                        }
+                    } else if (profile.getInt(LayoutOrientation.FIELD) != orientation
+                            || ScreenIdentity.value(profile) != screen) {
                         apply(clock);
                         applyBlur(clock);
                         DateEffects.apply(clock);
                         profile = profiles.get(clock);
                     }
-                    if (profile != null && DepthBinding.provider(clock)) applyDepth(clock, profile);
+                    if (profile != null
+                            && DepthBinding.provider(clock)
+                            && (profile.getBoolean("depthEnabled")
+                                    || DepthEffects.hasSubject(clock)))
+                        applyDepth(clock, profile);
                 });
         if (!observing.compareAndSet(false, true)) return;
         try {
@@ -1072,6 +1105,8 @@ final class RuntimeClockHooks {
                             new ContentObserver(new Handler(Looper.getMainLooper())) {
                                 @Override
                                 public void onChange(boolean selfChange) {
+                                    settingsGeneration.incrementAndGet();
+                                    missingProfiles.clear();
                                     RuntimeClockData.invalidate();
                                     refreshAttached();
                                 }
@@ -1093,6 +1128,8 @@ final class RuntimeClockHooks {
                                 android.content.Intent intent) {
                             if (!android.content.Intent.ACTION_WALLPAPER_CHANGED
                                     .equals(intent.getAction())) return;
+                            settingsGeneration.incrementAndGet();
+                            missingProfiles.clear();
                             RuntimeClockData.invalidate();
                             widgets.wallpaperReplaced();
                             refreshAttached();
@@ -1106,6 +1143,8 @@ final class RuntimeClockHooks {
     }
 
     private void refreshAttached() {
+        settingsGeneration.incrementAndGet();
+        missingProfiles.clear();
         clocks.removeIf(ref -> ref.get() == null);
         for (WeakReference<View> ref : new ArrayList<>(clocks)) {
             View clock = ref.get();

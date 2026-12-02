@@ -645,13 +645,11 @@ public final class LyricsController {
             }
 
             String className = child.getClass().getSimpleName();
-            if ("KeyguardStatusBarView".equals(className)) continue;
+            if ("KeyguardStatusBarView".equals(className) || isLockIconView(name, className)) continue;
 
             if (name.contains("clock")
                     || name.contains("complication")
                     || name.contains("facewidget_clock")
-                    || name.contains("lock_icon")
-                    || className.contains("LockIcon")
                     || name.contains("keyguard_indication")) {
                 float currentAlpha = child.getAlpha();
                 if (!hiddenByLyrics.containsKey(child) && currentAlpha <= 0.01f) {
@@ -674,15 +672,16 @@ public final class LyricsController {
     /**
      * Hides the keyguard padlock over the lyrics page.
      *
-     * <p>{@code SecLockIconView} is a direct child of the shade panel, outside the media subtree
-     * {@link #hideLockscreenElements} walks, so it has to be looked up from the window root. Its
-     * controller drives {@code setVisibility} and resets alpha to one, so the hold is visibility
-     * based and re-applied while lyrics are open.
+     * <p>{@code SecLockIconView} is owned exclusively here rather than in
+     * {@link #hideLockscreenElements}, so its visibility/alpha hold never races with the 220ms
+     * fade animators. Its controller drives {@code setVisibility} and resets alpha to one, so the
+     * hold is visibility based and re-applied while lyrics are open.
      */
     private void hideLockIcon(ViewGroup root) {
         if (root == null) return;
         View lockIcon = findLockIcon(root);
         if (lockIcon == null) return;
+        lockIcon.animate().cancel();
         if (lockIconRef.get() != lockIcon) {
             lockIconRef = new WeakReference<>(lockIcon);
             lockIconVisibility = lockIcon.getVisibility();

@@ -259,7 +259,9 @@ final class GraphicalDepthClient {
         if (sequence == 0 || (sequence & 1) != 0 || sequence == reader.lastSequence) return reader.frame;
         int w = reader.data.getInt(4), h = reader.data.getInt(8);
         if (GraphicalDepthPacket.bytes(w, h) != reader.data.capacity()) throw new IllegalArgumentException("Graphical frame size changed");
-        int pinned = GraphicalDepthPacket.pin(reader.data);
+        int pinNow = (int) now;
+        if (pinNow == 0) pinNow = 1;
+        int pinned = GraphicalDepthPacket.pin(reader.data, pinNow);
         if (pinned == 0) return reader.frame;
         boolean complete;
         int roiLeft,roiTop,rw,rh;
@@ -308,7 +310,10 @@ final class GraphicalDepthClient {
             }
             mask = Bitmap.createBitmap(bounds.width(), bounds.height(), Bitmap.Config.ALPHA_8);
             int stride = mask.getRowBytes();
-            if (reader.tile == null || reader.tile.length < stride * bounds.height()) reader.tile = new byte[capacity(reader.tile,stride*bounds.height(),w*h+4*h)];
+            int needed = stride * bounds.height();
+            int maxTile = Math.max(needed, Math.max(w, stride) * h);
+            if (reader.tile == null || reader.tile.length < needed)
+                reader.tile = new byte[capacity(reader.tile, needed, maxTile)];
             byte[] tile = reader.tile;region.setEmpty();
             for (int y = top; y < bottom; y++) {
                 System.arraycopy(alpha, y * rw + left, tile, (y - top) * stride, bounds.width());

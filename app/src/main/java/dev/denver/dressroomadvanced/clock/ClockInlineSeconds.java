@@ -1494,6 +1494,7 @@ final class ClockInlineSeconds {
         View secBlurSurface;
         Object fallbackBlurTemplate;
         ValueAnimator animator;
+        float animatingTarget = Float.NaN;
         ValueAnimator ghostAnimator;
         ValueAnimator mediaFollowAnimator;
         private record FontSig(
@@ -1714,7 +1715,7 @@ final class ClockInlineSeconds {
                 }
                 return;
             }
-            if (animator != null && animator.isRunning()) {
+            if (animator != null && animator.isRunning() && animatingTarget == 0f) {
                 return;
             }
             animateTo(0f, CLOSE_DURATION_MS, CLOSE_EASE);
@@ -2380,7 +2381,10 @@ final class ClockInlineSeconds {
 
                         @Override
                         public void onAnimationEnd(Animator animation) {
-                            if (animator == animation) animator = null;
+                            if (animator == animation) {
+                                animator = null;
+                                animatingTarget = Float.NaN;
+                            }
                             if (!canceled) {
                                 if (!targetOpen && progress <= 0.005f) {
                                     finishClosed();
@@ -2391,6 +2395,7 @@ final class ClockInlineSeconds {
                         }
                     });
             animator = va;
+            animatingTarget = end;
             va.start();
         }
 
@@ -2406,6 +2411,7 @@ final class ClockInlineSeconds {
             if (animator != null) {
                 ValueAnimator running = animator;
                 animator = null;
+                animatingTarget = Float.NaN;
                 running.cancel();
             }
         }
@@ -2813,10 +2819,10 @@ final class ClockInlineSeconds {
 
         private void schedulePostDrawGlassBlur() {
             if (!clock.isAttachedToWindow() || !clock.isShown()) return;
-            if (ClockBlurSync.pending(clock) || ClockBlurSync.rebuilding(clock)) {
+            if (ClockBlurSync.rebuilding(clock)) {
                 return;
             }
-            if (!ClockBlurSync.defer(
+            if (!ClockBlurSync.deferAfter(
                     clock,
                     v -> {
                         if (progress > 0f && !ghostActive && isClockGlassBlurActive()) {
@@ -3043,12 +3049,22 @@ final class ClockInlineSeconds {
                 if (subject != null) {
                     secPath = DepthGeometry.subtract(secPath, subject);
                 }
+                if (MediaBlurHost.effectiveAlpha(clockBlurHost, 1f) <= 0.004f) {
+                    clearSecondsSemBlur(false);
+                    return;
+                }
                 Object submission = binding.semBlurCopies.submission(template, secPath);
                 binding.semSetBlurInfo.invoke(surface, submission);
                 Drawable bg = surface.getBackground();
                 if (bg != null) {
-                    float factor = Math.max(0f, Math.min(1f, alphaFactor));
-                    bg.setAlpha(Math.round(255f * factor));
+                    int hostBgAlpha =
+                            BlurAppearance.hasWindowDrawable(clockBlurHost)
+                                    ? clockBlurHost.getBackground().getAlpha()
+                                    : 255;
+                    float factor =
+                            Math.max(0f, Math.min(1f, alphaFactor))
+                                    * MediaBlurHost.effectiveAlpha(clockBlurHost, 1f);
+                    bg.setAlpha(Math.round(hostBgAlpha * factor));
                 }
             } catch (ReflectiveOperationException | RuntimeException error) {
                 DressroomModule.note("Inline seconds SemBlurInfo update", error);

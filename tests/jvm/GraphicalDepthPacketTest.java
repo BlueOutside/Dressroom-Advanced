@@ -44,6 +44,18 @@ public final class GraphicalDepthPacketTest {
         check(GraphicalDepthPacket.begin(data) == 0, "GPU writer overwrote a pinned reader");
         check(GraphicalDepthPacket.complete(data, pinned), "Pinned snapshot changed");
         GraphicalDepthPacket.unpin(data);
+        // Stale reader pin recovery: active pin blocks writes, crashed reader pin (> STALE_PIN_MS) is reclaimed.
+        int timedPin = GraphicalDepthPacket.pin(data, 1000);
+        check(timedPin != 0, "Timed snapshot pin failed");
+        check(GraphicalDepthPacket.begin(data, 1100) == 0, "Active timed pin was overwritten early");
+        int reclaimed = GraphicalDepthPacket.begin(data, 1000 + (int) GraphicalDepthPacket.STALE_PIN_MS);
+        check(reclaimed != 0, "Dead consumer pin permanently deadlocked GPU writes");
+        GraphicalDepthPacket.finish(data, reclaimed, 64, 32);
+        int readerPin = GraphicalDepthPacket.pin(data, 2000);
+        check(readerPin == reclaimed, "Consumer could not pin after stale pin recovery");
+        check(GraphicalDepthPacket.pin(data, 2000 + (int) GraphicalDepthPacket.STALE_PIN_MS) == reclaimed,
+                "Second consumer could not recover an abandoned reader pin");
+        GraphicalDepthPacket.unpin(data);
         data.putInt(12,GraphicalDepthPacket.FULL_FRAME_MAGIC);
         check(GraphicalDepthPacket.pin(data)!=0,"Previous full-frame publisher was rejected after update");
         GraphicalDepthPacket.unpin(data);

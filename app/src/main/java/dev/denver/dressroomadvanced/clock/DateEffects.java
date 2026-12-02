@@ -162,8 +162,7 @@ final class DateEffects {
 
     static void bindSettings(View clock, Bundle settings) {
         if (clock != null) {
-            if (settings == null) runtimeHide.remove(clock);
-            else runtimeHide.put(clock, settings.getBoolean("hideDate"));
+            runtimeHide.put(clock, settings != null && settings.getBoolean("hideDate"));
         }
         ClockLabelSizing.bind(clock, settings);
     }

@@ -382,8 +382,8 @@ final class WidgetDepthBlur {
                         if (separateSurfaces) {
                             clipWidgets(root, DepthEffects.hasVisibleSubject(root));
                         } else {
-                            boolean outlineChanged = WidgetContentClip.apply(root, true);
-                            if (geometryChanged(root) || outlineChanged) WidgetContentClip.refresh(root);
+                            boolean outlineChanged = WidgetContentClip.apply(root, false);
+                            if (geometryChanged(root) || outlineChanged) WidgetContentClip.refreshIfApplied(root);
                         }
                         refreshTree(root, false);
                     }
@@ -426,8 +426,8 @@ final class WidgetDepthBlur {
             boolean outlineChanged = !separateSurfaces && WidgetContentClip.apply(view, active);
             Object original = originals.get(view);
             if (clear) {
-                clippedBlur.remove(view);
-                if (geometry.remove(view) != null
+                boolean wasClipped = clippedBlur.remove(view);
+                if ((geometry.remove(view) != null || wasClipped)
                         && original != null
                         && view.getWidth() > 0
                         && view.getHeight() > 0) {
@@ -443,10 +443,13 @@ final class WidgetDepthBlur {
             } else if (view.getWidth() > 0 && view.getHeight() > 0) {
                 try {
                     if (!geometryChanged(view) && !outlineChanged) return;
+                    boolean transitioning = DepthEffects.transitioning(view);
                     boolean intersects =
-                            (!separateSurfaces && DepthEffects.localSubjectPath(view) != null)
+                            ((!separateSurfaces || transitioning)
+                                            && DepthEffects.localSubjectPath(view) != null)
                                     || WidgetMediaOcclusion.localPath(view) != null;
-                    if (!outlineChanged && !intersects && !clippedBlur.contains(view)) return;
+                    if (!outlineChanged && !intersects && !clippedBlur.contains(view) && !transitioning)
+                        return;
                     if (!separateSurfaces) WidgetContentClip.refresh(view);
                     if (original != null) Reflect.call(view, "semSetBlurInfo", original);
                 } catch (Exception error) {
@@ -457,8 +460,15 @@ final class WidgetDepthBlur {
                 }
             }
         }
-        if (view instanceof ViewGroup group)
-            for (int i = 0; i < group.getChildCount(); i++) refreshTree(group.getChildAt(i), clear);
+        if (view instanceof ViewGroup group) {
+            int count = group.getChildCount();
+            View[] children = new View[count];
+            for (int i = 0; i < count; i++) children[i] = group.getChildAt(i);
+            for (View child : children) {
+                if (child != null && !DepthTransitionBlur.surface(child))
+                    refreshTree(child, clear);
+            }
+        }
     }
 
     private static boolean geometryChanged(View view) {

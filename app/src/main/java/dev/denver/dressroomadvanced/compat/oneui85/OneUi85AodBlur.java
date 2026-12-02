@@ -13,14 +13,19 @@ final class OneUi85AodBlur {
         Class<?> base =
                 Class.forName(
                         "com.samsung.android.uniform.widget.clock.AbsClockView", false, loader);
-        Class<?> clipHelper = ClockBlurBinding.resolve(base).clip.getDeclaringClass();
         Class<?> helper = OneUi9AodBlur.blurUtils(loader);
         List<Method> common = OneUi9AodBlur.commonSubmissions(helper);
+        Method helperSubmit =
+                NativeContract.findStaticMethod(
+                        helper, null, void.class, View.class, info, String.class);
+        if (ClockBinding.of(base).clockStyle) {
+            return List.of(helperSubmit, common.get(0), common.get(1));
+        }
+        Class<?> clipHelper = ClockBlurBinding.resolve(base).clip.getDeclaringClass();
         return List.of(
                 NativeContract.findStaticMethod(
                         clipHelper, null, void.class, View.class, info, String.class),
-                NativeContract.findStaticMethod(
-                        helper, null, void.class, View.class, info, String.class),
+                helperSubmit,
                 common.get(0),
                 common.get(1));
     }

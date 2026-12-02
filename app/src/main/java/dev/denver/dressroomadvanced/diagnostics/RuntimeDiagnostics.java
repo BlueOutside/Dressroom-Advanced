@@ -16,7 +16,7 @@ final class RuntimeDiagnostics {
     private static volatile String moduleApk, moduleVersion;
     private static volatile String lastDetector = "Not initialized in this session";
     private static volatile String editorAbi="Not observed",clockAbi="Not observed";
-    private static boolean nativeClockGlass;
+    private static volatile boolean nativeClockGlass, clockObserved;
     private static final ClassValue<Boolean> glassApi=new ClassValue<>() {
         protected Boolean computeValue(Class<?> type) {
             try {type.getMethod("setClockTextBlur");return true;}
@@ -28,6 +28,10 @@ final class RuntimeDiagnostics {
         nativeClockGlass=glassApi.get(view.getClass());
         ClockBinding binding=ClockBinding.of(view);
         clockAbi=(binding.clockStyle?"Clock Style / ":"AOD / ")+binding.abi.label;
+        if (!clockObserved) {
+            clockObserved = true;
+            synchronized (last) { last.remove("runtime"); }
+        }
         observe(view.getContext(),"runtime",true);
     }
 
@@ -116,8 +120,8 @@ final class RuntimeDiagnostics {
                 if(moduleVersion==null && moduleApk!=null) {
                     try {
                         var info=owner.getPackageManager().getPackageArchiveInfo(moduleApk,0);
-                        moduleVersion=info==null?"Unknown":info.versionName+" ("+info.getLongVersionCode()+")";
-                    } catch(RuntimeException unreadable){moduleVersion="Unknown";}
+                        if(info!=null)moduleVersion=info.versionName+" ("+info.getLongVersionCode()+")";
+                    } catch(RuntimeException unreadable){}
                 }
                 snapshot.putString("module",moduleVersion==null?"Unknown":moduleVersion);
                 snapshot.putString("detector",lastDetector);

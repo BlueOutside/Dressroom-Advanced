@@ -67,8 +67,15 @@ final class VideoDepthBlur {
         // Native transitions reuse one surface for multiple clock instances. Only the
         // latest actual submission may reclip it; an outgoing clone keeps no ownership.
         if (owner(host) != state) return true;
-        if (!host.isAttachedToWindow() || (!host.isShown() && !state.covered)) return true;
-        if (state.covered && host.getParent() instanceof View parent && !parent.isShown()) return true;
+        if (!host.isAttachedToWindow() || (!host.isShown() && !state.covered)
+                || (state.covered && host.getVisibility() == View.GONE)) {
+            DepthTransitionBlur.clear(host);
+            return true;
+        }
+        if (state.covered && host.getParent() instanceof View parent && !parent.isShown()) {
+            DepthTransitionBlur.clear(host);
+            return true;
+        }
         try {
             state.current.reset();host.transformMatrixToGlobal(state.current);
             state.point[0]=state.point[1]=0;state.current.mapPoints(state.point);
@@ -90,15 +97,20 @@ final class VideoDepthBlur {
             // Samsung treats an empty clip as unrestricted blur. Keep the uncut template,
             // hide only our fully occluded host, and restore it when the subject moves away.
             if (visible.isEmpty()) {
-                state.covered=true;
-                host.setVisibility(View.INVISIBLE);
+                if (host.getVisibility() == View.VISIBLE) {
+                    state.covered=true;
+                    host.setVisibility(View.INVISIBLE);
+                }
                 return true;
             }
             Object info = copies.clipped(template, visible);
             refreshing = true;
             try { Reflect.call(host, "semSetBlurInfo", info); }
             finally { refreshing = false; }
-            if (state.covered) { state.covered=false; host.setVisibility(View.VISIBLE); }
+            if (state.covered) {
+                state.covered=false;
+                if (host.getVisibility() == View.INVISIBLE) host.setVisibility(View.VISIBLE);
+            }
             host.invalidate();
             return true;
         } catch (ReflectiveOperationException | RuntimeException error) {

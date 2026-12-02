@@ -1123,13 +1123,17 @@ final class DexSignatures {
                         int slot = 1 + argIndex;
                         int reg;
                         if (op == 0x70) {
-                            if (slot < 0 || slot > 4) continue;
-                            int word2 = u16(base + pc * 2 + 4);
-                            reg = slot == 4 ? ((word >>> 8) & 15) : ((word2 >>> (slot * 4)) & 15);
+                            int argCount = (word >>> 12) & 15;
+                            if (slot >= 0 && slot <= 4 && slot < argCount) {
+                                int word2 = u16(base + pc * 2 + 4);
+                                reg = slot == 4 ? ((word >>> 8) & 15) : ((word2 >>> (slot * 4)) & 15);
+                            } else {
+                                reg = -1;
+                            }
                         } else {
                             reg = u16(base + pc * 2 + 4) + slot;
                         }
-                        Integer val = consts.get(reg);
+                        Integer val = reg < 0 ? null : consts.get(reg);
                         if (val != null) {
                             if (matched != null && !matched.equals(val))
                                 throw new IllegalStateException(

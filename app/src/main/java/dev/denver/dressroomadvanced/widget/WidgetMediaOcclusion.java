@@ -97,9 +97,10 @@ final class WidgetMediaOcclusion {
                     && widget.isAttachedToWindow()
                     && widget.getWindowToken() == root.getWindowToken()) {
                 boolean depth = DepthEffects.hasVisibleSubject(widget);
-                WidgetDepthBlur.clipWidgets(widget, depth);
-                WidgetContentClip.refresh(widget);
-                WidgetDepthBlur.watch(widget, depth || cover != null);
+                boolean separate = ScreenIdentity.supported();
+                WidgetDepthBlur.clipWidgets(widget, separate && depth);
+                if (!separate) WidgetContentClip.refreshIfApplied(widget);
+                WidgetDepthBlur.watch(widget, (separate && depth) || cover != null);
                 WidgetDepthBlur.mediaChanged(widget);
             }
     }

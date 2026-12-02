@@ -862,10 +862,12 @@ final class ClockBlurMotion {
 
     static void forget(View clock) {
         if (movingClocks.remove(clock)) ClockBlurSync.syncHook();
+        clearReturning(clock);
         State state = states.get(clock);
         if (state != null) {
             state.moving = false;
             state.aod = false;
+            state.dashboardReturn = false;
             if (state.activeHeld) {
                 state.activeHeld = false;
                 if (state.aodFields != null) {

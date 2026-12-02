@@ -513,9 +513,14 @@ final class DepthEffects {
     static boolean transitioning(View view) {float strength=cutStrength(view);return strength>0 && strength<1;}
 
     static void aodBlendChanged(View root) {
-        for(var item:new java.util.ArrayList<>(entries.entrySet())) {
+        java.util.ArrayList<Map.Entry<View, Entry>> snapshot;
+        synchronized (entries) {
+            snapshot = new java.util.ArrayList<>(entries.entrySet());
+        }
+        for(var item:snapshot) {
             View view=item.getKey();Entry entry=item.getValue();
-            if(entry.editor || !entry.enabled || !entry.hideOnAod || view.getRootView()!=root)continue;
+            if(entry==null || entry.editor || !entry.enabled || !entry.hideOnAod || view.getRootView()!=root)continue;
+            entry.identity=new Object();
             invalidateTree(view);
             if(entry.nodeClip)WidgetDepthBlur.clipWidgets(view,hasVisibleSubject(view));
             if(isClockView(view))refreshNativeBlur(view);else WidgetDepthBlur.mediaChanged(view);
@@ -820,15 +825,18 @@ final class DepthEffects {
         Entry entry = entries.get(view);
         if (entry != null) {
             entry.editor = true;
+            boolean dynamic = currentGraphicalSource() || hasVideoTrackForCurrentSource();
             if(currentGraphicalSource() && entry.editorViewport.get()==null)
                 entry.editorViewport=new java.lang.ref.WeakReference<>(EditorWallpaperSource.findPreviewContainer(view.getRootView()));
             entry.wholeDraw = isClockView(view);
-            if(entry.wholeDraw) DepthViewMotion.watch(view,currentGraphicalSource());
+            if(entry.wholeDraw) DepthViewMotion.watch(view, dynamic);
             entry.nodeClip = false;
             ClockContentClip.watch(view, false);
             entry.previewScale = editorScale;
             entry.previewOriginX = editorOriginX;
             entry.previewOriginY = editorOriginY;
+            if (hasVideoTrackForCurrentSource() && entry.dynamicFrame == null && !entry.dynamicEmpty)
+                EditorVideoDepthPreview.refresh();
             view.invalidate();
         }
         observeEditorRoot(view.getRootView());
@@ -1355,13 +1363,19 @@ final class DepthEffects {
             java.util.function.BooleanSupplier cancelled = () -> generation != editorGeneration
                     || scan != scanRequest || request != bakeRequest
                     || !inputStamp.equals(VideoDepthPolicy.fileStamp(path));
-            java.util.function.Consumer<Runnable> deliver = action -> scanMain.post(() -> {
-                if (cancelled.getAsBoolean()) finished.run();
-                else {
-                    if (preparingVideoRequest == request) preparingVideoRequest = -1;
-                    action.run();
-                }
-            });
+            boolean[] delivered = {false};
+            java.util.function.Consumer<Runnable> deliver = action -> {
+                delivered[0] = true;
+                scanMain.post(() -> {
+                    if (cancelled.getAsBoolean()) {
+                        if (preparingVideoRequest == request) preparingVideoRequest = -1;
+                        finished.run();
+                    } else {
+                        if (preparingVideoRequest == request) preparingVideoRequest = -1;
+                        action.run();
+                    }
+                });
+            };
             try {
                 if (cancelled.getAsBoolean()) return;
                 VideoDepthBaker.bakeSync(context, path, width, height, fresh, cancelled, new VideoDepthBaker.Progress() {
@@ -1381,21 +1395,37 @@ final class DepthEffects {
                     public void onSkipped(String reason) { deliver.accept(() -> callback.onSkipped(reason)); }
                     public void onWaitingForTrim(String reason) { deliver.accept(() -> callback.onWaitingForTrim(reason)); }
                 });
-            } finally { if (cancelled.getAsBoolean()) scanMain.post(() -> {
-                if (preparingVideoRequest == request) preparingVideoRequest = -1;
-                finished.run();
-            }); }
+            } finally {
+                if (cancelled.getAsBoolean() || !delivered[0]) scanMain.post(() -> {
+                    if (preparingVideoRequest == request) preparingVideoRequest = -1;
+                    finished.run();
+                });
+            }
         });
     }
 
-    /** Binds the baked track a runtime profile carries to the clock that is showing it. */
+    /** Binds the baked track a runtime profile carries to the clock or widgets showing it. */
     private static final Map<View, Integer> videoScreens = new WeakHashMap<>();
+    private static boolean hasOtherVideoOwner(View excluded, int screen) {
+        synchronized (entries) {
+            for (var item : entries.entrySet()) {
+                View other = item.getKey();
+                Entry entry = item.getValue();
+                if (other == excluded || entry == null || entry.editor || !entry.runtimeMotion) continue;
+                if (entry.screen == screen && entry.videoTrack != null && entry.videoTrack.length > 0)
+                    return true;
+            }
+        }
+        return false;
+    }
+
     static void bindVideoTrack(View view, byte[] trackBytes) {
         if (view == null) return;
         Entry entry = entries.get(view);
         if (entry == null) {
             Integer screen = videoScreens.remove(view);
-            if (screen != null) BuiltInVideoDepthSync.bindTrack(screen, -1, null);
+            if (screen != null && !hasOtherVideoOwner(view, screen))
+                BuiltInVideoDepthSync.bindTrack(screen, -1, null);
             return;
         }
         if (entry.editor || !entry.runtimeMotion) return;
@@ -1405,7 +1435,8 @@ final class DepthEffects {
             entry.videoTrack = null;
             videoScreens.remove(view);
             entry.clearDynamic();
-            BuiltInVideoDepthSync.bindTrack(entry.screen, -1, null);
+            if (!hasOtherVideoOwner(view, entry.screen))
+                BuiltInVideoDepthSync.bindTrack(entry.screen, -1, null);
             view.invalidate();
             return;
         }
@@ -1510,6 +1541,7 @@ final class DepthEffects {
     static byte[] editorMask(byte[] png) {
         if (!activeStillSource && GraphicalDepthScene.ownsMask(activeGraphicalSource,
                 GraphicalDepthScene.source(currentEditorData()), activeGraphicalMask, png)) return png;
+        if (!activeStillSource && hasVideoTrackForCurrentSource() && png != null) return png;
         return activeSubject != null && activeSubject.matches(png) && activeSubject.global() != null
                 ? activeSubject.png
                 : null;

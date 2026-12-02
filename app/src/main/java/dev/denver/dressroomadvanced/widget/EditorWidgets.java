@@ -1391,8 +1391,10 @@ final class EditorWidgets {
                             .intercept(
                                     chain -> {
                                         Object result = chain.proceed();
-                                        ((View) Reflect.call(chain.getThisObject(), "getRoot"))
-                                                .setVisibility(View.GONE);
+                                        if (!nativeRotationAvailable()) {
+                                            ((View) Reflect.call(chain.getThisObject(), "getRoot"))
+                                                    .setVisibility(View.GONE);
+                                        }
                                         return result;
                                     })::unhook);
             module.deoptimize(guide);

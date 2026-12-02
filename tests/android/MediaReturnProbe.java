@@ -327,17 +327,20 @@ public final class MediaReturnProbe {
         saved.putBoolean("manual", true);
         saved.putFloatArray("manualHeights", new float[] {2.4f, 1.2f});
         check(
-                RuntimeClockData.manualHeights(saved).equals(java.util.List.of(2.4f, 1.2f)),
+                RuntimeClockData.manualHeights(context, saved).equals(java.util.List.of(2.4f, 1.2f)),
                 "Native source lost manual heights");
         saved.putBoolean("manual", false);
         check(
-                RuntimeClockData.manualHeights(saved) == null,
+                RuntimeClockData.manualHeights(context, saved) == null,
                 "Native source changed an unmodified clock");
         saved.putBoolean("depthEnabled", true);
-        check(RuntimeClockData.manualHeights(saved) != null, "Depth-owned manual heights omitted");
+        check(
+                RuntimeClockData.manualHeights(context, saved) == null,
+                "Depth without manual stretch overrode native heights");
+        saved.putBoolean("manual", true);
         saved.putFloatArray("manualHeights", new float[] {Float.NaN});
         check(
-                RuntimeClockData.manualHeights(saved) == null,
+                RuntimeClockData.manualHeights(context, saved) == null,
                 "Invalid native source heights accepted");
         mediaDepth(context);
         openingDepth(context);

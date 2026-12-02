@@ -66,10 +66,14 @@ final class OneUi9MediaBinding {
         "aod.o8", "aod.k8", "aod.k20"
     };
 
-    private static final Map<ClassLoader, HolderContract> HOLDERS = new WeakHashMap<>();
-    private static final Map<ClassLoader, CoordinatorContract> COORDINATORS = new WeakHashMap<>();
-    private static final Map<ClassLoader, Method> ANIMATORS = new WeakHashMap<>();
-    private static final Map<ClassLoader, CardContract> CARDS = new WeakHashMap<>();
+    private static final Map<ClassLoader, java.lang.ref.SoftReference<HolderContract>> HOLDERS =
+            new WeakHashMap<>();
+    private static final Map<ClassLoader, java.lang.ref.SoftReference<CoordinatorContract>>
+            COORDINATORS = new WeakHashMap<>();
+    private static final Map<ClassLoader, java.lang.ref.SoftReference<Method>> ANIMATORS =
+            new WeakHashMap<>();
+    private static final Map<ClassLoader, java.lang.ref.SoftReference<CardContract>> CARDS =
+            new WeakHashMap<>();
 
     record HolderContract(
             Class<?> type,
@@ -185,10 +189,14 @@ final class OneUi9MediaBinding {
     }
 
     private static <T> T cached(
-            Map<ClassLoader, T> cache, ClassLoader loader, String description, Resolver<T> work)
+            Map<ClassLoader, java.lang.ref.SoftReference<T>> cache,
+            ClassLoader loader,
+            String description,
+            Resolver<T> work)
             throws ReflectiveOperationException {
         synchronized (cache) {
-            T existing = cache.get(loader);
+            var ref = cache.get(loader);
+            T existing = ref == null ? null : ref.get();
             if (existing != null) return existing;
         }
         T resolved;
@@ -201,9 +209,10 @@ final class OneUi9MediaBinding {
                     new ClassNotFoundException(description + " resolution failed").initCause(error);
         }
         synchronized (cache) {
-            T existing = cache.get(loader);
+            var ref = cache.get(loader);
+            T existing = ref == null ? null : ref.get();
             if (existing != null) return existing;
-            cache.put(loader, resolved);
+            cache.put(loader, new java.lang.ref.SoftReference<>(resolved));
             return resolved;
         }
     }

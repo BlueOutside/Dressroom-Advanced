@@ -32,7 +32,7 @@ final class LockStarClockBlur {
     private static final ThreadLocal<Boolean> writing = new ThreadLocal<>();
     private static volatile Contract activeContract;
     private static boolean listening;
-    private static Context appContext;
+    private static volatile Context appContext;
 
     private static final class Main {
         static final Handler HANDLER = new Handler(Looper.getMainLooper());
@@ -121,7 +121,16 @@ final class LockStarClockBlur {
                 if (machine != null) {
                     boolean current = contract.sggActive().getBoolean(machine);
                     nativeSggStates.putIfAbsent(controller, current);
-                    if (current && bypassEnabled()) applyToController(controller, contract);
+                    if (current && bypassEnabled()) {
+                        java.lang.ref.WeakReference<Object> ref =
+                                new java.lang.ref.WeakReference<>(controller);
+                        // Avoid re-entering ClockBlurController.apply synchronously while
+                        // the outer apply() still holds the stale SGG_ACTIVE state.
+                        Main.HANDLER.post(() -> {
+                            Object target = ref.get();
+                            if (target != null) applyToController(target, contract);
+                        });
+                    }
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }

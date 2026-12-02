@@ -990,11 +990,24 @@ public final class MediaFullscreenExtras {
                     || (p > 0.002f && p < 0.998f)) {
                 LockscreenFrameBoost.pulse(this, 220L);
             }
-            if (best.closing || best.small.get() != null) {
+            next.set(
+                    next.left * (1 - p),
+                    next.top * (1 - p),
+                    next.right + (parent.getWidth() - next.right) * p,
+                    next.bottom + (parent.getHeight() - next.bottom) * p);
+            boolean collapsing = best.closing || best.small.get() != null;
+            if (collapsing) {
                 float reveal = compactReveal(p);
+                boolean painted = !next.isEmpty();
+                if (painted && !shortcuts.isEmpty()) getLocationOnScreen(backdropLocation);
                 for (View shortcut : shortcuts.keySet()) {
-                    MediaBlurHost.fade(shortcut, reveal);
-                    releaseShortcut(shortcut);
+                    if (painted && inThisWindow(shortcut) && coversRect(shortcut, next)) {
+                        MediaBlurHost.fade(shortcut, 0f);
+                        holdShortcut(shortcut);
+                    } else {
+                        releaseShortcut(shortcut);
+                        MediaBlurHost.fade(shortcut, reveal);
+                    }
                     revealHeld.put(shortcut, true);
                 }
                 View normal = best.normalContent.get();
@@ -1002,13 +1015,10 @@ public final class MediaFullscreenExtras {
                     MediaBlurHost.fade(normal, reveal);
                     revealHeld.put(normal, true);
                 }
-            } else releaseReveal();
-            holdCoveredShortcuts(best.closing || best.small.get() != null);
-            next.set(
-                    next.left * (1 - p),
-                    next.top * (1 - p),
-                    next.right + (parent.getWidth() - next.right) * p,
-                    next.bottom + (parent.getHeight() - next.bottom) * p);
+            } else {
+                releaseReveal();
+                holdCoveredShortcuts(next);
+            }
             int generation = image.getGenerationId();
             boolean geometryChanged = !showing || !destination.equals(next);
             boolean contentChanged = !showing || bitmap != image || bitmapGeneration != generation;
@@ -1312,17 +1322,15 @@ public final class MediaFullscreenExtras {
          * wallpaper while the button draws nothing. Blanking the background and holding the
          * blur host removes that region too.
          */
-        private void holdCoveredShortcuts(boolean collapsing) {
+        private void holdCoveredShortcuts(RectF bounds) {
             if (shortcuts.isEmpty()) return;
-            boolean painted = showing && !destination.isEmpty();
+            boolean painted = bounds != null && !bounds.isEmpty();
             if (painted) getLocationOnScreen(backdropLocation);
             for (View shortcut : shortcuts.keySet()) {
-                if (!painted || !inThisWindow(shortcut) || !coversArtwork(shortcut)) {
-                    if (!collapsing) {
-                        releaseShortcut(shortcut);
-                        MediaBlurHost.release(shortcut);
-                        revealHeld.remove(shortcut);
-                    }
+                if (!painted || !inThisWindow(shortcut) || !coversRect(shortcut, bounds)) {
+                    releaseShortcut(shortcut);
+                    MediaBlurHost.release(shortcut);
+                    revealHeld.remove(shortcut);
                     continue;
                 }
                 MediaBlurHost.fade(shortcut, 0f);
@@ -1367,14 +1375,14 @@ public final class MediaFullscreenExtras {
             }
         }
 
-        private boolean coversArtwork(View shortcut) {
+        private boolean coversRect(View shortcut, RectF bounds) {
             int width = shortcut.getWidth(), height = shortcut.getHeight();
             if (width <= 0 || height <= 0) return false;
             shortcut.getLocationOnScreen(shortcutLocation);
             int left = shortcutLocation[0] - backdropLocation[0];
             int top = shortcutLocation[1] - backdropLocation[1];
-            return coversShortcut(destination.left, destination.top, destination.right,
-                    destination.bottom, left, top, left + width, top + height);
+            return coversShortcut(bounds.left, bounds.top, bounds.right,
+                    bounds.bottom, left, top, left + width, top + height);
         }
 
         private static boolean contributesClockMask(View clock, ViewGroup parent) {
@@ -1395,7 +1403,9 @@ public final class MediaFullscreenExtras {
             boolean whole =
                     n.equals("now_bar_media_album_art_circle_reveal")
                             || n.equals("now_bar_media_album_art_circle_ripple_parent");
-            boolean liveBlur = n.equals("lock_clock_blur");
+            boolean liveBlur =
+                    n.equals("lock_clock_blur")
+                            || ClockInlineSeconds.BLUR_TAG.equals(view.getTag());
             boolean bg =
                     n.equals("keyguard_status_view")
                             || n.equals("expand_content_rootview")

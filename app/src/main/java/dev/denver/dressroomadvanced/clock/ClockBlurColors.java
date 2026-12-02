@@ -10,6 +10,8 @@ final class ClockBlurColors {
 
     private static final ThreadLocal<Scope> current = new ThreadLocal<>();
     private static boolean getterInstalled;
+    // Retain the WeakHashMap-backed TextColorHooks lease for the lifetime of this process.
+    private static Runnable textColorLease;
 
     private ClockBlurColors() {}
 
@@ -18,8 +20,11 @@ final class ClockBlurColors {
         ClockBlurColorBinding binding = ClockBlurColorBinding.resolve(retry);
         if (binding == null) return;
         try (HookTransaction hooks = new HookTransaction()) {
+            Runnable acquiredLease = null;
             if (!getterInstalled) {
-                hooks.add(TextColorHooks.acquire(module));
+                acquiredLease = TextColorHooks.acquire(module);
+                Runnable lease = acquiredLease;
+                hooks.add(lease);
             }
             for (var writer : binding.writers) {
                 hooks.add(module.hook(writer.method())
@@ -43,6 +48,7 @@ final class ClockBlurColors {
                 module.deoptimize(writer.method());
             }
             hooks.commit();
+            if (acquiredLease != null) textColorLease = acquiredLease;
             getterInstalled = true;
         }
     }

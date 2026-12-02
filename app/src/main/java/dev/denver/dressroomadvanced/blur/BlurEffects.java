@@ -202,10 +202,11 @@ final class BlurEffects {
         previews.remove(clock);
     }
 
+    private static final Bundle NO_SETTINGS = new Bundle();
+
     static void bindSettings(View clock, Bundle settings) {
         if (clock == null) return;
-        if (settings == null) runtimeSettings.remove(clock);
-        else runtimeSettings.put(clock, settings);
+        runtimeSettings.put(clock, settings == null ? NO_SETTINGS : settings);
     }
 
     static void resetPreviews() {
@@ -271,7 +272,7 @@ final class BlurEffects {
         Bundle preview = previews.get(clock);
         if (preview != null) return preview;
         Bundle bound = runtimeSettings.get(clock);
-        if (bound != null) return bound;
+        if (bound != null) return bound == NO_SETTINGS ? null : bound;
         try {
             Bundle query = new Bundle();
             query.putInt("type", ((Number) Reflect.call(clock, "getClockType")).intValue());

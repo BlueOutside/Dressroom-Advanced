@@ -513,8 +513,9 @@ final class UnlockBlur {
             for (var entry : snapshot(backgrounds.entrySet(), backgrounds)) {
                 Drawable drawable = entry.getKey();
                 Background state = entry.getValue();
-                if (drawable != null) drawable.setAlpha(state.baseline);
-                state.requested = state.baseline;
+                int target = Math.max(state.baseline, state.requested);
+                if (drawable != null) drawable.setAlpha(target);
+                state.requested = target;
             }
         } finally {
             writing.remove();
@@ -672,7 +673,8 @@ final class UnlockBlur {
     static void submitted(View view, boolean present, String surface) {
         if (!installed) return;
         heldClears.remove(view);
-        if ("clockBlur".equals(surface)) {
+        boolean inlineSeconds = ClockInlineSeconds.BLUR_TAG.equals(view.getTag());
+        if ("clockBlur".equals(surface) && !inlineSeconds) {
             // A native clear can be immediately followed by a rebuild on the
             // same host. Retain its unfaded alpha across that handoff.
             if (!present) return;

@@ -553,6 +553,34 @@ public final class LiveCoverContractsTest {
                         == null,
                 "Canvas entries pointing at still images must be rejected");
 
+        SpotifyCanvasResolver.CanvasQueryResult okResult =
+                SpotifyCanvasResolver.parseCanvasQueryResult(canvasJson);
+        check(
+                okResult.valid() && okResult.entry() != null,
+                "Valid canvas payload must report valid=true with entry");
+        SpotifyCanvasResolver.CanvasQueryResult emptyResult =
+                SpotifyCanvasResolver.parseCanvasQueryResult(
+                        "{\"data\":{\"trackUnion\":{\"canvas\":null}}}");
+        check(
+                emptyResult.valid() && emptyResult.entry() == null,
+                "Explicit null canvas must report valid=true with null entry");
+        for (String errorPayload :
+                new String[] {
+                    "{\"errors\":[{\"message\":\"PersistedQueryNotFound\"}]}",
+                    "{\"data\":{\"trackUnion\":{\"canvas\":null}},\"errors\":[{\"message\":\"rate limited\"}]}",
+                    "{\"data\":{\"trackUnion\":{}}}",
+                    "{\"data\":{}}",
+                    "",
+                    "not-json"
+                }) {
+            SpotifyCanvasResolver.CanvasQueryResult invalid =
+                    SpotifyCanvasResolver.parseCanvasQueryResult(errorPayload);
+            check(
+                    !invalid.valid() && invalid.entry() == null,
+                    "Transient/GraphQL error payload must not be treated as a cacheable negative: "
+                            + errorPayload);
+        }
+
         String canvasBody =
                 SpotifyCanvasResolver.buildCanvasQueryRequestBody("4LRPiXqCikLlN15c3yImP7");
         check(

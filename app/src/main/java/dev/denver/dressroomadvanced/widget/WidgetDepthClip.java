@@ -29,8 +29,9 @@ final class WidgetDepthClip {
         WidgetContentClip.apply(container, false);
         for (int i = 0; i < container.getChildCount(); i++) {
             View child = container.getChildAt(i);
-            boolean changed = WidgetContentClip.apply(child, enabled);
-            if (!enabled) {
+            boolean active = enabled || WidgetMediaOcclusion.active(child);
+            boolean changed = WidgetContentClip.apply(child, active);
+            if (!active) {
                 geometry.remove(child);
                 continue;
             }

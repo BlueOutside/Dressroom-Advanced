@@ -174,10 +174,12 @@ public final class LyricsCache {
         int targetCount = (int) (MAX_ENTRIES * 0.9);
         long targetBytes = (long) (MAX_STORAGE_BYTES * 0.9);
 
+        int remainingCount = files.length;
         for (File f : files) {
-            if (files.length <= targetCount && totalBytes <= targetBytes) break;
+            if (remainingCount <= targetCount && totalBytes <= targetBytes) break;
             long size = f.length();
             if (f.delete()) {
+                remainingCount--;
                 totalBytes -= size;
             }
         }
@@ -192,7 +194,7 @@ public final class LyricsCache {
                 if (read < 0) break;
                 offset += read;
             }
-            return new String(data, StandardCharsets.UTF_8);
+            return new String(data, 0, offset, StandardCharsets.UTF_8);
         }
     }
 

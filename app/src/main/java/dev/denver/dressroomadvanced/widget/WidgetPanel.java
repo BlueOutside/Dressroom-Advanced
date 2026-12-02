@@ -436,8 +436,8 @@ final class WidgetPanel {
                     (next, value) -> next.putFloat("freeY", value / 100f),
                     false);
         }
+        section(2, R.string.common_appearance);
         if (editor.depthAvailable()) {
-            section(2, R.string.common_appearance);
             boolean hardwareAvailable = editor.depthHardwareAvailable();
             boolean imageAvailable = hardwareAvailable && editor.depthImageAvailable();
             int mode = b.getInt("depth");
@@ -473,16 +473,15 @@ final class WidgetPanel {
                     depthActive);
             if (!hardwareAvailable) note(ObjectCaptureBackend.unavailableReason(context));
             else if (!imageAvailable) note(str(R.string.common_depth_requires_still_wallpaper));
-
-            boolean widgetBlurAvailable = BlurAppearance.available(context, "widgetBlur");
-            toggle(
-                    str(R.string.widget_live_background_blur),
-                    !b.getBoolean("blurOff"),
-                    widgetBlurAvailable,
-                    next -> next.putBoolean("blurOff", !b.getBoolean("blurOff")),
-                    false);
-            if (!widgetBlurAvailable) note(str(R.string.extras_blur_unavailable));
         }
+        boolean widgetBlurAvailable = BlurAppearance.available(context, "widgetBlur");
+        toggle(
+                str(R.string.widget_live_background_blur),
+                !b.getBoolean("blurOff"),
+                widgetBlurAvailable,
+                next -> next.putBoolean("blurOff", !next.getBoolean("blurOff")),
+                false);
+        if (!widgetBlurAvailable) note(str(R.string.extras_blur_unavailable));
         section(0, 0);
         TextView reset = label(str(R.string.widget_reset_adjustments));
         PanelRows.action(reset, str(R.string.widget_reset_adjustments), "");
@@ -749,7 +748,7 @@ final class WidgetPanel {
         PanelRows.heading(label(str(R.string.common_widgets)));
         extraToggle(b, str(R.string.extras_disable_widget_clicks), WidgetClickBlock.KEY);
         note(str(R.string.extras_disable_widget_clicks_note));
-        if (showAodTab && BlurAppearance.liveWindowBlurAllowed(context)) {
+        if (showAodTab) {
             extraToggle(
                     b,
                     str(R.string.extras_remove_picture_frame_dimming),
