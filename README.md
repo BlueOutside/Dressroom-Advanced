@@ -3,9 +3,9 @@
 # Dressroom Advanced
 
 An LSPosed (API 102) module that hands Samsung's lockscreen editor the controls it never shipped: clock, widgets, Now Bar, fullscreen media, lockscreen lyrics and wallpaper depth, all with live previews inside Dressroom.
-Give your lockscreen the renaissance it deserves!
+Your lockscreen, your way!
 
-[What it does](#what-it-does) · [Compatibility](#compatibility) · [Install](#install) · [Updates](#updates) · [Known issues](#known-issues)
+[What it does](#what-it-does) · [Compatibility](#compatibility) · [Install](#install) · [Updates](#updates) · [Translations](#translations) · [Known issues](#known-issues)
 
 ## What it does
 
@@ -13,15 +13,15 @@ Give your lockscreen the renaissance it deserves!
 
 **Typography.** Import TTF, OTF and TTC fonts and drive every axis the font exposes: weight, width, optical size, italic and custom tags. Samsung's per-digit dynamic stretch follows a chosen height axis, with its speed and bounce tunable in Extras. Native fonts keep Samsung's own stretching.
 
-**Depth.** Samsung Object Capture subject detection with a manual rescan, clock behind the subject, widget depth that can follow the clock or run separately per orientation, and crop/zoom tracking while the wallpaper moves.*
+**Depth.** Samsung Object Capture subject detection for photos and local video wallpapers, clock behind the subject, widget depth that can follow the clock or run separately per orientation, and crop/zoom tracking while the wallpaper moves. Supported Samsung Graphic wallpapers track their native objects during touch and gyro movement. Local videos prepare a frame-synced mask sequence before Apply; videos longer than 15 seconds wait for Samsung's trim step.*
 
 **Widgets.** Scale, custom grid with rows and columns, drag placement attached to any clock edge or fully free, gap and along-edge offsets, live background blur, click actions kept or disabled, and a one-tap wipe that resets layout and orphaned hosts.
 
 **Now Bar.** Pin the charging card, show the Now Bar on AOD, and choose up to eight visible cards. DIY Studio builds your own cards with custom pill text and GPU shaders; Labs revives Samsung's scrapped native battery and owner contact cards (the battery one can stay pinned off the charger), and unlocks Google Finance, Google Commute, Sports, Naver Sports, Gemini commute recap and Galaxy Buds in the player. Long-press Settings on a DIY card jumps straight to its editor.
 
-**Media.** Fullscreen album artwork in the expanded player with adaptive clock contrast, live blur, widgets fading out of the way, and the clock optionally hidden. Animated artwork comes from per-track Spotify Canvas and Apple Music motion covers: Canvas needs a `sp_dc` cookie pasted once in Extras, and downloads can be limited to Wi-Fi.
+**Media.** Fullscreen album artwork in the expanded player with adaptive clock contrast, live blur, widgets fading out of the way, and the clock optionally hidden. Animated artwork comes from per-track Spotify Canvas and Apple Music motion covers: Canvas needs a `sp_dc` cookie pasted once in Extras, and downloads can be limited to Wi-Fi. On One UI 9 and newer, the compact Now Bar thumbnail uses higher-resolution artwork or the last shown video frame when the player closes.
 
-**Lyrics.** Synced or plain lyrics in the expanded player, karaoke highlighting, smaller inline asides for the second voice, stronger distance blur for lines further away, auto-scroll, custom font, weight and size, and an offline cache you can clear.
+**Lyrics.** Synced or plain lyrics in the expanded player, timed word and character emphasis, backing vocals grouped beneath the main line, stronger distance blur for lines further away, auto-scroll, custom font, weight and size, and an offline cache you can clear. A pin button keeps the screen awake while the lyrics page is open.
 
 **Blur.** Radius, saturation and tint per surface (clock, widgets, Now Bar, AOD widgets), retention while swiping to unlock, glass backgrounds for colored pills, blur behind the camera widget, neutral colors, and compatibility with LockStar and wallpaper AOD.
 
@@ -33,6 +33,7 @@ Give your lockscreen the renaissance it deserves!
 
 | One UI | Apps | Status |
 | --- | --- | --- |
+| 9.5 beta | AOD + Dressroom | Experimental; see the [beta bindings and validation status](docs/compatibility/ONE_UI_9_5_BETA.md) |
 | 9.0 | AOD + Dressroom | Tested on SM-S948B |
 | 9.0, foldable | AOD + Dressroom | Experimental; tested on SM-F971B, cover and inner screens |
 | 9.0 | Clock Style + Dressroom | Clock, fonts, depth, widgets and the Now Bar stack (ClockPack 8.9.65.92); clock blur and foldable profiles need AOD |
@@ -45,14 +46,14 @@ Requires Android 16 or 17 with an LSPosed-compatible framework offering API 102.
 
 The foldable port is tested on SM-F971B: saving the clock, depth and separate widget selections work on both screens. Other foldable models and some media and animation cases still need testing, and Z Flip cover screens are not supported. See [foldable support](docs/compatibility/ONE_UI_9_FOLDABLES.md).
 
-\*Depth needs Samsung's subject and segmentation libraries. It is not supported on A0X, A1X, A2X and pre-Awesome-Intelligence A3X series (and equivalent M and F models), which lack them. I will not bundle those libraries. A custom ROM from a higher-end phone may work, and porting the libraries can too.
+\*Photo and local video detection require compatible Samsung subject and segmentation libraries. Availability varies by device and ROM; these proprietary libraries are not bundled. Supported Samsung Graphic wallpapers use their native scene and do not require the photo detector's ArcSoft/SRIB libraries. Other live or interactive wallpaper renderers may be unsupported.
 
 ## Install
 
 1. Install the module and enable it in LSPosed or Vector.
 2. Enable scopes for Dressroom, SystemUI and your device's **AOD** or **Clock Style** app.
 3. Reboot, then open the lockscreen editor.
-4. Tap the clock for **Advanced**, or use the bottom bar **Advanced** button for **Widgets** and **Extras**. Now Bar, media, lyrics, AOD, blur and updates all live inside Extras.
+4. Tap the clock for **Advanced**, or use the bottom bar **Advanced** button for **Widgets** and **Extras**. A fallback button appears in the main lockscreen editor when Samsung hides its toolbar. Now Bar, media, lyrics, AOD, blur and updates all live inside Extras.
 5. Tap Apply/Done to save. Closing without applying discards the editor draft.
 
 Enable the Samsung live wallpaper scope (`com.samsung.android.wallpaper.live`) as well if you want depth to keep tracking during full-screen AOD wallpaper animations. Without it, or with an unsupported renderer, depth keeps its saved mapping.
@@ -63,13 +64,17 @@ For a font file, open **Clock > Advanced > Layout > Typography > Choose font fil
 
 Opening the editor checks GitHub for a newer release. Turn on **Pre-release updates** under **Advanced > Extras > Updates**, or install a `dev` build from the `dev` branch, to also be offered pre-release builds and to pick between stable and pre-release when both are newer.
 
-With root granted to Dressroom Advanced, updates install silently and reload the scoped processes by themselves. Without root, reboot after updating so every scoped process loads the new module.
+With root granted to Dressroom Advanced, updates install silently. Regular release versions also trigger an automatic process reload; preview builds skip that reload. Reboot after updating if the new hooks have not loaded, including when root is unavailable.
+
+## Translations
+
+Help translate Dressroom Advanced on [Crowdin](https://crowdin.com/project/dressroom). You can contribute translations without building the module; Crowdin submits translation updates for review through GitHub.
+
+See the [localization guide](docs/LOCALIZATION.md) for placeholder rules, Android string formatting and validation. Keep placeholders, template tokens and technical axis names intact.
 
 ## Known issues
 
-- Subject detection can miss fine details or fail to initialize on some devices, including reported MediaTek setups. Animated and video wallpapers need the on-device NPU segmentation libraries, and any wallpaper that cannot be captured keeps the saved mask.
-- Dressroom's main preview can differ from the actual editor and from the lockscreen.
-
+- Subject detection can miss fine details or fail to initialize on some devices, including reported MediaTek setups. Preparing local video depth can take time; unsupported live wallpaper renderers cannot provide a moving cutout.
 Check the [release notes](https://github.com/BlueOutside/Dressroom-Advanced/releases) for issues affecting a particular version.
 
 ## About liquid glass
@@ -81,9 +86,8 @@ Check the [release notes](https://github.com/BlueOutside/Dressroom-Advanced/rele
 See [CONTRIBUTING.md](CONTRIBUTING.md) for building and testing, and [docs/](docs/README.md) for the source layout, compatibility audits and research notes. Test suites are listed in [tests/README.md](tests/README.md).
 
 ## Credits
-
-- One UI 9 foldable support was contributed by [thatjoshguy67](https://github.com/thatjoshguy67) in [PR #3](https://github.com/BlueOutside/Dressroom-Advanced/pull/3).
-- All of the testers on [Telegram](https://t.me/dressr0om) that helped shape 2.0.0 (and future releases).
+- All of the contributors for making PRs to improve the project
+- All of the testers on [Telegram](https://t.me/dressr0om) that help shape the mod.
 
 ## License
 

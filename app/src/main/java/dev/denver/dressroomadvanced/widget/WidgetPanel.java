@@ -876,6 +876,15 @@ final class WidgetPanel {
         // More tab (Updates & Reset)
         group = extraPages.group(content, morePage);
         renderUpdatesSection();
+        TextView credits = label(str(R.string.credits_title));
+        PanelRows.action(credits, str(R.string.credits_title), str(R.string.credits_entry_summary));
+        credits.setOnClickListener(v -> {
+            try {
+                context.startActivity(new android.content.Intent()
+                        .setClassName("dev.denver.dressroomadvanced", "dev.denver.dressroomadvanced.CreditsActivity")
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException error) { error(error); }
+        });
         PanelRows.heading(label(str(R.string.common_reset)));
         TextView reset = label(str(R.string.extras_reset_settings));
         PanelRows.action(

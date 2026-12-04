@@ -1,5 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="credits_title">Credits</string>
+    <string name="credits_entry_summary">Meet the contributors, testers and translators behind the mod.</string>
+    <string name="credits_subtitle">Your lockscreen, your way. Made possible together.</string>
+    <string name="credits_hint">Tap to explore · Drag to move · Pinch to zoom</string>
+    <string name="credits_zoom_in">Zoom in</string>
+    <string name="credits_zoom_out">Zoom out</string>
+    <string name="credits_reset_view">Reset constellation view</string>
+    <string name="credits_contributor_body">Thank you for contributing to Dressroom Advanced. Bubble sizes reflect commit counts; testing, translations and other contributions matter too.</string>
+    <string name="credits_wolly_body">Introduced the synced lockscreen lyrics player, then contributed clock fixes for weather alignment and restoring manual stretch after closing media on One UI 9.5.</string>
+    <string name="credits_josh_body">Contributed the One UI 9 foldable port: independent clock, widget and Extras profiles for the cover and inner screens, with screen-aware wallpaper identity and compatibility shims.</string>
+    <string name="credits_raman_body">Contributed independent date and weather size controls, including letting larger labels grow the clock box.</string>
+    <string name="credits_profile_link">Contributor profile</string>
+    <string name="credits_pr_link">View contribution #%1$d</string>
+    <string name="credits_source_link">Source code</string>
+    <string name="credits_releases_link">Releases</string>
+    <string name="credits_report_link">Report an issue</string>
+    <string name="credits_license_link">Project license</string>
+    <string name="credits_dependencies_title">Libraries and services</string>
+    <string name="credits_dependencies_body">libxposed provides the hooking API. SnakeYAML reads Lyricsfile data. LRCLIB supplies synced and plain lyrics, with lyrics.ovh as a plain-lyrics fallback. Their projects and contributors make these features possible.</string>
+    <string name="credits_research_title">Design and research</string>
+    <string name="credits_research_body">This constellation takes its visual inspiration from Samsung My Devices. Samsung provides the clock, widgets and SemBlur interfaces customized by the module. JADX helps us inspect and name the native code paths across app versions.</string>
+    <string name="credits_translation_link">Translate on Crowdin</string>
+    <string name="credits_translation_guide_link">Translation guide</string>
+    <string name="credits_community_link">Join the Telegram community</string>
+    <string name="credits_testing_guide_link">Testing and contribution guide</string>
+    <plurals name="credits_commit_count">
+        <item quantity="one">%d commit in the project history</item>
+        <item quantity="other">%d commits in the project history</item>
+    </plurals>
+    <string name="credits_project">Dressroom Advanced</string>
+    <string name="credits_project_body">A new world of possibilities for your Samsung lockscreen. Explore the people behind it and visit the project for source code, releases and license terms.</string>
+    <string name="credits_author">BlueOutside</string>
+    <string name="credits_author_body">Creator and maintainer of Dressroom Advanced. Leads the customization work, compatibility research, testing and releases across One UI versions, and brings community contributions into the mod.</string>
+    <string name="credits_contributors">Contributors</string>
+    <string name="credits_contributors_body">Thank you to everyone contributing code, research and fixes. Special thanks to thatjoshguy67 for the One UI 9 foldable port. See the full contributor list on GitHub.</string>
+    <string name="credits_testers">Our community</string>
+    <string name="credits_testers_body">Our Telegram testers help uncover problems that one device cannot show: app-version differences, foldable layouts, blur behavior, depth detection, media transitions and AOD. Thank you for the reports, screenshots, logs and patient retests that make fixes possible.</string>
+    <string name="credits_translations">Translators</string>
+    <string name="credits_translations_body">Translators make the mod easier to use in more languages. Crowdin hosts the shared translation project, and community suggestions and reviews help labels stay clear and fit the interface. You can help without building the module.</string>
+    <string name="credits_open_link">Visit page</string>
+    <string name="credits_no_browser">No app is available to open this link.</string>
     <string name="status_title">Status</string>
     <string name="status_loading">Checking versions and recorded capabilities…</string>
     <string name="status_copy">Copy diagnostic report</string>

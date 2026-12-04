@@ -1,5 +1,6 @@
 {
   "Jvm": [
+    "CreditsGraphTest",
     "EditorMenuEntriesTest",
     "GraphicalDepthTimingTest",
     "LyricsVocalLayoutTest",

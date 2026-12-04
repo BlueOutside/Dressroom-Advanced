@@ -1,0 +1,45 @@
+{
+  "revision": "ca5955ba7b09289c3f088f95c223bc619363c818",
+  "contributors": [
+    {
+      "name": "BlueOutside",
+      "commits": 83,
+      "initials": "B",
+      "body": "credits_author_body",
+      "prs": [],
+      "url": "https://github.com/BlueOutside"
+    },
+    {
+      "name": "Wolly",
+      "commits": 3,
+      "initials": "W",
+      "body": "credits_wolly_body",
+      "prs": [
+        9,
+        15,
+        17
+      ],
+      "url": "https://github.com/WollyDev24"
+    },
+    {
+      "name": "Josh Skinner",
+      "commits": 1,
+      "initials": "JS",
+      "body": "credits_josh_body",
+      "prs": [
+        3
+      ],
+      "url": "https://github.com/thatjoshguy67"
+    },
+    {
+      "name": "Raman",
+      "commits": 1,
+      "initials": "R",
+      "body": "credits_raman_body",
+      "prs": [
+        8
+      ],
+      "url": "https://github.com/cybr47"
+    }
+  ]
+}

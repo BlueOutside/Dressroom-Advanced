@@ -1,0 +1,8 @@
+{
+  "people": [
+    {"name": "BlueOutside", "initials": "B", "authors": ["BlueOutside", "Denver"], "body": "credits_author_body", "url": "https://github.com/BlueOutside", "prs": []},
+    {"name": "Wolly", "initials": "W", "authors": ["Wolly"], "body": "credits_wolly_body", "url": "https://github.com/WollyDev24", "prs": [9, 15, 17]},
+    {"name": "Josh Skinner", "initials": "JS", "authors": ["Josh Skinner"], "body": "credits_josh_body", "url": "https://github.com/thatjoshguy67", "prs": [3]},
+    {"name": "Raman", "initials": "R", "authors": ["Raman"], "body": "credits_raman_body", "url": "https://github.com/cybr47", "prs": [8]}
+  ]
+}

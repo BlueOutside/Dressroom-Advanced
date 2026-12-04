@@ -1,5 +1,7 @@
 # Localization (Crowdin)
 
+Contribute translations through the [Dressroom Advanced Crowdin project](https://crowdin.com/project/dressroom). Translators can work there without configuring GitHub or building the module. Read the contributor guidelines below before translating.
+
 Dressroom Advanced uses standard Android string resources compiled with `aapt2` and loaded across hooked host processes (`com.samsung.android.app.dressroom`, `com.android.systemui`, `com.samsung.android.app.aodservice`, and `com.samsung.android.app.clockpack`) through [`ModuleStrings.java`](../app/src/main/java/dev/denver/dressroomadvanced/ModuleStrings.java).
 
 ## Source and translation files
@@ -8,10 +10,11 @@ Dressroom Advanced uses standard Android string resources compiled with `aapt2` 
 - **Crowdin config:** [`crowdin.yml`](../crowdin.yml)
 - **Translated overlays:** `app/src/main/res/values-<android_code>/strings.xml` (managed by Crowdin PRs)
 
-## Connecting Crowdin (GitHub Integration)
+## Maintainer setup (GitHub Integration)
 
-1. Create a project on [Crowdin](https://crowdin.com/) with **English** as the source language.
-   - Because this repository is open source, you can request a free [Crowdin Open Source License](https://crowdin.com/page/open-source-project-setup-request).
+These are integration settings for maintainers; contributors should use the existing project linked above.
+
+1. Use **English** as the project's source language.
 2. In your Crowdin project, open **Integrations** -> **GitHub** -> **Set Up Integration**.
 3. Select **Source and translation files mode**.
 4. Choose the repository `BlueOutside/Dressroom-Advanced`, select the `dev` branch, and keep the configuration file path as `crowdin.yml`.

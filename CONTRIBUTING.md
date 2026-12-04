@@ -2,6 +2,18 @@
 
 Start with [the architecture map](docs/ARCHITECTURE.md). The editor, AOD provider and SystemUI do not share a view tree or an Apply lifecycle. A change that looks right in Dressroom can still be wrong after saving or waking the phone.
 
+## Translations
+
+Translate the module on [Crowdin](https://crowdin.com/project/dressroom). No local build is needed. Read the [localization guide](docs/LOCALIZATION.md) for placeholders, formatting and translation checks.
+
+## Adding someone to Credits
+
+Edit [`credits_people.json`](app/src/main/res/raw/credits_people.json). Each person has a preferred `name`, `initials`, optional Git `authors`, a `body` string-resource key, a profile `url`, and a list of merged `prs` to link. Add their description to [`strings.xml`](app/src/main/res/values/strings.xml) so it can be translated on Crowdin.
+
+Use `"authors": []` for a tester, translator, artist or other helper without commits. They still get a bubble and description; the page does not invent a commit count. Multiple Git identities can map to the same person through `authors`.
+
+Run `python scripts/update-credits.py` to refresh the offline snapshot, then build normally. No Java UI changes are needed. Use preferred names and descriptions of contributions that have actually shipped.
+
 ## Local build
 
 Use JDK 17+, Android SDK platform 36 and build-tools 36.0.0. From the repository root:
