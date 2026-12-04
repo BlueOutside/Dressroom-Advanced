@@ -1,5 +1,10 @@
 # Test suites
 
+`LyricsVocalLayoutTest` and `LyricsVocalProbe` check grouped backing vocals, source word-range extraction, persistent voice roles, shared block movement and character-local emphasis pixels. `LyricsStateTest` checks the media clock, seek acknowledgement and independent
+lead/backing voice ownership. `LyricsPresentationProbe` uses the real attached
+lyrics view for callback/VSYNC timing, handoffs, seek positioning, stable word-row
+opacity and reduced motion. See [lyrics playback and motion](../docs/research/LYRICS_PLAYBACK_AND_MOTION.md).
+
 `AodPositionContractTest` checks native dispatcher descriptors, listener ownership,
 ordered controller updates and both final-position getter variants.
 `AodPositionProbe` checks geometry coalescing, stale session rejection, media
@@ -86,11 +91,11 @@ and changes no settings.
 | `integration/` | Older manual provider/APK contracts; requires their documented fixtures | Not part of the default suites |
 | `benchmarks/` | Isolated lookup/allocation experiments | Not an animation FPS test |
 
-The configured suites currently contain 41 Android cases and 43 JVM cases; shared cases overlap and must not be added as distinct coverage. `suites.json` is the authoritative list. The adapter suite checks wrong-type name collisions, exact signatures, partial hook rollback and per-request save ownership. OrientationProfileProbe uses detached orientation contexts, in-memory preferences and a counted notification callback to check layout isolation, migration without reusing the wrong baked mask, orientation retained through a late Apply and shared widget-depth policy without overwriting layout-specific scale. It does not rotate the device or write real profiles. EditorScrollProbe uses real nested Android views to verify scrolling through a viewport clipped by its parent, including the final row and repeated sheet resizing.
+The configured suites currently contain 43 Android cases and 45 JVM cases; shared cases overlap and must not be added as distinct coverage. `suites.json` is the authoritative list. The adapter suite checks wrong-type name collisions, exact signatures, partial hook rollback and per-request save ownership. OrientationProfileProbe uses detached orientation contexts, in-memory preferences and a counted notification callback to check layout isolation, migration without reusing the wrong baked mask, orientation retained through a late Apply and shared widget-depth policy without overwriting layout-specific scale. It does not rotate the device or write real profiles. EditorScrollProbe uses real nested Android views to verify scrolling through a viewport clipped by its parent, including the final row and repeated sheet resizing.
 
 `integration/VersionBindingProbe.java` resolves the editor/provider bindings against APK paths on Android without installing hooks. It takes `editor.apk provider.apk editorVersionCode`. Resolution is an ABI check, not a test of preview rendering or native Apply durability.
 
-Use `-SkipBuild` after a successful module build. Generated classes, DEX, test APKs and result files live under `.build/tests/`. Most Android cases run as the connected rooted test phone's system UID. The seven `AndroidActivity` cases in `suites.json` instead run in an isolated normal app window, with genuine attachment/display and Android font initialization. The runner wakes the screen, temporarily installs its dedicated test APK and removes it in `finally`; it starts no SystemUI service and changes no saved profiles. The native glyph runner likewise removes its separate instrumentation package in `finally`. Neither runner installs the production module.
+Use `-SkipBuild` after a successful module build. Generated classes, DEX, test APKs and result files live under `.build/tests/`. Most Android cases run as the connected rooted test phone's system UID. The nine `AndroidActivity` cases in `suites.json` instead run in an isolated normal app window, with genuine attachment/display and Android font initialization. The runner wakes the screen, temporarily installs its dedicated test APK and removes it in `finally`; it starts no SystemUI service and changes no saved profiles. The native glyph runner likewise removes its separate instrumentation package in `finally`. Neither runner installs the production module.
 
 Select cases without changing the configured suite:
 

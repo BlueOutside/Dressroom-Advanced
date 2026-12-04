@@ -93,6 +93,12 @@ public final class AndroidProbeActivity extends Activity {
             if("AodPositionProbe".equals(name)) {
                 AodPositionProbe.run(this,scene,complete);return;
             }
+            if("LyricsPresentationProbe".equals(name)) {
+                LyricsPresentationProbe.run(this,scene,complete);return;
+            }
+            if("LyricsVocalProbe".equals(name)) {
+                LyricsVocalProbe.run(this,scene,complete);return;
+            }
             switch(name==null?"":name) {
                 case "ClockContentClipProbe" -> ClockContentClipProbe.run(this,scene);
                 case "WidgetPlacementOrderProbe" -> WidgetPlacementOrderProbe.run(this,scene);

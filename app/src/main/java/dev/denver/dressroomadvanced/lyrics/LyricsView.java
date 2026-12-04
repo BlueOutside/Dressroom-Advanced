@@ -2,6 +2,7 @@ package dev.denver.dressroomadvanced.lyrics;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -13,6 +14,8 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RenderEffect;
+import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -125,6 +128,10 @@ public final class LyricsView extends FrameLayout {
     private final TextView attributionView;
 
     private List<LyricLine> lyricLines = new ArrayList<>();
+    private LyricsTimeline timeline = new LyricsTimeline(List.of());
+    private LyricsVocalLayout vocalLayout = new LyricsVocalLayout(List.of());
+    private boolean motionEnabled = true, seekRequested;
+    private long lastPresentationUptimeMs = -1L, lastPositionMs = -1L;
     private LyricsEntry displayedEntry;
     private boolean lyricsAssigned;
     private final List<RowHolder> rowHolders = new ArrayList<>();
@@ -147,6 +154,7 @@ public final class LyricsView extends FrameLayout {
     private int lastScrolledAnchorIndex = -1;
     private boolean layoutCompensationArmed = false;
     private boolean pendingPostLayoutScroll = false;
+    private boolean pendingScrollSnap;
     private int lastViewportHeight = 0;
 
     private boolean useLocalBackdrop = false;
@@ -166,6 +174,7 @@ public final class LyricsView extends FrameLayout {
         final LyricLineView textView;
         final InterludeDotsView interludeView;
         final long nextVocalMs;
+        View block;
 
         boolean wasActive;
         boolean stateInitialized;
@@ -391,7 +400,7 @@ public final class LyricsView extends FrameLayout {
             @Override
             protected void onScrollChanged(int l, int t, int oldl, int oldt) {
                 super.onScrollChanged(l, t, oldl, oldt);
-                if (userInteracting) {
+                if (!scrollMotion.active() && (userInteracting || manualBrowseLocked || wasUserBrowsing)) {
                     lastUserScrollUptimeMs = SystemClock.uptimeMillis();
                 }
             }
@@ -451,7 +460,9 @@ public final class LyricsView extends FrameLayout {
             if (isSynced && primaryAnchorIndex >= 0
                     && (pendingPostLayoutScroll || !scrollInitialized)) {
                 pendingPostLayoutScroll = false;
-                scrollToAnchorWithCascade(primaryAnchorIndex, !scrollInitialized);
+                scrollToAnchorWithCascade(primaryAnchorIndex,
+                        !scrollInitialized || pendingScrollSnap || !motionEnabled);
+                pendingScrollSnap = false;
             }
         });
 
@@ -536,7 +547,7 @@ public final class LyricsView extends FrameLayout {
         for (int i = 0; i < rowHolders.size(); i++) {
             RowHolder holder = rowHolders.get(i);
             if (holder.textView != null) {
-                holder.textView.setTypeface(holder.line.isBackgroundVocal() ? nextSecondary : nextPrimary);
+                holder.textView.setTypeface(nextPrimary);
             }
         }
     }
@@ -571,6 +582,9 @@ public final class LyricsView extends FrameLayout {
     }
 
     public void prepareForOpen() {
+        motionEnabled = ValueAnimator.areAnimatorsEnabled();
+        if (!motionEnabled) scrollInitialized = false;
+        lastPresentationUptimeMs = lastPositionMs = -1L;
         boolean alreadyVisible = getVisibility() == VISIBLE;
         animate().cancel();
         animate().setListener(null);
@@ -742,6 +756,7 @@ public final class LyricsView extends FrameLayout {
                 holder.liftVelY = 0f;
                 if (holder.interludeView != null) {
                     holder.view.setVisibility(GONE);
+                    if (holder.block != null) holder.block.setVisibility(GONE);
                 } else {
                     holder.view.setRenderEffect(null);
                     holder.blurBucket = 0;
@@ -779,6 +794,10 @@ public final class LyricsView extends FrameLayout {
         isSynced = false;
         scrollMotion.cancel();
         lyricLines = new ArrayList<>();
+        timeline = new LyricsTimeline(List.of());
+        vocalLayout = new LyricsVocalLayout(List.of());
+        lastPresentationUptimeMs = lastPositionMs = -1L;
+        seekRequested = false;
         rowHolders.clear();
         linesContainer.removeAllViews();
         linesContainer.addView(plainLyricsView);
@@ -787,6 +806,7 @@ public final class LyricsView extends FrameLayout {
         scrollInitialized = false;
         layoutCompensationArmed = false;
         pendingPostLayoutScroll = false;
+        pendingScrollSnap = false;
         userInteracting = false;
         manualBrowseLocked = false;
         wasUserBrowsing = false;
@@ -818,7 +838,9 @@ public final class LyricsView extends FrameLayout {
                 : entry.hasSyncedLyrics() ? LrcParser.parse(entry.syncedLyrics()) : List.of();
         if (!parsedSynced.isEmpty()) {
             isSynced = true;
-            lyricLines = LrcParser.withInterludes(parsedSynced);
+            vocalLayout = new LyricsVocalLayout(parsedSynced);
+            lyricLines = vocalLayout.lines();
+            timeline = new LyricsTimeline(lyricLines);
             activeScratch = new boolean[lyricLines.size()];
             plainLyricsView.setVisibility(GONE);
 
@@ -833,16 +855,13 @@ public final class LyricsView extends FrameLayout {
 
             Context ctx = getContext();
             int innerPadH = dpToPx(10); // Glow + italic overhang safe margin (total 30dp with container 20dp)
-            int backingPadStart = dpToPx(18);
             int padTop = dpToPx(4);
             int padBottom = dpToPx(5);
-            int leadGapBottom = dpToPx(6);
-            int backingGapBottom = dpToPx(4);
             boolean rtlTrack = detectTrackRtl(lyricLines);
 
             for (int i = 0; i < lyricLines.size(); i++) {
                 LyricLine line = lyricLines.get(i);
-                long nextVocalMs = findNextLyricTimestamp(lyricLines, i);
+                long nextVocalMs = timeline.nextVocalMs(i);
                 if (line.isInterlude()) {
                     InterludeDotsView dotsView = new InterludeDotsView(ctx, rtlTrack);
                     dotsView.setVisibility(GONE);
@@ -851,18 +870,15 @@ public final class LyricsView extends FrameLayout {
                         final long seekTargetMs = nextVocalMs;
                         dotsView.setOnClickListener(v -> onLineTappedSeek(seekTargetMs));
                     }
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                            LayoutParams.MATCH_PARENT, dpToPx(44));
-                    lp.bottomMargin = dpToPx(8);
-                    linesContainer.addView(dotsView, lp);
                     rowHolders.add(new RowHolder(dotsView, line, null, dotsView, nextVocalMs));
                 } else {
                     LyricLineView lineTv = new LyricLineView(ctx);
                     lineTv.setWordTimings(line.hasWordTimings());
+                    lineTv.setTimedWords(line.words(), line.isBackgroundVocal());
                     lineTv.setText(asideStyledText(line.text()));
                     float size = line.isBackgroundVocal() ? textSizeSp * 0.74f : textSizeSp;
                     lineTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-                    lineTv.setTypeface(line.isBackgroundVocal() ? artistTypeface : lyricTypeface);
+                    lineTv.setTypeface(lyricTypeface);
                     lineTv.setTextColor(Color.WHITE);
                     lineTv.setLetterSpacing(-0.02f);
                     lineTv.setLineSpacing(0f, 1.04f);
@@ -872,7 +888,7 @@ public final class LyricsView extends FrameLayout {
                     lineTv.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
                     lineTv.setBackground(createAppleLineRipple());
 
-                    int startPad = line.isBackgroundVocal() ? backingPadStart : innerPadH;
+                    int startPad = innerPadH;
                     lineTv.setPaddingRelative(startPad, padTop, innerPadH, padBottom);
 
                     float initialAlpha = line.isBackgroundVocal() ? ALPHA_UPCOMING_BACKING : ALPHA_UPCOMING_LEAD;
@@ -883,12 +899,30 @@ public final class LyricsView extends FrameLayout {
                     final long lineTimestamp = line.timestampMs();
                     lineTv.setOnClickListener(v -> onLineTappedSeek(lineTimestamp));
 
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
-                    lp.bottomMargin = line.isBackgroundVocal() ? backingGapBottom : leadGapBottom;
-                    linesContainer.addView(lineTv, lp);
                     rowHolders.add(new RowHolder(lineTv, line, lineTv, null, nextVocalMs));
                 }
+            }
+
+            // Apple has a lead area and backing area in the same lyric item. Keep
+            // the timeline chronological, but arrange those voices as one block.
+            for (var group : vocalLayout.groups()) {
+                LinearLayout block = new LinearLayout(ctx);
+                block.setOrientation(LinearLayout.VERTICAL);
+                block.setClipChildren(false); block.setClipToPadding(false);
+                block.setPadding(0, 0, 0, dpToPx(8));
+                if (lyricLines.get(group.owner()).isInterlude()) block.setVisibility(GONE);
+                for (int row : group.rows()) {
+                    RowHolder holder = rowHolders.get(row);
+                    holder.block = block;
+                    if (holder.textView != null) {
+                        holder.textView.setPaddingRelative(innerPadH,
+                                holder.line.isBackgroundVocal() ? 0 : padTop, innerPadH, dpToPx(2));
+                    }
+                    block.addView(holder.view, new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT,
+                            holder.interludeView == null ? LayoutParams.WRAP_CONTENT : dpToPx(44)));
+                }
+                linesContainer.addView(block, new LinearLayout.LayoutParams(
+                        LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT));
             }
 
             linesContainer.addView(attributionView, new LinearLayout.LayoutParams(
@@ -938,6 +972,11 @@ public final class LyricsView extends FrameLayout {
         stepFrame(positionMs, 0.016f, SystemClock.uptimeMillis(), isPlaying);
     }
 
+    public void seekToPlaybackPosition(long positionMs, boolean isPlaying) {
+        seekRequested = true;
+        updatePlaybackPosition(positionMs, isPlaying);
+    }
+
     /** Backward-compatible 3-arg frame step delegating with {@code isPlaying = true}. */
     public void stepFrame(long positionMs, float dtSec, long nowUptimeMs) {
         stepFrame(positionMs, dtSec, nowUptimeMs, true);
@@ -952,7 +991,18 @@ public final class LyricsView extends FrameLayout {
     public void stepFrame(long positionMs, float dtSec, long nowUptimeMs, boolean isPlaying) {
         if (!isSynced || lyricLines.isEmpty() || rowHolders.isEmpty()) return;
 
-        float dt = Math.max(0.001f, Math.min(0.05f, dtSec));
+        long elapsed = lastPresentationUptimeMs < 0L ? 0L
+                : Math.max(0L, nowUptimeMs - lastPresentationUptimeMs);
+        boolean discontinuity = seekRequested || lastPositionMs >= 0L
+                && Math.abs(positionMs - lastPositionMs) > Math.max(1500L, elapsed * 4L);
+        seekRequested = false;
+        // Media callbacks and VSYNC can both arrive in one frame. Advance presentation
+        // by actual elapsed time rather than charging another synthetic 16ms.
+        float dt = lastPresentationUptimeMs < 0L ? Math.max(0f, Math.min(0.05f, dtSec))
+                : Math.min(0.05f, elapsed / 1000f);
+        lastPresentationUptimeMs = nowUptimeMs;
+        lastPositionMs = positionMs;
+        if (discontinuity) for (RowHolder holder : rowHolders) holder.stateInitialized = false;
         float dtMs = dt * 1000f;
         int count = rowHolders.size();
         if (activeScratch.length < count) {
@@ -964,10 +1014,9 @@ public final class LyricsView extends FrameLayout {
         // Scroll anticipation must not advance the vocal highlight.
         long wordPosMs = positionMs;
 
-        // 2. Dynamic line-advance lookahead (+480..750ms based on gap, or +1300ms exiting interlude)
+        // Highlight the actual voices; lead-only scroll anticipation is selected separately.
         int rawIdx = LrcParser.findActiveLineIndex(lyricLines, positionMs);
-        long lineLeadMs = LrcParser.computeLineAdvanceLeadMs(lyricLines, Math.max(0, rawIdx), false);
-        long lineFocusPosMs = positionMs + lineLeadMs;
+        int highlightAnchor = timeline.highlightAnchor(positionMs);
 
         // Reuse the frame buffer instead of allocating two lists on every VSYNC.
         for (int i = 0; i < count; i++) {
@@ -1009,6 +1058,7 @@ public final class LyricsView extends FrameLayout {
                     layoutCompensationArmed = true;
                 }
                 holder.view.setVisibility(desiredVis);
+                if (holder.block != null) holder.block.setVisibility(desiredVis);
                 anyVisibilityChanged = true;
                 if (desiredVis == VISIBLE) {
                     holder.interludeView.resetForEntry();
@@ -1025,43 +1075,10 @@ public final class LyricsView extends FrameLayout {
             }
         }
 
-        // 3. Choose scroll anchor (prefer incoming/latest active lead line; if inside interlude before
-        //    its final 500ms handoff, anchor on the active interlude)
-        int anchorIndex = -1;
-        // Prefer latest active non-interlude lead line
-        for (int i = count - 1; i >= 0; i--) {
-            LyricLine line = lyricLines.get(i);
-            if (line.isActiveAt(lineFocusPosMs) && !line.isInterlude() && !line.isBackgroundVocal()) {
-                anchorIndex = i;
-                break;
-            }
-        }
-        // Fallback: active interlude (before its final 520ms handoff to the next verse)
-        if (anchorIndex < 0) {
-            for (int i = count - 1; i >= 0; i--) {
-                if (activeScratch[i] && lyricLines.get(i).isInterlude()) {
-                    long nextVocal = rowHolders.get(i).nextVocalMs;
-                    if (nextVocal > 0L && (nextVocal - positionMs) <= LrcParser.DEFAULT_LINE_ADVANCE_LEAD_MS
-                            && i + 1 < count) {
-                        anchorIndex = i + 1;
-                    } else {
-                        anchorIndex = i;
-                    }
-                    break;
-                }
-            }
-        }
-        // Fallback: active backing vocal or binary-search nearest line
-        if (anchorIndex < 0) {
-            for (int i = count - 1; i >= 0; i--) {
-                if (activeScratch[i]) {
-                    anchorIndex = i;
-                    break;
-                }
-            }
-        }
-        if (anchorIndex < 0) {
-            int fallback = LrcParser.findActiveLineIndex(lyricLines, lineFocusPosMs);
+        // An upcoming harmony cannot prematurely pull the lead verse out of view.
+        int anchorIndex = timeline.scrollAnchor(positionMs);
+        if (anchorIndex < 0 || rowHolders.get(anchorIndex).view.getVisibility() == GONE) {
+            int fallback = anchorIndex >= 0 ? anchorIndex : rawIdx;
             if (fallback < 0) fallback = 0;
             // Skip collapsed GONE interludes when selecting fallback anchor
             while (fallback < count && rowHolders.get(fallback).view.getVisibility() == GONE) {
@@ -1086,7 +1103,7 @@ public final class LyricsView extends FrameLayout {
         boolean userBrowsing = userInteracting || manualBrowseLocked || (!holdElapsed && lastUserScrollUptimeMs > 0L);
 
         float targetBrowseMix = userBrowsing ? 1f : 0f;
-        float browseK = 1f - (float) Math.exp(-10f * dt);
+        float browseK = motionEnabled ? 1f - (float) Math.exp(-10f * dt) : 1f;
         manualBrowseMix += (targetBrowseMix - manualBrowseMix) * browseK;
         if (Math.abs(manualBrowseMix - targetBrowseMix) < 0.004f) manualBrowseMix = targetBrowseMix;
 
@@ -1099,8 +1116,9 @@ public final class LyricsView extends FrameLayout {
             if (anyVisibilityChanged && scrollInitialized) {
                 // Defer scroll adjustment until linesContainer finishes its post-visibility layout pass
                 pendingPostLayoutScroll = true;
-            } else if (!scrollInitialized || anchorIndex != lastScrolledAnchorIndex || resumeFromBrowse) {
-                scrollToAnchorWithCascade(anchorIndex, !scrollInitialized);
+                pendingScrollSnap |= discontinuity || !motionEnabled;
+            } else if (!scrollInitialized || anchorIndex != lastScrolledAnchorIndex || resumeFromBrowse || discontinuity) {
+                scrollToAnchorWithCascade(anchorIndex, !scrollInitialized || discontinuity || !motionEnabled);
             }
         }
 
@@ -1108,7 +1126,7 @@ public final class LyricsView extends FrameLayout {
 
         // 6. Per-row Apple Music animation updates (scale 0.98<->1.00, alpha, spring lift, karaoke sweep, glow)
         float liftMaxPx = dpToPxFloat(2.0f); // Apple Music lyrics_karaoke_syllable_lift = -2dp
-        float alphaSmoothK = 1f - (float) Math.exp(-12f * dt);
+        float alphaSmoothK = motionEnabled ? 1f - (float) Math.exp(-12f * dt) : 1f;
 
         for (int i = 0; i < count; i++) {
             RowHolder holder = rowHolders.get(i);
@@ -1141,7 +1159,7 @@ public final class LyricsView extends FrameLayout {
             boolean isActive = activeScratch[i];
 
             // Trigger deterministic Apple Music scale & focus transitions on state flips
-            if (!holder.stateInitialized) {
+            if (!holder.stateInitialized || !motionEnabled) {
                 holder.stateInitialized = true;
                 holder.wasActive = isActive;
                 holder.currentScale = isActive ? LINE_SCALE_HIGHLIGHT : LINE_SCALE_NORMAL;
@@ -1204,8 +1222,9 @@ public final class LyricsView extends FrameLayout {
                             : line.emphasisGlowAt(wordPosMs);
 
             // Exact Apple Music spring float lift (-2dp while actively singing, 0dp at rest)
-            boolean singingNow = isActive && progress > 0.005f && progress < 0.995f;
-            float liftTarget = autoScrollEnabled && singingNow ? -liftMaxPx : 0f;
+            boolean singingNow = isActive && !line.hasWordTimings() && progress > 0.005f && progress < 0.995f;
+            float liftTarget = motionEnabled && autoScrollEnabled && singingNow ? -liftMaxPx : 0f;
+            if (!motionEnabled) holder.liftY = holder.liftVelY = 0f;
             if (Math.abs(liftTarget - holder.liftY) > 0.02f || Math.abs(holder.liftVelY) > 0.05f) {
                 float accel = LIFT_SPRING_STIFFNESS * (liftTarget - holder.liftY)
                         - (2f * LIFT_SPRING_DAMPING * LIFT_SPRING_OMEGA) * holder.liftVelY;
@@ -1261,13 +1280,14 @@ public final class LyricsView extends FrameLayout {
             v.setScaleX(appliedScale);
             v.setScaleY(appliedScale);
             v.setTranslationY(holder.currentCascadeY + holder.scrollLagY + holder.liftY);
-            updateLineBlur(holder, i, rawIdx >= 0 ? rawIdx : anchorIndex, isActive, dt);
+            updateLineBlur(holder, i, highlightAnchor >= 0 ? highlightAnchor : anchorIndex, isActive, dt);
 
             holder.textView.updateKaraoke(
                     autoScrollEnabled ? holder.currentFocus : 0f,
                     progress,
                     emphasisGlow,
                     holder.currentAlpha);
+            holder.textView.updateWordMotion(wordPosMs, motionEnabled && autoScrollEnabled);
         }
     }
 
@@ -1292,17 +1312,18 @@ public final class LyricsView extends FrameLayout {
 
     private void updateLineBlur(RowHolder holder, int index, int focusIndex,
             boolean active, float dt) {
-        float distance = Math.abs(index - focusIndex);
+        float distance = Math.abs(vocalLayout.ordinal(index) - vocalLayout.ordinal(focusIndex));
         float target = autoScrollEnabled && !active
                 ? LyricsTiming.distanceBlurDp(distance, holder.currentFocus, manualBrowseMix)
                 : 0f;
-        holder.blurDp += (target - holder.blurDp) * (1f - (float) Math.exp(-10f * dt));
+        holder.blurDp += (target - holder.blurDp)
+                * (motionEnabled ? 1f - (float) Math.exp(-10f * dt) : 1f);
         if (Math.abs(holder.blurDp - target) < 0.02f) holder.blurDp = target;
         int bucket = Math.max(0, Math.min(MAX_BLUR_BUCKET, Math.round(holder.blurDp / BLUR_STEP_DP)));
 
         // Keep GPU blur layers bounded to the viewport, including room for the feather.
         View row = holder.view;
-        float top = row.getTop() + row.getTranslationY() - scrollView.getScrollY();
+        float top = rowTop(holder) + row.getTranslationY() - scrollView.getScrollY();
         int margin = dpToPx(24);
         if (top + row.getHeight() < -margin || top > scrollView.getHeight() + margin) bucket = 0;
         if (holder.blurBucket == bucket) return;
@@ -1315,17 +1336,20 @@ public final class LyricsView extends FrameLayout {
     }
 
     private void scrollToAnchorWithCascade(int anchorIndex, boolean snapImmediate) {
+        snapImmediate |= !motionEnabled;
         int count = rowHolders.size();
         int scrollHeight = scrollView.getHeight();
         if (anchorIndex < 0 || anchorIndex >= count || scrollHeight <= 0) return;
-        View anchorView = rowHolders.get(anchorIndex).view;
+        int ownerIndex = vocalLayout.owner(anchorIndex);
+        RowHolder anchorHolder = rowHolders.get(ownerIndex);
+        View anchorView = anchorHolder.view;
         int contentHeight = linesContainer.getHeight();
         if (contentHeight <= 0 || anchorView.getVisibility() != VISIBLE || anchorView.getHeight() <= 0) {
             return;
         }
         int anchorTopOffset = Math.max(dpToPx(24), Math.round(scrollHeight * 0.085f));
         int maxScrollY = Math.max(0, contentHeight - scrollHeight);
-        int targetScrollY = Math.max(0, Math.min(maxScrollY, anchorView.getTop() - anchorTopOffset));
+        int targetScrollY = Math.max(0, Math.min(maxScrollY, rowTop(anchorHolder) - anchorTopOffset));
 
         lastScrolledAnchorIndex = anchorIndex;
         if (snapImmediate) {
@@ -1355,7 +1379,7 @@ public final class LyricsView extends FrameLayout {
             h.scrollLagStartY = h.scrollLagY;
             h.scrollDelayMs = hugeJump
                     ? 0L
-                    : LrcParser.computeCascadeDelayMs(i, anchorIndex);
+                    : LrcParser.computeCascadeDelayMs(vocalLayout.ordinal(i), vocalLayout.ordinal(anchorIndex));
         }
     }
 
@@ -1393,7 +1417,7 @@ public final class LyricsView extends FrameLayout {
         for (int i = 0; i < rowHolders.size(); i++) {
             RowHolder h = rowHolders.get(i);
             if (h.view.getVisibility() == VISIBLE) {
-                h.lastLaidOutTop = h.view.getTop();
+                h.lastLaidOutTop = rowTop(h);
             }
         }
     }
@@ -1406,11 +1430,11 @@ public final class LyricsView extends FrameLayout {
         for (int i = 0; i < rowHolders.size(); i++) {
             RowHolder h = rowHolders.get(i);
             if (h.view.getVisibility() != VISIBLE) continue;
-            int newTop = h.view.getTop();
+            int newTop = rowTop(h);
             if (h.lastLaidOutTop != Integer.MIN_VALUE) {
                 int shift = newTop - h.lastLaidOutTop;
                 if (Math.abs(shift) >= 2 && Math.abs(shift) < dpToPx(240)) {
-                    long delay = LrcParser.computeCascadeDelayMs(i, primaryAnchorIndex);
+                    long delay = LrcParser.computeCascadeDelayMs(vocalLayout.ordinal(i), vocalLayout.ordinal(primaryAnchorIndex));
                     h.startCascade(-shift, delay, CASCADE_DURATION_MS);
                 }
             }
@@ -1420,11 +1444,17 @@ public final class LyricsView extends FrameLayout {
 
     private boolean isRowVisibleInViewport(int index) {
         if (index < 0 || index >= rowHolders.size()) return true;
-        View row = rowHolders.get(index).view;
+        RowHolder holder = rowHolders.get(index);
+        View row = holder.view;
         if (row.getVisibility() != VISIBLE || scrollView.getHeight() <= 0) return true;
         int sy = scrollView.getScrollY();
         int sh = scrollView.getHeight();
-        return row.getBottom() >= sy && row.getTop() <= (sy + sh);
+        int top = rowTop(holder);
+        return top + row.getHeight() >= sy && top <= (sy + sh);
+    }
+
+    private static int rowTop(RowHolder holder) {
+        return holder.view.getTop() + (holder.block == null ? 0 : holder.block.getTop());
     }
 
     private RippleDrawable createAppleLineRipple() {
@@ -1451,15 +1481,6 @@ public final class LyricsView extends FrameLayout {
             }
         }
         return false;
-    }
-
-    private static long findNextLyricTimestamp(List<LyricLine> lines, int index) {
-        for (int i = index + 1; i < lines.size(); i++) {
-            if (!lines.get(i).isInterlude()) {
-                return lines.get(i).timestampMs();
-            }
-        }
-        return -1L;
     }
 
     @Override
@@ -1805,6 +1826,24 @@ public final class LyricsView extends FrameLayout {
         private float emphasisGlow = 0f;
         private boolean wordTimings = true;
         private float baseOpacity = 0.38f;
+        private List<LyricLine.Word> timedWords = List.of();
+        private List<LyricEmphasisMotion.Unit> glyphs = List.of();
+        private GlyphShape[] glyphShapes = new GlyphShape[0];
+        private final List<GlyphShape> emphasizedGlyphs = new ArrayList<>();
+        private final Path settledGlyphs = new Path();
+        private final Rect glyphInk = new Rect();
+        private float[] overhangs = new float[0], offsets = new float[0];
+        private boolean backingVoice;
+        private Layout wordLayout;
+        private float wordTextSize;
+        private long wordPosition = Long.MIN_VALUE;
+        private boolean wordMotion;
+
+        private static final class GlyphShape {
+            final Path path = new Path();
+            final RectF bounds = new RectF();
+            float baseline, scale, lift, x, inkWidth, glow;
+        }
 
         public LyricLineView(Context context) {
             super(context);
@@ -1815,6 +1854,22 @@ public final class LyricsView extends FrameLayout {
 
         public void setWordTimings(boolean enabled) {
             wordTimings = enabled;
+        }
+
+        public void setTimedWords(List<LyricLine.Word> words) {
+            setTimedWords(words, false);
+        }
+
+        public void setTimedWords(List<LyricLine.Word> words, boolean backing) {
+            timedWords = List.copyOf(words);
+            backingVoice = backing;
+            wordLayout = null; invalidate();
+        }
+
+        public void updateWordMotion(long positionMs, boolean enabled) {
+            if (wordPosition == positionMs && wordMotion == enabled) return;
+            wordPosition = positionMs; wordMotion = enabled;
+            if (!timedWords.isEmpty()) invalidate();
         }
 
         public void updateKaraoke(float nextFocus, float nextProgress, float nextEmphasisGlow) {
@@ -1860,6 +1915,86 @@ public final class LyricsView extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
+            Layout layout = getLayout();
+            if (!wordTimings || timedWords.isEmpty() || layout == null) {
+                drawKaraoke(canvas, 0f); return;
+            }
+            if (wordLayout != layout || wordTextSize != getTextSize()) {
+                glyphs = LyricEmphasisMotion.units(getText().toString(), timedWords, backingVoice);
+                glyphShapes = new GlyphShape[glyphs.size()];
+                overhangs = new float[glyphs.size()]; offsets = new float[glyphs.size()];
+                wordLayout = layout; wordTextSize = getTextSize();
+            }
+            emphasizedGlyphs.clear();
+            settledGlyphs.reset();
+            java.util.Arrays.fill(overhangs, 0f);
+            java.util.Arrays.fill(offsets, 0f);
+            int length = getText().length();
+            for (int i = 0; i < glyphs.size(); i++) {
+                var glyph = glyphs.get(i);
+                float glow = wordMotion ? LyricEmphasisMotion.emphasis(glyph, wordPosition) : 0f;
+                float scale = wordMotion ? LyricEmphasisMotion.scale(glyph, wordPosition) : 1f;
+                float lift = wordMotion ? -dpToPx(LyricEmphasisMotion.lift(glyph, wordPosition)) : 0f;
+                if (glyph.endChar() > length) continue;
+                int firstLine = layout.getLineForOffset(glyph.startChar());
+                if (firstLine != layout.getLineForOffset(glyph.endChar() - 1)) continue;
+                GlyphShape shape = glyphShapes[i];
+                if (Math.abs(lift) < .001f && scale == 1f && glow == 0f) {
+                    if (shape != null) { shape.lift = 0f; shape.scale = 1f; shape.glow = 0f; }
+                    if (!wordMotion || !LyricEmphasisMotion.spacingActive(glyph, wordPosition)) continue;
+                }
+                if (shape == null) {
+                    shape = new GlyphShape();
+                    layout.getSelectionPath(glyph.startChar(), glyph.endChar(), shape.path);
+                    shape.path.offset(getCompoundPaddingLeft(), getCompoundPaddingTop());
+                    shape.path.computeBounds(shape.bounds, true);
+                    shape.baseline = getCompoundPaddingTop() + layout.getLineBaseline(firstLine);
+                    getPaint().getTextBounds(getText().toString(), glyph.startChar(), glyph.endChar(), glyphInk);
+                    shape.inkWidth = glyphInk.width();
+                    glyphShapes[i] = shape;
+                }
+                if (shape.bounds.isEmpty()) continue;
+                shape.scale = scale; shape.lift = lift; shape.glow = glow;
+                overhangs[i] = (scale - 1f) * shape.inkWidth * .5f;
+            }
+            for (int i = 0; i < glyphs.size();) {
+                var unit = glyphs.get(i); int count = unit.count();
+                boolean rtl = layout.getParagraphDirection(layout.getLineForOffset(unit.startChar())) == Layout.DIR_RIGHT_TO_LEFT;
+                LyricEmphasisMotion.spread(overhangs, i, count, rtl, offsets); i += count;
+            }
+            float settledLift = dpToPx(2f);
+            for (int i = 0; i < glyphShapes.length; i++) {
+                GlyphShape shape = glyphShapes[i];
+                if (shape == null || shape.bounds.isEmpty()) continue;
+                shape.x = offsets[i];
+                if (shape.scale == 1f && shape.glow == 0f && Math.abs(shape.lift - settledLift) < .01f)
+                    settledGlyphs.addPath(shape.path);
+                else if (shape.scale != 1f || Math.abs(shape.lift) > .001f || shape.glow != 0f || shape.x != 0f) emphasizedGlyphs.add(shape);
+            }
+            if (emphasizedGlyphs.isEmpty() && settledGlyphs.isEmpty()) { drawKaraoke(canvas, 0f); return; }
+            int save = canvas.save();
+            try {
+                for (GlyphShape shape : emphasizedGlyphs) canvas.clipOutPath(shape.path);
+                if (!settledGlyphs.isEmpty()) canvas.clipOutPath(settledGlyphs);
+                drawKaraoke(canvas, 0f);
+            } finally { canvas.restoreToCount(save); }
+            if (!settledGlyphs.isEmpty()) {
+                save = canvas.save();
+                try { canvas.translate(0f, -settledLift); canvas.clipPath(settledGlyphs); drawKaraoke(canvas, 0f); }
+                finally { canvas.restoreToCount(save); }
+            }
+            for (GlyphShape shape : emphasizedGlyphs) {
+                save = canvas.save();
+                try {
+                    canvas.translate(shape.x, -shape.lift);
+                    canvas.scale(shape.scale, shape.scale, shape.bounds.centerX(), shape.baseline);
+                    canvas.clipPath(shape.path);
+                    drawKaraoke(canvas, shape.glow);
+                } finally { canvas.restoreToCount(save); }
+            }
+        }
+
+        private void drawKaraoke(Canvas canvas, float glow) {
             // Apple's line-synced renderer highlights whole lines. A word sweep
             // is only meaningful when the source actually supplies word timestamps.
             if (!wordTimings) {
@@ -1881,7 +2016,7 @@ public final class LyricsView extends FrameLayout {
             int padBottom = getCompoundPaddingBottom();
             int viewW = getWidth();
             float glowRadiusPx = dpToPx(5f); // Apple Music lyrics_karaoke_emphasis_shadow_radius = 5dp
-            int glowAlpha = Math.round(128f * emphasisGlow * focus);
+            int glowAlpha = Math.round(128f * glow * focus);
 
             try {
                 // Stable unsung text; only the foreground karaoke mask follows focus.

@@ -111,7 +111,8 @@ public final class Lyricsfile {
         try {
             for (LyricLine line : lines) {
                 JSONObject row = new JSONObject().put("text", line.text())
-                        .put("start", line.timestampMs()).put("end", line.endTimestampMs());
+                        .put("start", line.timestampMs()).put("end", line.endTimestampMs())
+                        .put("backing", line.isBackgroundVocal()).put("interlude", line.isInterlude());
                 JSONArray words = new JSONArray();
                 for (LyricLine.Word word : line.words()) words.put(new JSONObject()
                         .put("start", word.startMs()).put("end", word.endMs())
@@ -139,7 +140,7 @@ public final class Lyricsfile {
                         word.optInt("first"), word.optInt("limit"), word.optString("text")));
             }
             result.add(new LyricLine(row.optLong("start"), row.optLong("end"),
-                    row.optString("text"), words, false, false));
+                    row.optString("text"), words, row.optBoolean("interlude", false), row.optBoolean("backing", false)));
         }
         return List.copyOf(result);
     }

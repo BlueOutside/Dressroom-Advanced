@@ -108,8 +108,7 @@ public final class LyricsController {
     private boolean trackingActive = false;
     private String currentTrackKey = "";
     private long trackGeneration;
-    private long pendingSeekPositionMs = -1L;
-    private long pendingSeekElapsedMs;
+    private final LyricsPlaybackClock playbackClock = new LyricsPlaybackClock();
     private WeakReference<ViewGroup> boundPage = new WeakReference<>(null);
     private WeakReference<ViewGroup> boundControls = new WeakReference<>(null);
     private long lastToggleMs = 0L;
@@ -124,14 +123,11 @@ public final class LyricsController {
         @Override
         public void onPlaybackStateChanged(PlaybackState state) {
             if (state == null) return;
-            cachedPlaybackState = state;
+            acceptPlaybackState(state);
             lastBinderSyncUptimeMs = SystemClock.uptimeMillis();
-            if (pendingSeekPositionMs >= 0L && state != null
-                    && Math.abs(calculatePosition(state) - playbackPosition()) < 500L) {
-                pendingSeekPositionMs = -1L;
-            }
             if (isVisible) {
-                boolean playing = state != null && state.getState() == PlaybackState.STATE_PLAYING;
+                boolean playing = cachedPlaybackState != null
+                        && cachedPlaybackState.getState() == PlaybackState.STATE_PLAYING;
                 lyricsView.updatePlaybackPosition(playbackPosition(), playing);
             }
         }
@@ -302,11 +298,10 @@ public final class LyricsController {
             if (controller != null) {
                 try {
                     controller.getTransportControls().seekTo(timestampMs);
-                    pendingSeekPositionMs = timestampMs;
-                    pendingSeekElapsedMs = SystemClock.elapsedRealtime();
+                    playbackClock.seek(timestampMs, SystemClock.elapsedRealtime());
                     boolean playing = cachedPlaybackState != null
                             && cachedPlaybackState.getState() == PlaybackState.STATE_PLAYING;
-                    lyricsView.updatePlaybackPosition(timestampMs, playing);
+                    lyricsView.seekToPlaybackPosition(timestampMs, playing);
                 } catch (Exception ignored) {}
             }
         });
@@ -420,6 +415,7 @@ public final class LyricsController {
                 && ctrl.getSessionToken().equals(observedController.getSessionToken());
         if (ctrl != observedController && !sameSession) {
             detachMediaCallback();
+            playbackClock.reset();
             observedController = ctrl;
             if (ctrl != null) {
                 try {
@@ -428,7 +424,14 @@ public final class LyricsController {
             }
         }
         PlaybackState state = observedController != null ? observedController.getPlaybackState() : null;
-        if (state != null) cachedPlaybackState = state;
+        if (state != null) acceptPlaybackState(state);
+    }
+
+    private void acceptPlaybackState(PlaybackState state) {
+        if (state == null) return;
+        if (playbackClock.update(state.getPosition(), state.getLastPositionUpdateTime(),
+                state.getPlaybackSpeed(), state.getState() == PlaybackState.STATE_PLAYING,
+                SystemClock.elapsedRealtime())) cachedPlaybackState = state;
     }
 
     private void detachMediaCallback() {
@@ -1431,8 +1434,8 @@ public final class LyricsController {
             if (!isNewTrack) return;
             currentTrackKey = trackKey;
             long requestGeneration = ++trackGeneration;
-            pendingSeekPositionMs = -1L;
-            cachedPlaybackState = controller.getPlaybackState();
+            playbackClock.reset();
+            acceptPlaybackState(controller.getPlaybackState());
             lastBinderSyncUptimeMs = SystemClock.uptimeMillis();
 
             // Reset lyrics view with loading state
@@ -1475,35 +1478,18 @@ public final class LyricsController {
         Choreographer.getInstance().removeFrameCallback(frameCallback);
         detachMediaCallback();
         cachedPlaybackState = null;
+        playbackClock.reset();
     }
 
     public static long calculatePosition(PlaybackState state) {
         if (state == null) return 0L;
-        long pos = state.getPosition();
-        if (state.getState() == PlaybackState.STATE_PLAYING) {
-            long lastUpdate = state.getLastPositionUpdateTime();
-            if (lastUpdate > 0L) {
-                long delta = Math.max(0L, SystemClock.elapsedRealtime() - lastUpdate);
-                float speed = state.getPlaybackSpeed();
-                if (!Float.isFinite(speed) || speed <= 0.05f) speed = 1.0f;
-                pos += Math.round(delta * speed);
-            }
-        }
-        return Math.max(0L, pos);
+        return LyricsPlaybackClock.project(state.getPosition(), state.getLastPositionUpdateTime(),
+                state.getPlaybackSpeed(), state.getState() == PlaybackState.STATE_PLAYING,
+                SystemClock.elapsedRealtime());
     }
 
     private long playbackPosition() {
-        long now = SystemClock.elapsedRealtime();
-        if (pendingSeekPositionMs >= 0L && now - pendingSeekElapsedMs < 1500L) {
-            float speed = cachedPlaybackState != null
-                    && cachedPlaybackState.getState() == PlaybackState.STATE_PLAYING
-                    ? cachedPlaybackState.getPlaybackSpeed() : 0f;
-            if (!Float.isFinite(speed)) speed = 0f;
-            return Math.max(0L, pendingSeekPositionMs
-                    + Math.round((now - pendingSeekElapsedMs) * speed));
-        }
-        pendingSeekPositionMs = -1L;
-        return calculatePosition(cachedPlaybackState);
+        return playbackClock.positionAt(SystemClock.elapsedRealtime());
     }
 
     private static String firstNonEmpty(String... values) {

@@ -38,6 +38,8 @@
 
 ## Feature & Pipeline Notes
 
+- [Lyrics playback and motion](research/LYRICS_PLAYBACK_AND_MOTION.md): Apple Music reference inspection, audio/scroll separation, seek acknowledgement and shared renderer validation.
+
 - **Clock & blur**: [Clock layer handoffs](research/CLOCK_LAYER_HANDOFFS.md), [Clock pipeline audit](research/CLOCK_PIPELINE_AUDIT.md), [Clock rendering](research/CLOCK_RENDERING.md), [AOD render pipeline](research/AOD_RENDER_PIPELINE.md), [Unlock blur](research/UNLOCK_BLUR.md), [Forced blur experiment](research/FORCED_BLUR_EXPERIMENT.md), [UI polish notes](research/UI_POLISH.md).
 - **Widgets**: [AOD widget pipeline](research/AOD_WIDGET_PIPELINE.md), [Widget customization audit](research/WIDGET_CUSTOMIZATION_AUDIT.md), [Widget native features](research/WIDGET_NATIVE_FEATURES.md), [Widget outline audit](research/WIDGET_OUTLINE_AUDIT.md).
 - **Now Bar & media**: [Now Bar stack](research/NOW_BAR_STACK.md), [Media 8.5 notes](research/MEDIA_8.5.md), [Media return investigation](research/MEDIA_RETURN_INVESTIGATION.md).
