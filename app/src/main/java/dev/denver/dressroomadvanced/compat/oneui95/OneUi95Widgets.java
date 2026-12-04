@@ -20,10 +20,14 @@ final class OneUi95Widgets {
             String.class, String.class, int.class, Runnable.class, int.class};
 
     record Toolbar(Method render, Field items, Field tag, Field context, Constructor<?> item) {
-        void add(Object owner, Function<Context, Runnable> openFactory, String marker)
+        void add(Object owner, Function<Context, Runnable> openFactory, String marker, boolean enabled)
                 throws ReflectiveOperationException {
             Object current = items.get(owner);
             if (current == null || Array.getLength(current) == 0) return;
+            if (!enabled) {
+                items.set(owner, EditorMenuEntries.without(current, marker, entry -> (String) tag.get(entry)));
+                return;
+            }
             int count = Array.getLength(current);
             for (int index = 0; index < count; index++)
                 if (marker.equals(tag.get(Array.get(current, index)))) return;

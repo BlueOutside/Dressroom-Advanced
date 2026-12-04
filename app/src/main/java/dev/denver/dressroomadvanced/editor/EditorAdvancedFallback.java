@@ -1,48 +1,144 @@
 package dev.denver.dressroomadvanced;
 
 import android.app.Activity;
+import android.graphics.Rect;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.RelativeLayout;
+import java.lang.ref.WeakReference;
+import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
 
-/** Module entry point when Samsung omits its menu on a wallpaper type. */
+/** Module entry point only while the main lockscreen editor has no native toolbar. */
 final class EditorAdvancedFallback {
-    private static final String TAG="dressroom.advanced.hidden-toolbar";
-    static void install(Activity activity,EditorWidgets editor) {
-        int rootId=id(activity,"editor_root"),previewId=id(activity,"lock_preview"),scrimId=id(activity,"panel_scrim");
-        if(rootId==0||previewId==0||!(activity.findViewById(rootId) instanceof RelativeLayout root)
-                ||root.findViewWithTag(TAG)!=null)return;
-        Button advanced=new Button(activity);advanced.setTag(TAG);
-        advanced.setText(ModuleStrings.getOrFallback(activity,R.string.common_advanced,"Advanced"));
-        advanced.setAllCaps(false);advanced.setVisibility(View.GONE);
-        advanced.setOnClickListener(view->editor.openFromClock(activity));
-        RelativeLayout.LayoutParams placement=new RelativeLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,ViewGroup.LayoutParams.WRAP_CONTENT);
-        placement.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);placement.addRule(RelativeLayout.CENTER_HORIZONTAL);
-        root.addView(advanced,placement);
-        android.view.ViewTreeObserver.OnGlobalLayoutListener update=()->{
-            View preview=root.findViewById(previewId),scrim=scrimId==0?null:root.findViewById(scrimId);
-            WindowInsets insets=root.getRootWindowInsets();
-            boolean typing=insets!=null&&insets.isVisible(WindowInsets.Type.ime());
-            boolean visible=preview!=null&&preview.isShown()&&!typing
-                    &&(scrim==null||!scrim.isShown()||scrim.getAlpha()==0f)&&!editor.nativeToolbarVisible(root);
-            int visibility=visible?View.VISIBLE:View.GONE;
-            if(advanced.getVisibility()!=visibility)advanced.setVisibility(visibility);
-            if(!visible)return;
-            int bottom=Math.round(8*root.getResources().getDisplayMetrics().density);
-            if(insets!=null)bottom+=insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
-            if(placement.bottomMargin!=bottom){placement.bottomMargin=bottom;advanced.setLayoutParams(placement);}
-        };
-        root.getViewTreeObserver().addOnGlobalLayoutListener(update);
-        root.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-            public void onViewAttachedToWindow(View view){}
-            public void onViewDetachedFromWindow(View view){
-                if(root.getViewTreeObserver().isAlive())root.getViewTreeObserver().removeOnGlobalLayoutListener(update);
-                root.removeOnAttachStateChangeListener(this);
-            }
-        });
-        update.onGlobalLayout();
+    private static final String TAG = "dressroom.advanced.hidden-toolbar";
+    static void install(Activity activity, EditorWidgets editor) {
+        int rootId = id(activity, "editor_root"), previewId = id(activity, "lock_preview");
+        if (rootId == 0 || previewId == 0 || !(activity.findViewById(rootId) instanceof RelativeLayout root)
+                || root.findViewWithTag(TAG) != null) return;
+        int homeId = id(activity, "home_preview"), panelId = id(activity, "panel_scrim"),
+                progressId = id(activity, "progress_layout"), menuId = id(activity, "menu_container"),
+                styleId = id(activity, "style_effect_bottom");
+        Button advanced = new Button(activity); advanced.setTag(TAG);
+        advanced.setText(ModuleStrings.getOrFallback(activity, R.string.common_advanced, "Advanced"));
+        advanced.setAllCaps(false); advanced.setVisibility(View.GONE);
+        RelativeLayout.LayoutParams placement = new RelativeLayout.LayoutParams(-2, -2);
+        placement.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        placement.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        root.addView(advanced, placement);
+        WeakReference<Activity> host = new WeakReference<>(activity);
+        new Controller(root, advanced, () -> {
+            Activity owner = host.get();
+            if (owner == null || owner.isFinishing() || owner.isDestroyed()) return null;
+            View window = owner.getWindow().getDecorView();
+            // panel_scrim is a sibling of editor_root, not its descendant.
+            return new Surface(window, window.findViewById(previewId), find(window, homeId),
+                    find(window, panelId), find(window, progressId), find(window, menuId), editor.nativeToolbarView(window),
+                    find(window, styleId), () -> { Activity current = host.get(); return current != null && editor.entryTargetsLock(current); });
+        }, () -> { Activity owner = host.get(); if (owner != null) editor.openFromClock(owner); });
     }
-    private static int id(Activity activity,String name){return activity.getResources().getIdentifier(name,"id",activity.getPackageName());}
+
+    static final class Surface {
+        final View window, preview, home, panel, progress, menu, toolbar, style;
+        final BooleanSupplier lockTarget;
+        private final Rect visible = new Rect();
+        Surface(View window, View preview, View home, View panel, View progress, View menu, View toolbar, View style, BooleanSupplier lockTarget) {
+            this.window = window; this.preview = preview; this.home = home;
+            this.panel = panel; this.progress = progress; this.menu = menu; this.toolbar = toolbar;
+            this.style = style; this.lockTarget = lockTarget;
+        }
+        boolean eligible(boolean typing) {
+            if (typing || !lockTarget.getAsBoolean() || !window.hasWindowFocus() || !painted(preview) || previewContent(home)
+                    || present(panel) || present(style) || present(progress) || present(toolbar)) return false;
+            if (present(menu) && menu instanceof ViewGroup group)
+                for (int i = 0; i < group.getChildCount(); i++) if (present(group.getChildAt(i))) return false;
+            return true;
+        }
+        private boolean present(View view) {
+            // An alpha-zero scrim can still own an opening/closing or floating panel.
+            return view != null && view.isAttachedToWindow() && view.isShown()
+                    && view.getWindowVisibility() == View.VISIBLE && view.getRootView() == window.getRootView();
+        }
+        private boolean painted(View view) {
+            if (!present(view) || view.getWidth() <= 0 || view.getHeight() <= 0) return false;
+            float alpha = 1f;
+            for (View current = view; current != null;
+                    current = current.getParent() instanceof View parent ? parent : null) {
+                alpha *= current.getAlpha();
+                if (!Float.isFinite(alpha) || alpha <= .01f) return false;
+            }
+            return view.getGlobalVisibleRect(visible) && !visible.isEmpty();
+        }
+        private boolean previewContent(View view) {
+            if (!painted(view)) return false;
+            if (view instanceof ViewGroup group) {
+                for (int i = 0; i < group.getChildCount(); i++) if (previewContent(group.getChildAt(i))) return true;
+                return false; // The always-visible empty home_preview placeholder is not home mode.
+            }
+            return true;
+        }
+    }
+
+    /** Passive native traversals/focus events; no polling or forced preview redraws. */
+    static final class Controller implements View.OnAttachStateChangeListener {
+        private final RelativeLayout root;
+        private final Button button;
+        private final Supplier<Surface> resolve;
+        private final Runnable open;
+        private Surface surface;
+        private ViewTreeObserver observer;
+        private final ViewTreeObserver.OnGlobalLayoutListener layout = this::refresh;
+        private final ViewTreeObserver.OnPreDrawListener draw = () -> { update(); return true; };
+        private final ViewTreeObserver.OnWindowFocusChangeListener focus = focused -> update();
+
+        Controller(RelativeLayout root, Button button, Supplier<Surface> resolve, Runnable open) {
+            this.root = root; this.button = button; this.resolve = resolve; this.open = open;
+            button.setOnClickListener(view -> { if (eligible()) open.run(); });
+            root.addOnAttachStateChangeListener(this);
+            if (root.isAttachedToWindow()) onViewAttachedToWindow(root);
+        }
+        public void onViewAttachedToWindow(View view) {
+            unwatch(); observer = root.getViewTreeObserver();
+            observer.addOnGlobalLayoutListener(layout); observer.addOnPreDrawListener(draw);
+            observer.addOnWindowFocusChangeListener(focus); refresh();
+        }
+        public void onViewDetachedFromWindow(View view) {
+            unwatch(); surface = null; button.setVisibility(View.GONE);
+        }
+        private void unwatch() {
+            if (observer != null && observer.isAlive()) {
+                observer.removeOnGlobalLayoutListener(layout); observer.removeOnPreDrawListener(draw);
+                observer.removeOnWindowFocusChangeListener(focus);
+            }
+            observer = null;
+        }
+        private void refresh() { surface = resolve.get(); update(); }
+        private boolean eligible() {
+            WindowInsets insets = root.getRootWindowInsets();
+            return surface != null && surface.eligible(insets != null && insets.isVisible(WindowInsets.Type.ime()));
+        }
+        private void update() {
+            boolean show = eligible();
+            int visibility = show ? View.VISIBLE : View.GONE;
+            if (button.getVisibility() != visibility) button.setVisibility(visibility);
+            if (!show) return;
+            WindowInsets insets = root.getRootWindowInsets();
+            int bottom = Math.round(8 * root.getResources().getDisplayMetrics().density);
+            if (insets != null) bottom += Math.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom,
+                    insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom);
+            RelativeLayout.LayoutParams placement = (RelativeLayout.LayoutParams) button.getLayoutParams();
+            if (placement.bottomMargin != bottom) { placement.bottomMargin = bottom; button.setLayoutParams(placement); }
+        }
+    }
+
+    private static View find(View root, int id) { return id == 0 ? null : root.findViewById(id); }
+    static boolean lockTarget(Object data) {
+        if (data == null) return false;
+        try { return Reflect.call(data, "getWhich") instanceof Number which && (which.intValue() & 2) != 0; }
+        catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return false; }
+    }
+    private static int id(Activity activity, String name) { return activity.getResources().getIdentifier(name, "id", activity.getPackageName()); }
 }

@@ -1,5 +1,19 @@
 # Test suites
 
+`EditorAdvancedFallbackProbe` checks main-editor entry visibility with a real
+sibling panel, passive fade/focus updates and detach/reattach lifecycle. See
+[fallback Advanced entry](../docs/research/EDITOR_ADVANCED_ENTRY.md).
+
+`MediaCompactArtworkProbe` checks attached native-image ownership, artwork
+resolution, live-frame retention and stale metadata/decode rejection.
+`MediaReturnProbe` covers the foreground controls intersection during collapse.
+See [compact media artwork](../docs/research/NOW_BAR_COMPACT_ARTWORK.md).
+
+`GraphicalDepthTimingTest` covers the transition/settled/hidden scheduling policy,
+including an AOD return without SCREEN_ON. `GraphicalDepthVisibilityProbe` checks
+real attached ancestor visibility, passive resume observations, shared root
+listeners and cleanup. See [idle AOD work](../docs/research/AOD_IDLE_WORK.md).
+
 `LyricsVocalLayoutTest` and `LyricsVocalProbe` check grouped backing vocals, source word-range extraction, persistent voice roles, shared block movement and character-local emphasis pixels. `LyricsStateTest` checks the media clock, seek acknowledgement and independent
 lead/backing voice ownership. `LyricsPresentationProbe` uses the real attached
 lyrics view for callback/VSYNC timing, handoffs, seek positioning, stable word-row

@@ -267,7 +267,7 @@ public final class MediaReturnProbe {
         layer.layout(0, 0, 100, 200);
         layer.setVisibility(View.VISIBLE);
         ((android.graphics.RectF) Reflect.field(backdrop, "returnBounds")).set(0, 100, 100, 200);
-        ((android.graphics.RectF) Reflect.field(backdrop, "returnExclusion")).set(0, 100, 100, 140);
+        ((android.graphics.RectF) Reflect.field(backdrop, "returnControlsBounds")).set(0, 100, 100, 140);
         var pixels =
                 android.graphics.Bitmap.createBitmap(
                         100, 200, android.graphics.Bitmap.Config.ARGB_8888);
@@ -279,10 +279,16 @@ public final class MediaReturnProbe {
                 pixels.getPixel(60, 160) == 0xffff0000,
                 "Moving artwork was prematurely cropped to a thumbnail");
         check(
-                pixels.getPixel(30, 120) == 0xff0000ff,
-                "Foreground artwork paints over native controls");
+                pixels.getPixel(30, 120) == 0xffff0000,
+                "Moving artwork falls behind native controls");
         check(pixels.getPixel(30, 80) == 0xff0000ff, "Bridge escaped the native pill region");
-        ((android.graphics.RectF) Reflect.field(backdrop, "returnExclusion")).setEmpty();
+        ((android.graphics.RectF) Reflect.field(backdrop, "returnBounds")).setEmpty();
+        ((android.graphics.RectF) Reflect.field(backdrop, "returnTitleBounds")).setEmpty();
+        canvas.drawColor(0xff0000ff); layer.draw(canvas);
+        check(pixels.getPixel(30, 120) == 0xffff0000, "Controls overlap skipped before the thumbnail reached the pill");
+        check(pixels.getPixel(30, 160) == 0xff0000ff, "Controls bridge painted beyond its moving artwork region");
+        ((android.graphics.RectF) Reflect.field(backdrop, "returnBounds")).set(0, 100, 100, 200);
+        ((android.graphics.RectF) Reflect.field(backdrop, "returnControlsBounds")).setEmpty();
         layer.draw(canvas);
         check(
                 pixels.getPixel(30, 120) == 0xffff0000,

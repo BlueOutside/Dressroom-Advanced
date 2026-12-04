@@ -231,6 +231,20 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
                 MediaMetadataRetriever.OPTION_CLOSEST, ready);
     }
 
+    /** Snapshot position on the worker before a collapse can reset the player on the UI thread. */
+    void readClosingFrame(File file, Consumer<Bitmap> ready) {
+        int width = videoWidth, height = videoHeight;
+        worker().post(() -> {
+            long position = resumePositionMs;
+            if (workerPlayer != null && workerPrepared) {
+                try { position = Math.max(0, workerPlayer.getCurrentPosition()); }
+                catch (IllegalStateException ignored) {}
+            }
+            long timeUs = position * 1000L;
+            readStill(file, width, height, () -> timeUs, MediaMetadataRetriever.OPTION_CLOSEST, ready);
+        });
+    }
+
     void readOpeningFrame(AnimatedCoverProvider.AnimatedCoverAsset asset, Consumer<Bitmap> ready) {
         readStill(asset.videoFile(), asset.videoWidth(), asset.videoHeight(), () -> 0L,
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC, ready);

@@ -1865,26 +1865,25 @@ final class EditorWidgets {
     }
 
     private void addMenu(Object toolbar, Class<?> rendererOwner) throws Exception {
+        boolean enabled = EditorAdvancedFallback.lockTarget(module.editorEntryData());
         if (legacy()) {
-            legacyBinding.addMenu(toolbar, context -> () -> open(context), TAG);
+            legacyBinding.addMenu(toolbar, context -> () -> open(context), TAG, enabled);
             return;
         }
-        OneUi9WidgetEditor.addMenu(toolbar, rendererOwner, context -> () -> open(context), TAG);
+        OneUi9WidgetEditor.addMenu(toolbar, rendererOwner, context -> () -> open(context), TAG, enabled);
     }
 
     boolean previewAvailable() {
         return owner.get() != null && ui.get() != null;
     }
 
-    boolean nativeToolbarVisible(View root) {
+    View nativeToolbarView(View root) {
         View toolbar = nativeToolbar.get();
-        if(toolbar != null && toolbar.isShown() && toolbar.getWidth() > 0
-                && toolbar.getHeight() > 0 && toolbar.getRootView() == root.getRootView())return true;
-        int menuId=root.getResources().getIdentifier("menu_container","id",root.getContext().getPackageName());
-        View menu=menuId==0?null:root.findViewById(menuId);
-        if(menu instanceof android.view.ViewGroup group && menu.isShown()&&menu.getWidth()>0&&menu.getHeight()>0)
-            for(int i=0;i<group.getChildCount();i++)if(group.getChildAt(i).isShown())return true;
-        return false;
+        return toolbar != null && toolbar.getRootView() == root.getRootView() ? toolbar : null;
+    }
+
+    boolean entryTargetsLock(android.app.Activity activity) {
+        return EditorAdvancedFallback.lockTarget(module.editorEntryData(activity));
     }
 
     void openFromClock(Context context) {
@@ -1903,6 +1902,7 @@ final class EditorWidgets {
     }
 
     private void open(Context context) {
+        if (!EditorAdvancedFallback.lockTarget(module.editorEntryData())) return;
         try {
             Object preview = owner.get();
             Object panel = ui.get();

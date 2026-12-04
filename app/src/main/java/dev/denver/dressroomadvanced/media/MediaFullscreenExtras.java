@@ -326,10 +326,11 @@ public final class MediaFullscreenExtras {
         float returnHeight;
         final WeakReference<View> controls;
         final WeakReference<View> controlHost;
-        boolean overlayActive, closing, thumbnailMuted;
+        boolean overlayActive, closing, thumbnailMuted, compactCommitted;
         final NativeArtworkReveal reveal;
         Drawable displayedDrawable;
         Bitmap displayedBitmap;
+        String displayedTrackKey = "";
         Bitmap previousBitmap;
         boolean bitmapChangedBeforeReveal;
 
@@ -395,6 +396,10 @@ public final class MediaFullscreenExtras {
                 bitmapChangedBeforeReveal = true;
             }
             displayedDrawable = drawable;
+            if (source != displayedBitmap) {
+                var track = LiveMediaTracker.latestTrack(1440);
+                displayedTrackKey = track == null ? "" : track.playbackKey();
+            }
             displayedBitmap = source;
             return source != null && !source.isRecycled() ? source : null;
         }
@@ -541,8 +546,8 @@ public final class MediaFullscreenExtras {
         final Path outline = new Path();
         final RectF returnBounds = new RectF(),
                 returnTitleBounds = new RectF(),
-                returnExclusion = new RectF(),
-                previousExclusion = new RectF();
+                returnControlsBounds = new RectF(),
+                previousControlsBounds = new RectF();
         final Path returnClip = new Path();
         final ArtworkBlurFilter.Layers artworkBlur;
         final ArtworkCrossfade songFade;
@@ -589,13 +594,13 @@ public final class MediaFullscreenExtras {
                         protected void onDraw(Canvas canvas) {
                             if (!showing || current == null || current.small.get() == null) return;
                             if (LyricsController.isLyricsActive()) return;
-                            if (returnBounds.isEmpty() && returnTitleBounds.isEmpty()) return;
+                            if (returnBounds.isEmpty() && returnTitleBounds.isEmpty() && returnControlsBounds.isEmpty()) return;
                             int save = canvas.save();
                             returnClip.rewind();
                             returnClip.addRect(returnBounds, Path.Direction.CW);
                             returnClip.addRect(returnTitleBounds, Path.Direction.CW);
+                            returnClip.addRect(returnControlsBounds, Path.Direction.CW);
                             canvas.clipPath(returnClip);
-                            if (!returnExclusion.isEmpty()) canvas.clipOutRect(returnExclusion);
                             // Only the moving cover belongs above the pill, not the controls blur.
                             Backdrop.this.drawArtwork(canvas);
                             canvas.restoreToCount(save);
@@ -753,6 +758,12 @@ public final class MediaFullscreenExtras {
                 }
             }
             boolean fullscreenEnabled = RuntimeExtras.enabled(getContext(), "fullscreenArt");
+            View collapsingThumbnail = current == null ? null : current.small.get();
+            if (current != null && current.closing && collapsingThumbnail != null
+                    && current.collapseScale > 1.001f
+                    && collapsingThumbnail.getWidth() > 0
+                    && collapsingThumbnail.getWidth() * (collapsingThumbnail.getScaleX() - 1f) <= 1.5f)
+                retainCompactArtwork(current);
             if (fullscreenEnabled
                     && liveCover.retainOnWallpaperAod(
                             showing && current != null && !current.closing ? current.bitmap() : null)) {
@@ -1127,16 +1138,19 @@ public final class MediaFullscreenExtras {
                     returnBounds.set(next);
                     changed = true;
                 }
-                previousExclusion.set(returnExclusion);
-                returnExclusion.setEmpty();
+                previousControlsBounds.set(returnControlsBounds);
+                returnControlsBounds.setEmpty();
                 if (visibleControls(controlHost) && visibleControls(controls)) {
                     global.reset();
                     controlHost.transformMatrixToGlobal(global);
                     local.setConcat(inverse, global);
-                    returnExclusion.set(0, 0, controlHost.getWidth(), controlHost.getHeight());
-                    local.mapRect(returnExclusion);
+                    returnControlsBounds.set(0, 0, controlHost.getWidth(), controlHost.getHeight());
+                    local.mapRect(returnControlsBounds);
+                    // Lift only the actual moving thumbnail above controls, never the
+                    // fullscreen interpolation or its blurred controls band.
+                    if (!returnControlsBounds.intersect(nativeArtBounds)) returnControlsBounds.setEmpty();
                 }
-                if (!previousExclusion.equals(returnExclusion)) changed = true;
+                if (!previousControlsBounds.equals(returnControlsBounds)) changed = true;
                 if (returnLayer.getWidth() != parent.getWidth()
                         || returnLayer.getHeight() != parent.getHeight())
                     returnLayer.layout(0, 0, parent.getWidth(), parent.getHeight());
@@ -1185,6 +1199,17 @@ public final class MediaFullscreenExtras {
                 overlayLayer.invalidate();
             }
             if (changed && returnLayer.getVisibility() == VISIBLE) returnLayer.invalidate();
+        }
+
+        private void retainCompactArtwork(Art state) {
+            View card = state.returningCard.get();
+            if (card == null || state.compactCommitted) return;
+            state.compactCommitted = true;
+            Bitmap artwork = state.bitmap();
+            var track = LiveMediaTracker.latestTrack(1440);
+            if (track == null || !track.playbackKey().equals(state.displayedTrackKey)) artwork = null;
+            MediaCompactArtwork.retainStatic(card, artwork);
+            liveCover.retainCompactFrame(card, artwork);
         }
 
         private boolean updateControlsBand(
@@ -1436,7 +1461,7 @@ public final class MediaFullscreenExtras {
             returnLayer.setVisibility(INVISIBLE);
             returnBounds.setEmpty();
             returnTitleBounds.setEmpty();
-            returnExclusion.setEmpty();
+            returnControlsBounds.setEmpty();
         }
 
         void beginClosing(Art state) {
@@ -1464,6 +1489,7 @@ public final class MediaFullscreenExtras {
             boolean ambient = liveCover.ambientHandoff();
             boolean visible =
                     showing || liveCover.isAmbientVisible() || getVisibility() == VISIBLE;
+            if (ambient && visible && current != null) retainCompactArtwork(current);
             liveCover.releaseAmbient();
             if (!ambient || !visible) return false;
             // Closed while dozing: the old artwork view can still be attached to the stack.
@@ -1830,6 +1856,7 @@ public final class MediaFullscreenExtras {
                                 return result;
                             });
         installMotion(loader);
+        MediaCompactArtwork.install(owner, loader);
         try {
             installSongMotion(owner, loader);
         } catch (ReflectiveOperationException | LinkageError error) {
@@ -2227,9 +2254,11 @@ public final class MediaFullscreenExtras {
                                                             page,
                                                             "facewidget_album_art_vi_container_parent"));
                                     if (state != null) {
+                                        state.returningCard = new WeakReference<>((View) chain.getThisObject());
                                         markCandidatesDirty();
                                         state.closing = Boolean.FALSE.equals(chain.getArg(0));
                                         if (Boolean.TRUE.equals(chain.getArg(0))) {
+                                            state.compactCommitted = false;
                                             for (WeakReference<Backdrop> reference :
                                                     hosts.values()) {
                                                 Backdrop host = reference.get();
@@ -2337,6 +2366,10 @@ public final class MediaFullscreenExtras {
                                 }
                                 View small = (View) chain.getArg(1);
                                 Art state = collapsing.remove(small);
+                                if (state != null) for (WeakReference<Backdrop> reference : hosts.values()) {
+                                    Backdrop host = reference.get();
+                                    if (host != null && host.current == state) host.retainCompactArtwork(state);
+                                }
                                 Object result = chain.proceed();
                                 if (state != null) {
                                     View closingCard = state.returningCard.get();

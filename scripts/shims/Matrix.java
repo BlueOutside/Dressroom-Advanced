@@ -42,6 +42,7 @@ public final class Matrix {
         System.out.println("PASS "+args[0]+" "+abi+" | "+String.join("; ",audit.details));
     }
     private EditorAbi editor() throws Exception {
+        one(methods("Lcom/samsung/android/app/dressroom/data/profile/wallpaper/EditorData;", "getWhich", "I", List.of(), false).size(), "wallpaper HOME/LOCK target getter");
         var bodies=DexSignatures.read(apk,Set.of("onClockTypeChanged: ","panelView","Start save.","checkSaveCondition","save condition is false.","OnSaveListener Done. ","Save done. Finish the Activity.","Save completed = "));
         var create=ContractChecks.unique(bodies.stream()
                 .filter(b->b.anchors().containsKey("onClockTypeChanged: ") && (b.access()&8)==0 && b.result().equals("V")
@@ -139,6 +140,16 @@ public final class Matrix {
             var position=AodPositionContract.select(positionBodies);
             details.add("native AOD positions=validated batch/component callbacks");
         }
+        String mediaCard="Lcom/samsung/android/app/facewidget/presentation/NowBarMediaCardView;";
+        var thumbnails=DexSignatures.read(apk,Set.of("card icon is null")).stream()
+                .filter(body->body.owner().equals(mediaCard)).toList();
+        if(!thumbnails.isEmpty()) {
+            long compact=thumbnails.stream().filter(OneUi9MediaBinding::isCompactArtworkBody).count();
+            if(abi==ClockAbi.FONT_HEIGHTS || compact>0) {
+                one(compact,"compact artwork binding");
+                details.add("compact artwork=validated native icon/previous-image binder");
+            }else details.add("compact artwork=not enabled on this Android 16 ABI");
+        }else details.add("compact artwork=no matching native binder (optional)");
         return abi;
     }
     private static void one(long count,String role){if(count!=1)throw new AssertionError("Expected one "+role+", found "+count);}

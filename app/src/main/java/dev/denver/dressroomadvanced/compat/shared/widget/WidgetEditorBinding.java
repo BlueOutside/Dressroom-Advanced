@@ -640,7 +640,7 @@ final class WidgetEditorBinding {
     }
 
     void addMenu(
-            Object owner, java.util.function.Function<Context, Runnable> openFactory, String tag)
+            Object owner, java.util.function.Function<Context, Runnable> openFactory, String tag, boolean enabled)
             throws ReflectiveOperationException {
         java.lang.reflect.Field arrayField =
                 NativeContract.findField(
@@ -650,6 +650,10 @@ final class WidgetEditorBinding {
         Object current = arrayField.get(owner);
         if (current == null || Array.getLength(current) == 0) return;
         Method tagGetter = resolveMenuTagGetter(owner.getClass());
+        if (!enabled) {
+            arrayField.set(owner, EditorMenuEntries.without(current, tag, item -> (String) tagGetter.invoke(item)));
+            return;
+        }
         ArrayList<Object> items = new ArrayList<>();
         for (int i = 0; i < Array.getLength(current); i++) {
             Object item = Array.get(current, i);

@@ -1160,6 +1160,16 @@ public final class DressroomModule extends XposedModule {
                 ((Number) Reflect.call(fontData, "getClockFontType")).intValue());
     }
 
+    Object editorEntryData(android.app.Activity activity) {
+        if (wallpaperSourceBinding == null || editorActivity.get() != activity) return null;
+        try { return wallpaperSourceBinding.editorData(activity); }
+        catch (ReflectiveOperationException | RuntimeException unavailable) { return null; }
+    }
+
+    Object editorEntryData() {
+        return editorActivity.get() instanceof android.app.Activity activity ? editorEntryData(activity) : null;
+    }
+
     private android.content.Context activeEditorContext() {
         if (editorContext != null) return editorContext;
         return editorActivity.get() instanceof android.content.Context ctx ? ctx : null;

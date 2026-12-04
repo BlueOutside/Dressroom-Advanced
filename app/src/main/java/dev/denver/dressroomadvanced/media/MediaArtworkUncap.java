@@ -430,6 +430,14 @@ final class MediaArtworkUncap {
         return "https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme);
     }
 
+    /** Read existing upgrades only. Compact pills never start another network/decode pipeline. */
+    static Bitmap cachedArtwork(AnimatedCoverProvider.TrackQuery query) {
+        if (query == null) return null;
+        Bitmap uri = getCachedHttpBitmap(query.artworkUri());
+        Bitmap catalog = getCachedHttpBitmap(catalogKey(query.artist(), query.song(), query.album()));
+        return MediaCompactArtwork.larger(uri, catalog);
+    }
+
     private static Bitmap getCachedHttpBitmap(String key) {
         if (key == null) return null;
         Bitmap cached = httpCache.get(key);

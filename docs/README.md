@@ -28,6 +28,7 @@
 - [LTPO AOD investigation](research/LTPO_AOD.md): lifecycle/display/policy separation, LFD control, update cadence, burn-in callbacks and feature opportunities; [analysis aliases](research/LTPO_AOD_ALIASES.md).
 - [Shared AOD coordinator](research/AOD_COORDINATOR.md): consumers, session ownership and compatibility evidence.
 - [Native AOD position updates](research/AOD_POSITION_UPDATES.md): completed native dispatch, per-window geometry invalidation and compatibility checks.
+- [Idle AOD work](research/AOD_IDLE_WORK.md): graphical-depth suspension, event-driven presentation and visible-scene heartbeat requirements.
 - [One UI 9 Dressroom deep dive](research/ONE_UI_DRESSROOM_DEEP_DIVE.md): editor architecture, save pipeline and preview stack.
 - [One UI 9 SystemUI deep dive](research/ONE_UI_SYSTEMUI_DEEP_DIVE.md): wallpaper engines, ambient flags, blur and keyguard host.
 - [One UI 9 widget deep dive](research/ONE_UI_WIDGET_DEEP_DIVE.md): AOD/lockscreen widget and complication pipeline.
@@ -39,6 +40,7 @@
 ## Feature & Pipeline Notes
 
 - [Lyrics playback and motion](research/LYRICS_PLAYBACK_AND_MOTION.md): Apple Music reference inspection, audio/scroll separation, seek acknowledgement and shared renderer validation.
+- [Compact media artwork](research/NOW_BAR_COMPACT_ARTWORK.md): high-resolution thumbnail ownership, live-frame handoff and foreground collapse clipping.
 
 - **Clock & blur**: [Clock layer handoffs](research/CLOCK_LAYER_HANDOFFS.md), [Clock pipeline audit](research/CLOCK_PIPELINE_AUDIT.md), [Clock rendering](research/CLOCK_RENDERING.md), [AOD render pipeline](research/AOD_RENDER_PIPELINE.md), [Unlock blur](research/UNLOCK_BLUR.md), [Forced blur experiment](research/FORCED_BLUR_EXPERIMENT.md), [UI polish notes](research/UI_POLISH.md).
 - **Widgets**: [AOD widget pipeline](research/AOD_WIDGET_PIPELINE.md), [Widget customization audit](research/WIDGET_CUSTOMIZATION_AUDIT.md), [Widget native features](research/WIDGET_NATIVE_FEATURES.md), [Widget outline audit](research/WIDGET_OUTLINE_AUDIT.md).
@@ -54,3 +56,4 @@ Samsung APKs, signing keys, device recordings and raw logs are kept outside the 
 - [Editor live blur](research/EDITOR_LIVE_BLUR.md): GPU wallpaper backdrop, preview coordinates, idle transitions and minute-change continuity.
 
 - [Editor option availability](research/OPTION_AVAILABILITY.md): dependencies, rejected depth requests and redundant native-feature bypasses.
+- [Fallback Advanced entry](research/EDITOR_ADVANCED_ENTRY.md): main-editor ownership, sibling panels, focus and hidden-toolbar visibility.

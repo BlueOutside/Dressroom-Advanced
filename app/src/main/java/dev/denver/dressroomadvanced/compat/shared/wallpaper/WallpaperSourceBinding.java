@@ -417,6 +417,15 @@ final class WallpaperSourceBinding {
         return activity != null && path[0].getDeclaringClass().isInstance(activity);
     }
 
+    Object editorData(Object activity) throws ReflectiveOperationException {
+        Object data = activity;
+        for (Field field : path) {
+            if (data == null) return null;
+            data = field.get(data);
+        }
+        return data;
+    }
+
     Source read(Object activity) throws ReflectiveOperationException {
         Object data = activity, owner = null;
         for (Field field : path) {

@@ -50,6 +50,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     static final long CONTRAST_SAMPLE_INTERVAL_MS = 250L;
     static final int CONTRAST_SAMPLE_MAX_SIDE = 64;
     static final int SNAPSHOT_MAX_SIDE = 1440;
+    static final int COMPACT_FRAME_MAX_SIDE = 384;
 
     private static boolean gpuLayerChecked;
     private static Method getTextureLayerMethod;
@@ -327,6 +328,29 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
 
     Bitmap closingStill() {
         return closingFrame;
+    }
+
+    static Bitmap selectCompactFrame(Bitmap captured, Bitmap closing, Bitmap sampled, Bitmap ambient, Bitmap frozen) {
+        return selectClosingFrame(captured, selectClosingFrame(closing,
+                selectClosingFrame(sampled, selectClosingFrame(ambient, frozen))));
+    }
+
+    void retainCompactFrame(View card, Bitmap staticArt) {
+        AnimatedCoverProvider.AnimatedCoverAsset asset = activeAsset;
+        if (asset == null || !asset.isPlayableLocalFile() || activeRequestKey.isEmpty()) return;
+        if (lastVideoFrame == null && !ambientArtworkIsLive && !player.isVideoVisible()) return;
+        var track = LiveMediaTracker.latestTrack(1440);
+        if (track == null || !activeRequestKey.equals(trackRequestKey(track, activeSourceMode))) return;
+        // One small readback at the final handoff, including the GPU-blur path which
+        // deliberately does not maintain lastVideoFrame. Never replace this exact
+        // displayed frame later with a differently timed full-resolution decode.
+        Bitmap captured = captureTextureFrame(COMPACT_FRAME_MAX_SIDE);
+        Bitmap fallback = selectCompactFrame(captured, closingFrame, lastVideoFrame, ambientFrame, frozenFrame);
+        MediaCompactArtwork.Ticket ticket;
+        try { ticket = MediaCompactArtwork.beginFrame(card, staticArt, fallback); }
+        finally { if (captured != null) captured.recycle(); } // beginFrame owns an immutable copy
+        if (ticket != null && fallback == null)
+            player.readClosingFrame(asset.videoFile(), frame -> MediaCompactArtwork.finishFrame(ticket, frame));
     }
 
     void reset() {

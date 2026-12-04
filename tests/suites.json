@@ -1,5 +1,7 @@
 {
   "Jvm": [
+    "EditorMenuEntriesTest",
+    "GraphicalDepthTimingTest",
     "LyricsVocalLayoutTest",
     "LyricsStateTest",
     "AodPositionContractTest",
@@ -12,6 +14,9 @@
     "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest"
   ],
   "AndroidActivity": [
+    "EditorAdvancedFallbackProbe",
+    "MediaCompactArtworkProbe",
+    "GraphicalDepthVisibilityProbe",
     "LyricsVocalProbe",
     "LyricsPresentationProbe",
     "AodPositionProbe",
@@ -20,6 +25,9 @@
     "DepthViewMotionProbe", "ClockLabelLayoutProbe"
   ],
   "Android": [
+    "EditorAdvancedFallbackProbe",
+    "MediaCompactArtworkProbe",
+    "GraphicalDepthVisibilityProbe",
     "LyricsVocalProbe",
     "LyricsPresentationProbe",
     "AodPositionProbe",

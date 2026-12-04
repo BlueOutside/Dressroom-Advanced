@@ -590,11 +590,11 @@ final class OneUi9WidgetEditor {
             Object toolbarOwner,
             Class<?> rendererOwner,
             java.util.function.Function<android.content.Context, Runnable> openFactory,
-            String tag)
+            String tag, boolean enabled)
             throws ReflectiveOperationException {
         var beta = betaToolbars.get(rendererOwner);
         if (beta.isPresent()) {
-            beta.get().add(toolbarOwner, openFactory, tag);
+            beta.get().add(toolbarOwner, openFactory, tag, enabled);
             return;
         }
         ClassLoader loader = toolbarOwner.getClass().getClassLoader();
@@ -615,6 +615,10 @@ final class OneUi9WidgetEditor {
         Object current = arrayField.get(toolbarOwner);
         if (current == null || java.lang.reflect.Array.getLength(current) == 0) return;
         java.lang.reflect.Field tagField = resolveNineTagField(toolbarOwner.getClass(), menuItemClass);
+        if (!enabled) {
+            arrayField.set(toolbarOwner, EditorMenuEntries.without(current, tag, item -> (String) tagField.get(item)));
+            return;
+        }
         java.lang.reflect.Field labelField = resolveOtherStringField(menuItemClass, tagField);
         ArrayList<Object> items = new ArrayList<>();
         for (int i = 0; i < java.lang.reflect.Array.getLength(current); i++) {

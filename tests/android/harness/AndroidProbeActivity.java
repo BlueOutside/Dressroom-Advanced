@@ -99,7 +99,14 @@ public final class AndroidProbeActivity extends Activity {
             if("LyricsVocalProbe".equals(name)) {
                 LyricsVocalProbe.run(this,scene,complete);return;
             }
+            if("GraphicalDepthVisibilityProbe".equals(name)) {
+                GraphicalDepthVisibilityProbe.run(this,scene,complete);return;
+            }
+            if("EditorAdvancedFallbackProbe".equals(name)) {
+                EditorAdvancedFallbackProbe.run(this,scene,complete);return;
+            }
             switch(name==null?"":name) {
+                case "MediaCompactArtworkProbe" -> MediaCompactArtworkProbe.run(this,scene);
                 case "ClockContentClipProbe" -> ClockContentClipProbe.run(this,scene);
                 case "WidgetPlacementOrderProbe" -> WidgetPlacementOrderProbe.run(this,scene);
                 case "WidgetMovementOwnershipProbe" -> WidgetMovementOwnershipProbe.run(this,scene);

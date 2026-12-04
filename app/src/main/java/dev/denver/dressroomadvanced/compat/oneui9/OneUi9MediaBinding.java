@@ -184,6 +184,26 @@ final class OneUi9MediaBinding {
         }
     }
 
+    static Method compactArtworkBind(ClassLoader loader) throws ReflectiveOperationException, IOException {
+        Class<?> card = Class.forName(CARD_CLASS, false, loader);
+        Class<?> item = Class.forName("com.android.systemui.plugins.keyguardstatusview.NowBarItem", false, loader);
+        Method method = findAnchoredMethod(card, void.class, "card icon is null", item, boolean.class);
+        if (!isCompactArtworkBody(DexSignatures.body(method, Set.of("card icon is null"))))
+            throw new NoSuchMethodException("Compact artwork binding body changed");
+        return method;
+    }
+
+    static boolean isCompactArtworkBody(DexSignatures.Body body) {
+        return body.anchors().containsKey("card icon is null")
+                && (body.access() & Modifier.STATIC) == 0 && body.result().equals("V")
+                && body.parameters().equals(List.of("Lcom/android/systemui/plugins/keyguardstatusview/NowBarItem;", "Z"))
+                && body.calls().stream().anyMatch(call -> call.owner().equals("Lcom/android/systemui/plugins/keyguardstatusview/NowBarItem;")
+                        && call.name().equals("getCardIcon") && call.result().equals("Landroid/graphics/drawable/Icon;") && call.parameters().isEmpty())
+                && body.calls().stream().filter(call -> call.owner().equals("Landroid/widget/ImageView;")
+                        && call.name().equals("setImageDrawable") && call.result().equals("V")
+                        && call.parameters().equals(List.of("Landroid/graphics/drawable/Drawable;"))).count() == 2;
+    }
+
     private interface Resolver<T> {
         T resolve() throws ReflectiveOperationException, IOException;
     }

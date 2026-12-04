@@ -1426,6 +1426,7 @@ public final class MediaContractsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        verifyCompactArtworkBinding();
         verifyOneUi9BodyMatchers();
         verifyOutlineMemberResolution();
         verifyResolveMaskingResource();
@@ -1435,5 +1436,23 @@ public final class MediaContractsTest {
         verifyArtworkUrlUpgrades();
         verifyBlurCacheSizingAndAmbientClosePolicy();
         System.out.println("Media contracts: " + checks + " checks passed");
+    }
+
+    private static void verifyCompactArtworkBinding() {
+        String item = "Lcom/android/systemui/plugins/keyguardstatusview/NowBarItem;";
+        var calls = List.of(new DexSignatures.Call(1, item, "getCardIcon", List.of(), "Landroid/graphics/drawable/Icon;", false),
+                new DexSignatures.Call(2, "Landroid/widget/ImageView;", "setImageDrawable", List.of("Landroid/graphics/drawable/Drawable;"), "V", false),
+                new DexSignatures.Call(3, "Landroid/widget/ImageView;", "setImageDrawable", List.of("Landroid/graphics/drawable/Drawable;"), "V", false));
+        var valid = syntheticBody("Lnative/MediaCard;", "arbitraryName", List.of(item, "Z"), "V", 1,
+                Map.of("card icon is null", 0), List.of(), calls);
+        check(OneUi9MediaBinding.isCompactArtworkBody(valid), "Compact artwork body rejected");
+        check(!OneUi9MediaBinding.isCompactArtworkBody(syntheticBody(valid.owner(), "other", valid.parameters(), "V", 9,
+                valid.anchors(), List.of(), calls)), "Static compact helper accepted");
+        check(!OneUi9MediaBinding.isCompactArtworkBody(syntheticBody(valid.owner(), "other", valid.parameters(), "V", 1,
+                valid.anchors(), List.of(), calls.subList(0, 2))), "Missing previous image write accepted");
+        check(!OneUi9MediaBinding.isCompactArtworkBody(syntheticBody(valid.owner(), "other", List.of(item), "V", 1,
+                valid.anchors(), List.of(), calls)), "Wrong compact signature accepted");
+        check(!OneUi9MediaBinding.isCompactArtworkBody(syntheticBody(valid.owner(), "other", valid.parameters(), "V", 1,
+                Map.of(), List.of(), calls)), "Compact anchor ignored");
     }
 }
