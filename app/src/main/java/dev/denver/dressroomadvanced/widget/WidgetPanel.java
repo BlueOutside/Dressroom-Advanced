@@ -110,9 +110,16 @@ final class WidgetPanel {
                 .setView(panel)
                 .setPositiveButton(str(R.string.common_done), null)
                 .create();
-        if (dialog.getWindow() != null)
-            dialog.getWindow().setSoftInputMode(
-                    android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        panel.setOnApplyWindowInsetsListener(
+                (v, insets) -> {
+                    int imeBottom = insets.getInsets(android.view.WindowInsets.Type.ime()).bottom;
+                    v.setPadding(
+                            v.getPaddingLeft(),
+                            v.getPaddingTop(),
+                            v.getPaddingRight(),
+                            imeBottom);
+                    return insets;
+                });
         dialog.show();
     }
 

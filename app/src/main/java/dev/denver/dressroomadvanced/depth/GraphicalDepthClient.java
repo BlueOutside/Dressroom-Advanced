@@ -43,6 +43,11 @@ final class GraphicalDepthClient {
     private static final Runnable deferredTick = GraphicalDepthClient::tick;
     private static long lowPowerSince;
     private static Scan scan;
+    private static AodCoordinator.Subscription ambientSubscription;
+    private static void observeAmbient(Context context) {
+        if (ambientSubscription == null)
+            ambientSubscription = AodCoordinator.watch(context, GraphicalDepthClient::visibilityChanged);
+    }
     private record Key(String source, boolean editor, int which, int wallpaper, int screen) {}
     private record Scan(WeakReference<View> clock, Key key, long until, DepthEffects.Result callback, Runnable finished) {}
     private record Request(Key key, Context context) {}
@@ -83,6 +88,7 @@ final class GraphicalDepthClient {
         int which = screen == ScreenIdentity.SUB ? 18 : 2;
         int wallpaper = editor ? -1 : profile.getInt("wallpaperId", -1);
         Key key = new Key(source, editor, which, wallpaper, screen);
+        observeAmbient(view.getContext());
         Key previous = targets.put(view, key);
         // A newly created owner also needs a stationary/empty last frame. Waiting for
         // pixels to change can otherwise leave the initial seed on a paused scene.
@@ -96,6 +102,7 @@ final class GraphicalDepthClient {
         String source = GraphicalDepthScene.source(DepthEffects.currentEditorData());
         if (source.isEmpty()) { callback.done(null, "This graphical wallpaper has no readable content identity"); finished.run(); return; }
         int screen = ScreenIdentity.current();
+        observeAmbient(clock.getContext());
         Key key = new Key(source, true, screen == ScreenIdentity.SUB ? 18 : 2, -1, screen);
         scan = new Scan(new WeakReference<>(clock), key, SystemClock.uptimeMillis() + 15_000, callback, finished);
         requestTick();
@@ -118,10 +125,9 @@ final class GraphicalDepthClient {
 
     /** A view can be shown inside a stopped Activity's invisible window. */
     private static boolean drawable(View view, Key key) {
-        android.view.Display display = view.getDisplay();
         return view.isAttachedToWindow() && view.isShown()
                 && view.getWindowVisibility() == View.VISIBLE
-                && (display == null || display.getState() != android.view.Display.STATE_OFF)
+                && !AodCoordinator.snapshot(view, key.screen).displayOff()
                 && (key.editor || (!DepthEffects.wallpaperHidden(view) && !DepthEffects.mediaActive(view)));
     }
 
@@ -184,6 +190,9 @@ final class GraphicalDepthClient {
         work=new Work(java.util.List.copyOf(requests),scan,delay);
         startPolling();
         if(!targets.isEmpty() || scan!=null)schedule();
+        else if (ambientSubscription != null) {
+            ambientSubscription.close(); ambientSubscription = null;
+        }
     }
     private static void startPolling() {
         if(!work.requests.isEmpty() && polling.compareAndSet(false,true))worker.execute(GraphicalDepthClient::poll);

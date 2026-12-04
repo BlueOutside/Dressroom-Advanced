@@ -1142,7 +1142,7 @@ final class DiyNowBarEffects {
             if (!(piObj instanceof PendingIntent pi)) return false;
             ActivityOptions opts = ActivityOptions.makeBasic();
             opts.setPendingIntentBackgroundActivityStartMode(
-                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED);
+                    ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
             pi.send(cardView.getContext(), 0, null, null, null, null, opts.toBundle());
             return true;
         } catch (Throwable ignored) {

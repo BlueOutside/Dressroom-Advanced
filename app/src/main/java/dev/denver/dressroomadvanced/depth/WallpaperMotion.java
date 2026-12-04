@@ -12,6 +12,7 @@ final class WallpaperMotion implements Choreographer.FrameCallback {
     private static final SurfaceFrame[] surfaces = new SurfaceFrame[WallpaperMotionPacket.SLOTS];
     private final WallpaperMotionChannel channel;
     private final Context context;
+    private final AodCoordinator.Subscription ambientSubscription;
     private boolean interactive = true, showMain = true, showSub = true;
     private final WallpaperMotionPacket.Frame[] frames =
             new WallpaperMotionPacket.Frame[WallpaperMotionPacket.SLOTS];
@@ -32,62 +33,42 @@ final class WallpaperMotion implements Choreographer.FrameCallback {
             };
     private int received;
 
+    // WallpaperManagerService still broadcasts ACTION_WALLPAPER_CHANGED on every wallpaper change.
+    @SuppressWarnings("deprecation")
     private WallpaperMotion(Context context) throws android.system.ErrnoException {
         channel = new WallpaperMotionChannel(this::wake);
         Context app = context.getApplicationContext();
         this.context = app == null ? context : app;
         refreshVisibility(false);
         android.content.IntentFilter filter = new android.content.IntentFilter();
-        filter.addAction(android.content.Intent.ACTION_SCREEN_ON);
-        filter.addAction(android.content.Intent.ACTION_SCREEN_OFF);
         filter.addAction(android.content.Intent.ACTION_WALLPAPER_CHANGED);
         this.context.registerReceiver(
                 new android.content.BroadcastReceiver() {
                     @Override
                     public void onReceive(Context context, android.content.Intent intent) {
                         refreshVisibility(true);
-                        for (var root : new java.util.ArrayList<>(windows.keySet()))
-                            if (root.isAttachedToWindow()) channel.send(root);
+                        announceWindows();
                     }
                 },
                 filter,
                 Context.RECEIVER_NOT_EXPORTED);
-        android.database.ContentObserver settings =
-                new android.database.ContentObserver(
-                        new android.os.Handler(android.os.Looper.getMainLooper())) {
-                    @Override
-                    public void onChange(boolean selfChange) {
-                        refreshVisibility(true);
-                    }
-                };
-        this.context
-                .getContentResolver()
-                .registerContentObserver(
-                        android.provider.Settings.System.getUriFor("aod_show_lockscreen_wallpaper"),
-                        false,
-                        settings);
-        this.context
-                .getContentResolver()
-                .registerContentObserver(
-                        android.provider.Settings.System.getUriFor(
-                                "aod_show_cover_screen_wallpaper"),
-                        false,
-                        settings);
+        ambientSubscription = AodCoordinator.watch(this.context, () -> {
+            boolean previous = interactive;
+            refreshVisibility(true);
+            if (previous != interactive) announceWindows();
+        });
+    }
+
+    private void announceWindows() {
+        for (var root : new java.util.ArrayList<>(windows.keySet()))
+            if (root.isAttachedToWindow()) channel.send(root);
     }
 
     private void refreshVisibility(boolean notify) {
-        android.os.PowerManager power = context.getSystemService(android.os.PowerManager.class);
-        boolean awake = power == null || power.isInteractive();
-        boolean main =
-                android.provider.Settings.System.getInt(
-                                context.getContentResolver(), "aod_show_lockscreen_wallpaper", 0)
-                        == 1;
-        boolean sub =
-                android.provider.Settings.System.getInt(
-                                context.getContentResolver(),
-                                "aod_show_cover_screen_wallpaper",
-                                main ? 1 : 0)
-                        == 1;
+        AodState.Snapshot state = AodCoordinator.snapshot(context, AodState.UNKNOWN_DISPLAY, ScreenIdentity.MAIN);
+        boolean awake = state.interactiveOr(true);
+        boolean main = state.wallpaperOr(false);
+        boolean sub = AodCoordinator.snapshot(context, AodState.UNKNOWN_DISPLAY, ScreenIdentity.SUB).wallpaperOr(false);
         int changed = 0;
         if (interactive != awake || showMain != main) changed |= ScreenIdentity.MAIN;
         if (interactive != awake || showSub != sub) changed |= ScreenIdentity.SUB;
@@ -108,7 +89,7 @@ final class WallpaperMotion implements Choreographer.FrameCallback {
     }
 
     static boolean interactive() {
-        return instance == null || instance.interactive;
+        return instance == null ? AodCoordinator.interactive() : instance.interactive;
     }
 
     static void start(android.view.View view, int wallpaper) {

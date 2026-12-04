@@ -2,10 +2,7 @@ package dev.denver.dressroomadvanced;
 
 import android.animation.ValueAnimator;
 
-import android.content.BroadcastReceiver;
 import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Outline;
@@ -13,17 +10,14 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
-import android.hardware.display.DisplayManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.os.SystemClock;
 import android.view.TextureView;
-import android.view.Display;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -80,9 +74,6 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     private static volatile AnimatedCoverCache sharedCache;
 
     private final Context context;
-    private final Context appContext;
-    private final PowerManager power;
-    private final DisplayManager displays;
     private final FrameLayout surfaceHost;
     private final TextureView textureView;
     private final android.widget.ImageView frozenView;
@@ -139,42 +130,25 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     private Bitmap contrastBuffer;
     private long lastContrastSampleUptimeMs;
     private boolean contrastSampleRequested;
-    private boolean screenOffBroadcast;
-    private final Runnable powerChanged = () -> {
-        if (attached) wakefulnessChanged(screenOffBroadcast || refreshPowerRestriction());
-    };
+    private AodCoordinator.Subscription ambientSubscription;
+    private AodState.Snapshot lastAmbientState;
 
-    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
-        @Override public void onDisplayAdded(int id) {}
-        @Override public void onDisplayRemoved(int id) {}
-        @Override public void onDisplayChanged(int id) {
-            Display display = surfaceHost.getDisplay();
-            if (display != null && display.getDisplayId() == id
-                    && (activeWanted || ambientFrame != null)) {
-                if (isDozing() || !interactive()) captureAmbientFrame();
-                updateAmbientDisplay();
-                invalidateCover();
-            }
-        }
-    };
+    private AodState.Snapshot ambientState() {
+        return AodCoordinator.snapshot(surfaceHost, ScreenIdentity.current());
+    }
 
-    private final BroadcastReceiver powerReceiver =
-            new BroadcastReceiver() {
-                @Override
-                public void onReceive(Context ctx, Intent intent) {
-                    // Finish broadcast delivery before touching surfaces or notifying blur hosts.
-                    screenOffBroadcast = Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
-                    main.removeCallbacks(powerChanged);
-                    main.post(powerChanged);
-                }
-            };
+    private void ambientStateChanged() {
+        if (!attached) return;
+        AodState.Snapshot next = ambientState();
+        boolean same = next.sameMediaState(lastAmbientState);
+        lastAmbientState = next;
+        // Fractions are available to animated consumers; they must not repeatedly
+        // capture/restart video or regenerate blur during a native morph.
+        if (!same) wakefulnessChanged(next.sleepRequested());
+    }
 
     LiveCoverController(Context context, Runnable onBlurFrameDue) {
         this.context = context;
-        this.power = context.getSystemService(PowerManager.class);
-        this.displays = context.getSystemService(DisplayManager.class);
-        Context app = context.getApplicationContext();
-        this.appContext = app != null ? app : context;
         this.onBlurFrameDue = onBlurFrameDue;
         this.player = new LiveCoverPlayer(this);
 
@@ -226,30 +200,21 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         if (attached) return;
         attached = true;
         MediaCoverWakefulness.add(this);
-        if (displays != null) displays.registerDisplayListener(displayListener, main);
+        ambientSubscription = AodCoordinator.watch(context, this::ambientStateChanged);
         refreshPowerRestriction();
         LiveMediaTracker.addListener(context, trackChangedListener);
         onActiveTrackChanged();
-        try {
-            IntentFilter filter = new IntentFilter();
-            filter.addAction(Intent.ACTION_SCREEN_OFF);
-            filter.addAction(Intent.ACTION_SCREEN_ON);
-            appContext.registerReceiver(powerReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
-        } catch (RuntimeException ignored) {
-        }
+        ambientStateChanged();
     }
 
     void onDetached() {
         if (!attached) return;
         attached = false;
-        main.removeCallbacks(powerChanged);
+        if (ambientSubscription != null) ambientSubscription.close();
+        ambientSubscription = null;
+        lastAmbientState = null;
         MediaCoverWakefulness.remove(this);
-        if (displays != null) displays.unregisterDisplayListener(displayListener);
         LiveMediaTracker.removeListener(trackChangedListener);
-        try {
-            appContext.unregisterReceiver(powerReceiver);
-        } catch (RuntimeException ignored) {
-        }
         ambientFrame = null;
         ambientDecodeAsset = null;
         reset();
@@ -407,8 +372,8 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         return ambientVisible || isDozing() || !interactive()
                 || (ambientFrame != null || ambientDecodeAsset != null)
                         && (nativeDozing
-                                || MediaCoverWakefulness.sleeping
-                                || MediaCoverWakefulness.panelDozing);
+                                || ambientState().sleeping()
+                                || ambientState().panelAsleep());
     }
 
     boolean isVideoVisible() {
@@ -454,21 +419,18 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     }
 
     private boolean interactive() {
-        return power == null || power.isInteractive();
+        return ambientState().interactiveOr(true);
     }
 
     private boolean isDozing() {
-        Display display = surfaceHost.getDisplay();
-        if (display == null) return false;
-        int state = display.getState();
-        return state == Display.STATE_DOZE || state == Display.STATE_DOZE_SUSPEND;
+        return ambientState().physicalDoze();
     }
 
     private boolean updateAmbientDisplay() {
         boolean wasVisible = ambientVisible;
         boolean dozing = isDozing();
         if (interactive() && !dozing
-                && (wasVisible || !MediaCoverWakefulness.sleeping && !MediaCoverWakefulness.panelDozing)) {
+                && (wasVisible || !ambientState().sleeping() && !ambientState().panelAsleep())) {
             ambientDecodeGeneration++;
             ambientCaptureAttempted = false;
             ambientFrame = null;
@@ -493,13 +455,8 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     private boolean wallpaperAodEnabled() {
         if (!RuntimeExtras.enabled(context, "fullscreenArt")) return false;
         try {
-            var resolver = context.getContentResolver();
-            int main = android.provider.Settings.System.getInt(resolver, WallpaperAod.MAIN,
-                    WallpaperAod.supported() ? 1 : 0);
-            int showWallpaper = ScreenIdentity.current() == ScreenIdentity.SUB
-                    ? android.provider.Settings.System.getInt(resolver, WallpaperAod.COVER, main) : main;
-            return showWallpaper == 1
-                    && android.provider.Settings.System.getInt(resolver, "aod_mode", 1) == 1;
+            AodState.Snapshot current = ambientState();
+            return current.wallpaperOr(WallpaperAod.supported()) && current.aodEnabledOr(true);
         } catch (RuntimeException unavailable) {
             return false;
         }
@@ -597,7 +554,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
 
     private void freezeFrame() {
         if (pausedForPower) return;
-        if (nativeDozing || MediaCoverWakefulness.sleeping || MediaCoverWakefulness.panelDozing
+        if (nativeDozing || ambientState().sleeping() || ambientState().panelAsleep()
                 || isDozing() || !interactive()) {
             captureAmbientFrame();
             return;
@@ -1306,7 +1263,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     private boolean refreshPowerRestriction() {
         boolean restricted = false;
         try {
-            if (power != null && !power.isInteractive()) {
+            if (!interactive()) {
                 restricted = true;
             }
         } catch (RuntimeException ignored) {

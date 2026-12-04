@@ -53,6 +53,8 @@ final class PanelKeyboard
         if (panel.isAttachedToWindow()) keyboard.onViewAttachedToWindow(panel);
     }
 
+    // Temporarily ensures Samsung's Dressroom host activity resizes for embedded text inputs.
+    @SuppressWarnings("deprecation")
     @Override
     public void onViewAttachedToWindow(View view) {
         Context context = panel.getContext();

@@ -1528,7 +1528,10 @@ public final class LyricsView extends FrameLayout {
             super.onInitializeAccessibilityNodeInfo(info);
             if (pin) {
                 info.setCheckable(true);
-                info.setChecked(isSelected());
+                info.setChecked(
+                        isSelected()
+                                ? AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                                : AccessibilityNodeInfo.CHECKED_STATE_FALSE);
             }
         }
 

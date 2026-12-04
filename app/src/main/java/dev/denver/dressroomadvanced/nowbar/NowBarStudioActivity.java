@@ -152,11 +152,6 @@ public final class NowBarStudioActivity extends Activity {
         ui = new DiyStudioUi(this);
         if(getIntent().getBooleanExtra("show_status",false))managerTab=3;
         Window window = getWindow();
-        if (window != null) {
-            window.setDecorFitsSystemWindows(false);
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
-        }
 
         rootHost = new FrameLayout(this);
         rootHost.setBackgroundColor(ui.pageBg);

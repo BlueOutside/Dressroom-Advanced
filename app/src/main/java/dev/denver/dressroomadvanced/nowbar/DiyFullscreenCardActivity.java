@@ -58,9 +58,6 @@ public final class DiyFullscreenCardActivity extends Activity {
 
         Window window = getWindow();
         if (window != null) {
-            window.setDecorFitsSystemWindows(false);
-            window.setStatusBarColor(Color.TRANSPARENT);
-            window.setNavigationBarColor(Color.TRANSPARENT);
             window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
             WindowManager.LayoutParams attrs = window.getAttributes();
             attrs.setBlurBehindRadius(48);

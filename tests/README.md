@@ -1,5 +1,17 @@
 # Test suites
 
+`AodPositionContractTest` checks native dispatcher descriptors, listener ownership,
+ordered controller updates and both final-position getter variants.
+`AodPositionProbe` checks geometry coalescing, stale session rejection, media
+suppression and isolation using two real private windows/displays. It changes no
+wallpaper or saved settings. See [native AOD positions](../docs/research/AOD_POSITION_UPDATES.md).
+
+`AodStateTest` checks independent ambient observations, unknowns, screen isolation,
+interrupted transitions and stale session ownership. `AodCoordinatorProbe` uses
+the isolated Activity to check real shared platform registration, cached settings,
+coalescing and cross-thread subscriber cancellation. Neither changes device settings
+or wallpapers. See [the AOD coordinator](../docs/research/AOD_COORDINATOR.md).
+
 `DexQueryCacheTest` checks session-local DEX query reuse with real DEX 041 fixtures:
 immutable results, target/anchor separation, bounded caching, file replacement,
 malformed-input recovery, nested scope cleanup and concurrent-thread isolation.
@@ -74,11 +86,19 @@ and changes no settings.
 | `integration/` | Older manual provider/APK contracts; requires their documented fixtures | Not part of the default suites |
 | `benchmarks/` | Isolated lookup/allocation experiments | Not an animation FPS test |
 
-The Android suite runs three shared JVM cases plus platform checks across 33 configured suites, and the 23 JVM suites total 587 checks; counts overlap and must not be added as distinct coverage. `suites.json` is the authoritative list. The adapter suite checks wrong-type name collisions, exact signatures, partial hook rollback and per-request save ownership. OrientationProfileProbe uses detached contexts and in-memory preferences to check layout isolation, migration without reusing the wrong baked mask, orientation retained through a late Apply and shared widget-depth policy without overwriting layout-specific scale. It does not rotate the device or write real profiles. EditorScrollProbe uses real nested Android views to verify scrolling through a viewport clipped by its parent, including the final row and repeated sheet resizing.
+The configured suites currently contain 41 Android cases and 43 JVM cases; shared cases overlap and must not be added as distinct coverage. `suites.json` is the authoritative list. The adapter suite checks wrong-type name collisions, exact signatures, partial hook rollback and per-request save ownership. OrientationProfileProbe uses detached orientation contexts, in-memory preferences and a counted notification callback to check layout isolation, migration without reusing the wrong baked mask, orientation retained through a late Apply and shared widget-depth policy without overwriting layout-specific scale. It does not rotate the device or write real profiles. EditorScrollProbe uses real nested Android views to verify scrolling through a viewport clipped by its parent, including the final row and repeated sheet resizing.
 
 `integration/VersionBindingProbe.java` resolves the editor/provider bindings against APK paths on Android without installing hooks. It takes `editor.apk provider.apk editorVersionCode`. Resolution is an ABI check, not a test of preview rendering or native Apply durability.
 
-Use `-SkipBuild` after a successful module build. Generated classes, DEX, test APKs and result files live under `.build/tests/`. The Android runner uses the connected rooted test phone's system UID, starts no SystemUI service, and changes no saved profiles. The native glyph runner temporarily installs its dedicated instrumentation package and removes it in `finally`; it does not restart SystemUI or install the module.
+Use `-SkipBuild` after a successful module build. Generated classes, DEX, test APKs and result files live under `.build/tests/`. Most Android cases run as the connected rooted test phone's system UID. The seven `AndroidActivity` cases in `suites.json` instead run in an isolated normal app window, with genuine attachment/display and Android font initialization. The runner wakes the screen, temporarily installs its dedicated test APK and removes it in `finally`; it starts no SystemUI service and changes no saved profiles. The native glyph runner likewise removes its separate instrumentation package in `finally`. Neither runner installs the production module.
+
+Select cases without changing the configured suite:
+
+```powershell
+./test-local.ps1 -Suite Android -SkipBuild -Probe ClockContentClipProbe,WidgetPlacementOrderProbe,WidgetMovementOwnershipProbe,DepthViewMotionProbe,OrientationProfileProbe,ClockLabelLayoutProbe
+```
+
+The window cases require an available display; a missing/hidden test window fails rather than bypassing visibility assertions. `ClockContentClipProbe` also needs the installed Dressroom resources. It validates public GPU outline pixels instead of reading Android's hidden `Outline.mPath`. See [the six-probe repair notes](../docs/compatibility/ANDROID_PROBES.md) for the harness failures and the genuine label-width bug they exposed.
 
 Manual integration tests may write temporary mask blobs or require specific Samsung APK revisions. Review their source before running them. They are retained as reference contracts, not counted as freshly validated merely because they compile.
 

@@ -17,27 +17,9 @@ public final class ClockContentClipProbe {
         checks++;
     }
 
-    public static void main(String[] args) {
-        try {
-            run();
-            System.exit(0);
-        } catch (Throwable e) {
-            e.printStackTrace();
-            System.exit(1);
-        }
-    }
-
-    private static void run() throws Exception {
-        Looper.prepareMainLooper();
-        Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        memory.getMethod("setInstance", memory)
-                .invoke(null, memory.getMethod("create").invoke(null));
-        Class<?> at = Class.forName("android.app.ActivityThread");
-        Object thread = at.getMethod("systemMain").invoke(null);
-        Context system = (Context) at.getMethod("getSystemContext").invoke(thread);
-        Context context =
-                system.createPackageContext(
-                        "com.samsung.android.app.dressroom", Context.CONTEXT_IGNORE_SECURITY);
+    static void run(Context context, AndroidProbeActivity.Scene scene) throws Exception {
+        checks=0;
+        context=context.createPackageContext("com.samsung.android.app.dressroom",Context.CONTEXT_IGNORE_SECURITY);
         FrameLayout main = new FrameLayout(context), tile = new FrameLayout(context);
         View clock = new View(context), thumbnail = new View(context);
         main.setId(
@@ -54,6 +36,7 @@ public final class ClockContentClipProbe {
         check(!DepthEffects.isEditorClock(thumbnail), "Picker thumbnail hijacks depth");
         int w = context.getResources().getDisplayMetrics().widthPixels,
                 h = context.getResources().getDisplayMetrics().heightPixels;
+        scene.attach(main,w,h);
         main.layout(0, 0, w, h);
         clock.layout(0, 0, w, h);
         Bitmap mask = Bitmap.createBitmap(144, 312, Bitmap.Config.ARGB_8888);
@@ -77,12 +60,11 @@ public final class ClockContentClipProbe {
         check(clock.getClipToOutline(), "Render-node clip not active");
         Outline outline = new Outline();
         clock.getOutlineProvider().getOutline(clock, outline);
-        Path path = (Path) Reflect.field(outline, "mPath");
-        Region visible = new Region();
-        visible.setPath(path, new Region(0, 0, w, h));
+        Bitmap visible = AndroidProbeActivity.Scene.outlinePixels(outline,w,h);
         check(
-                !visible.contains(w / 4, h / 2) && visible.contains(3 * w / 4, h / 2),
+                visible.getPixel(50,100)==Color.BLUE && visible.getPixel(150,100)==Color.RED,
                 "Clock bitmap/background clip lost subject geometry");
+        visible.recycle();
         DepthEffects.media(clock, true);
         clock.getViewTreeObserver().dispatchOnPreDraw();
         check(
@@ -98,16 +80,18 @@ public final class ClockContentClipProbe {
         ViewOutlineProvider containerOutline = main.getOutlineProvider();
         boolean containerClip = main.getClipToOutline();
         DepthSafetyProbe.Crop source = DepthSafetyProbe.bind(context, png.toByteArray(), w, h);
+        scene.attach(source,w,h);
+        source.getDrawable().setBounds(0,0,w,h);
+        check(DepthEffects.editorMask(png.toByteArray())!=null,"Attached crop fixture lost its restored subject");
         DepthEffects.applyEditorPreview(main, true, png.toByteArray(), true);
         check(main.getClipToOutline(), "Composite city container not clipped");
         outline = new Outline();
         main.getOutlineProvider().getOutline(main, outline);
-        path = (Path) Reflect.field(outline, "mPath");
-        visible = new Region();
-        visible.setPath(path, new Region(0, 0, w, h));
+        visible = AndroidProbeActivity.Scene.outlinePixels(outline,w,h);
         check(
-                !visible.contains(w / 4, h / 2) && visible.contains(3 * w / 4, h / 2),
+                visible.getPixel(50,100)==Color.BLUE && visible.getPixel(150,100)==Color.RED,
                 "Composite clip lost selected subject");
+        visible.recycle();
         DepthEffects.applyEditorPreview(main, true, png.toByteArray(), false);
         check(
                 main.getOutlineProvider() == containerOutline

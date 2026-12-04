@@ -412,11 +412,28 @@ final class DepthEffects {
                 || (entry.editor && hasVideoTrackForCurrentSource()));
     }
 
-    static void viewMotionChanged(View view) {
-        if (!hasVisibleSubject(view)) return;
+    static boolean viewMotionChanged(View view) {
+        if (!hasVisibleSubject(view)) return false;
+        Entry entry = entries.get(view);
+        if (entry != null && !entry.nativePosition.update(view, entry.identity, null)) return false;
         invalidateTree(view);
+        if (entry != null && entry.nodeClip) WidgetDepthBlur.clipWidgets(view, true);
         if (isClockView(view)) refreshNativeBlur(view);
         else WidgetDepthBlur.mediaChanged(view);
+        return true;
+    }
+
+    static int nativePositionChanged(View window) {
+        int changed = 0;
+        java.util.ArrayList<Map.Entry<View, Entry>> snapshot;
+        synchronized (entries) { snapshot = new java.util.ArrayList<>(entries.entrySet()); }
+        for (var item : snapshot) {
+            View view = item.getKey(); Entry entry = item.getValue();
+            if (entry == null || !entry.enabled || entry.editor || !entry.runtimeMotion
+                    || !view.isAttachedToWindow() || !view.isShown() || view.getRootView() != window) continue;
+            if (viewMotionChanged(view)) changed++;
+        }
+        return changed;
     }
 
     static Path nativeSubjectPath(View clock, float hostX, float hostY) {
@@ -1978,6 +1995,7 @@ final class DepthEffects {
     }
 
     private static final class Entry {
+        final ViewGeometry nativePosition = new ViewGeometry();
         final byte[] png;
         volatile VideoDepthTrack.DecodedFrame dynamicFrame;
         volatile boolean dynamicEmpty;

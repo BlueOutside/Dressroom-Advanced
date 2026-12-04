@@ -196,6 +196,8 @@ final class WallpaperMotionPublisher {
         }
     }
 
+    // Hooking Samsung's Drawable.draw(Canvas) requires reading the CTM from Samsung's Canvas.
+    @SuppressWarnings("deprecation")
     private synchronized void captureDrawable(DressroomModule module, Drawable drawable)
             throws ReflectiveOperationException {
         if (drawable == null || !drawableTypes.add(drawable.getClass())) return;

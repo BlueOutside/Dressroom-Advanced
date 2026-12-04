@@ -126,5 +126,6 @@ final class NowBriefOutline extends Drawable implements ViewTreeObserver.OnPreDr
         if (stroke != null) stroke.setColorFilter(filter);
         invalidateSelf();
     }
+    @SuppressWarnings("deprecation") // Required abstract override on android.graphics.drawable.Drawable.
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
 }

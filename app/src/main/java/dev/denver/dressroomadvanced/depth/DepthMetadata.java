@@ -17,25 +17,26 @@ final class DepthMetadata {
 
     static void copy(Bundle from, Bundle to) {
         if (from == null) return;
+        for (String field : new String[] {SOURCE, VIDEO_TRACK}) {
+            byte[] bytes = from.getByteArray(field);
+            if (bytes != null)
+                to.putByteArray(field, field.equals(VIDEO_TRACK) ? bytes : bytes.clone());
+        }
         for (String field :
                 new String[] {
-                    SOURCE,
                     SOURCE + "Ref",
-                    VIDEO_TRACK,
                     VIDEO_TRACK + "Ref",
-                    DYNAMIC,
                     VIDEO_SOURCE,
                     GRAPHICAL,
-                    "depthSourceFingerprint",
-                    "depthSourceVersion",
+                    FINGERPRINT,
                     "depthImageKey"
                 }) {
-            Object value = from.get(field);
-            if (value instanceof byte[] bytes) to.putByteArray(field, field.equals(VIDEO_TRACK) ? bytes : bytes.clone());
-            else if (value instanceof String text) to.putString(field, text);
-            else if (value instanceof Boolean flag) to.putBoolean(field, flag);
-            else if (value instanceof Integer number) to.putInt(field, number);
+            String text = from.getString(field);
+            if (text != null) to.putString(field, text);
         }
+        if (from.containsKey(DYNAMIC)) to.putBoolean(DYNAMIC, from.getBoolean(DYNAMIC));
+        if (from.containsKey("depthSourceVersion"))
+            to.putInt("depthSourceVersion", from.getInt("depthSourceVersion"));
     }
 
     static void write(JSONObject json, Bundle data) throws org.json.JSONException {

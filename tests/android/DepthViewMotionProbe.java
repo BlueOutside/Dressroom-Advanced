@@ -15,15 +15,12 @@ public final class DepthViewMotionProbe {
         Child(Context context) { super(context); }
         @Override public void invalidate() { redraws++; super.invalidate(); }
     }
-    public static void main(String[] args) throws Exception {
-        android.os.Looper.prepareMainLooper();
-        Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        memory.getMethod("setInstance", memory).invoke(null, memory.getMethod("create").invoke(null));
-        Class<?> at = Class.forName("android.app.ActivityThread");
-        Context context = (Context) at.getMethod("getSystemContext").invoke(at.getMethod("systemMain").invoke(null));
+    static void run(Context context, AndroidProbeActivity.Scene scene) throws Exception {
+        checks=0;
         FrameLayout parent = new FrameLayout(context), owner = new FrameLayout(context);
         Child child = new Child(context);
         parent.addView(owner); owner.addView(child);
+        scene.attach(parent,200,400);
         parent.layout(0, 0, 200, 400); owner.layout(0, 0, 100, 200); child.layout(0, 0, 80, 80);
         android.graphics.Bitmap mask = android.graphics.Bitmap.createBitmap(16, 16,
                 android.graphics.Bitmap.Config.ARGB_8888);
@@ -59,6 +56,5 @@ public final class DepthViewMotionProbe {
         check(child.redraws == 0, "Disabled motion watcher remains installed");
         DepthEffects.apply(owner, false, null);
         System.out.println("Live depth view motion: " + checks + " checks passed");
-        System.exit(0);
     }
 }

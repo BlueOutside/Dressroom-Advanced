@@ -11,21 +11,11 @@ import java.util.Map;
 
 /** A free-position frame must not submit blur geometry from before its own translation. */
 public final class WidgetPlacementOrderProbe {
-    public static void main(String[] args) {
-        try { run(); }
-        catch (Throwable error) { error.printStackTrace(System.out); System.exit(1); }
-    }
-
-    private static void run() throws Exception {
-        Looper.prepareMainLooper();
-        Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        memory.getMethod("setInstance", memory).invoke(null, memory.getMethod("create").invoke(null));
-        Class<?> at = Class.forName("android.app.ActivityThread");
-        Object thread = at.getMethod("systemMain").invoke(null);
-        Context c = (Context) at.getMethod("getSystemContext").invoke(thread);
+    static void run(Context c, AndroidProbeActivity.Scene scene) throws Exception {
         FrameLayout screen = new FrameLayout(c), widgets = new FrameLayout(c);
         View blur = new View(c); blur.setTag("BlurView");
         screen.addView(widgets); widgets.addView(blur);
+        scene.attach(screen,1000,1600);
         screen.layout(0, 0, 1000, 1600); widgets.layout(50, 100, 250, 700); blur.layout(0, 0, 200, 100);
         Bitmap mask = Bitmap.createBitmap(10, 16, Bitmap.Config.ARGB_8888);
         Paint paint = new Paint(); paint.setColor(Color.WHITE);
@@ -62,6 +52,5 @@ public final class WidgetPlacementOrderProbe {
             throw new AssertionError("Native translation was not restored");
         DepthEffects.applyWidgetRoot(widgets, false, null);
         System.out.println("Free vertical placement/depth draw ordering: 5 checks passed");
-        System.exit(0);
     }
 }

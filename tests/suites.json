@@ -1,5 +1,7 @@
 {
   "Jvm": [
+    "AodPositionContractTest",
+    "AodStateTest",
     "DexQueryCacheTest",
     "ShimCoreTest",
     "StatusTransitionTest",
@@ -7,7 +9,15 @@
     "FoldSupportTest", "FoldStateMonitorTest", "FontAxesTest", "BlurOpacityTest", "BlurAppearanceMathTest", "ChargingStateTest", "DeferredDiscoveryTest", "IdentityLocksTest",
     "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest"
   ],
+  "AndroidActivity": [
+    "AodPositionProbe",
+    "AodCoordinatorProbe",
+    "ClockContentClipProbe", "WidgetPlacementOrderProbe", "WidgetMovementOwnershipProbe",
+    "DepthViewMotionProbe", "ClockLabelLayoutProbe"
+  ],
   "Android": [
+    "AodPositionProbe",
+    "AodCoordinatorProbe",
     "MediaPerformanceProbe", "MediaClockHandoffProbe", "LockscreenFrameBoostProbe", "ClockBlurSyncProbe", "ClockBlurColorProbe", "OptimizationProbe", "ClockContentClipProbe", "WidgetDepthClipProbe", "WidgetPlacementOrderProbe",
     "CodebaseAuditProbe", "RenderHotPathProbe", "ReflectContractTest", "DepthRegionProbe", "WidgetMovementOwnershipProbe", "OneUi80WidgetRuntimeProbe", "WidgetMediaBlurReturnProbe", "BlurAppearanceProbe", "UnlockBlurProbe",
     "DepthV2PlatformProbe", "MediaReturnProbe", "DepthViewMotionProbe", "WallpaperMotionProbe", "NowBarPipelineProbe", "LatestDepthWorkTest",

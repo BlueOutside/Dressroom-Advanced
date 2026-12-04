@@ -369,6 +369,7 @@ public final class OneUi85FullscreenArt {
             original.setBounds(bounds);
         }
 
+        @SuppressWarnings("deprecation") // Required abstract override on android.graphics.drawable.Drawable.
         @Override
         public int getOpacity() {
             return PixelFormat.TRANSPARENT;

@@ -11,6 +11,7 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `widget/` | Widget layout, placement and compositor handling |
 | `editor/` | Editor panels and Apply/cancel handling |
 | `media/` | Artwork, contrast and media transitions |
+| `ambient/` | Shared AOD observations, per-display snapshots and optional named session hooks |
 | `blur/` | Blur controls and draw synchronization |
 | `updates/` | Release checks, APK download verification, install prompt and dev build warning |
 | `compat/core/` | Reflection/DEX/cache services, dependency access, ABI descriptions and hook rollback |
@@ -37,6 +38,11 @@ and the "Do not show again" mute are stored in the module's own preferences thro
 `SettingsProvider`, so they survive clearing Dressroom data and reaching every scoped process.
 
 ## Important rendering contracts
+
+Media and graphical depth share the [AOD coordinator](research/AOD_COORDINATOR.md).
+Display state, session lifetime, doze fractions and wallpaper policy remain separate.
+Snapshot reads do not perform per-frame Settings queries. Subscriptions are closeable,
+and fractional notifications are opt-in so background state tracking does not restart media.
 
 Samsung's clock view and clock blur are separate owners. The blur is submitted to the sibling `lock_clock_blur` host. Clipping only a clock canvas cannot cover that host. Widget content, rounded backgrounds and native blur also have separate paths.
 

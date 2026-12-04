@@ -46,14 +46,26 @@ final class ClockLabelLayout {
     private record Part(
             View view, int role, Flow flow, ArrayList<Part> children, boolean localDate,
             int insetWidth, int insetHeight, int marginWidth, int marginHeight,
-            float width, float height, int minWidth, int minHeight, int maxWidth, int maxHeight) {
+            float width, float height, int minWidth, int minHeight, int maxWidth, int maxHeight,
+            TextPaint textPaint, float textSize) {
 
         ClockLabelFit.Size size(ClockLabelFit.Scales scales) {
             float w, h;
             if (children == null) {
                 float scale = scale(scales);
-                w = Math.max(minWidth, (float) Math.ceil(width * scale) + insetWidth);
-                h = Math.max(minHeight, (float) Math.ceil(height * scale) + insetHeight);
+                float inkWidth = width * scale, inkHeight = height * scale;
+                if (textPaint != null) {
+                    // Font advances need not scale linearly (hinting/variable optical sizing).
+                    // Measure the actual candidate size without mutating the live TextView.
+                    textPaint.setTextSize(scale == 1f ? textSize : Math.max(1f, textSize * scale));
+                    TextView text = (TextView) view;
+                    inkWidth = Layout.getDesiredWidth(text.getText(), textPaint);
+                    var metrics = textPaint.getFontMetrics();
+                    inkHeight = text.getIncludeFontPadding()
+                            ? metrics.bottom - metrics.top : metrics.descent - metrics.ascent;
+                }
+                w = Math.max(minWidth, (float) Math.ceil(inkWidth) + insetWidth);
+                h = Math.max(minHeight, (float) Math.ceil(inkHeight) + insetHeight);
             } else {
                 w = 0;
                 h = 0;
@@ -158,7 +170,8 @@ final class ClockLabelLayout {
                 if (text.getMaxWidth() > 0) maxWidth = Math.min(maxWidth, text.getMaxWidth());
             }
             return new Part(text, role, null, null, localDate, horizontal, vertical,
-                    marginWidth, marginHeight, width, height, minWidth, minHeight, maxWidth, maxHeight);
+                    marginWidth, marginHeight, width, height, minWidth, minHeight, maxWidth, maxHeight,
+                    role == FIXED ? null : paint, role == FIXED ? 0 : paint.getTextSize());
         }
 
         if (view instanceof ImageView && role == WEATHER && params != null
@@ -171,7 +184,7 @@ final class ClockLabelLayout {
                 imageSizes.put(view, size);
                 return new Part(view, role, null, null, false, 0, 0,
                         marginWidth, marginHeight, size.baseWidth, size.baseHeight, 0, 0,
-                        Integer.MAX_VALUE, Integer.MAX_VALUE);
+                        Integer.MAX_VALUE, Integer.MAX_VALUE, null, 0);
             }
         }
 
@@ -187,13 +200,13 @@ final class ClockLabelLayout {
             return new Part(view, role, flow, children, localDate,
                     group.getPaddingLeft() + group.getPaddingRight(),
                     group.getPaddingTop() + group.getPaddingBottom(), marginWidth, marginHeight,
-                    0, 0, minWidth, minHeight, maxWidth, maxHeight);
+                    0, 0, minWidth, minHeight, maxWidth, maxHeight, null, 0);
         }
 
         return new Part(view, FIXED, null, null, false, 0, 0, marginWidth, marginHeight,
                 fixedWidth > 0 ? fixedWidth : view.getMeasuredWidth(),
                 fixedHeight > 0 ? fixedHeight : view.getMeasuredHeight(), minWidth, minHeight,
-                Integer.MAX_VALUE, Integer.MAX_VALUE);
+                Integer.MAX_VALUE, Integer.MAX_VALUE, null, 0);
     }
 
     private void resize(Part part, ClockLabelFit.Scales fitted) {

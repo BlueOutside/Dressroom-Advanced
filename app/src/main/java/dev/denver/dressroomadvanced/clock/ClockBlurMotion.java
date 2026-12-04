@@ -50,6 +50,8 @@ final class ClockBlurMotion {
         final ClockBlurRetryBinding binding;
         final Method enable;
         final Field configured;
+        final ViewGeometry nativePosition = new ViewGeometry();
+        boolean positionSampled;
         AodFields aodFields;
         Set<String> reasons = Set.of();
         float scale = 1;
@@ -72,6 +74,10 @@ final class ClockBlurMotion {
         }
 
         boolean update(View clock) throws IllegalAccessException {
+            if (!positionSampled) {
+                nativePosition.update(clock, null, null);
+                positionSampled = true;
+            }
             float amount = doze.getOrDefault(clock, 0f);
             boolean visible = clock.isAttachedToWindow() && clock.isShown()
                     && Boolean.TRUE.equals(configured.get(clock));
@@ -858,6 +864,16 @@ final class ClockBlurMotion {
         if (!moving(clock) || ClockBlurSync.pending(clock)) return;
         State state = states.get(clock);
         if (state != null && state.moving) queue(clock, state);
+    }
+
+    static void nativePositionChanged(View window) {
+        for (var item : new java.util.ArrayList<>(states.entrySet())) {
+            View clock = item.getKey(); State state = item.getValue();
+            if (clock == null || state == null || !(state.moving || state.aod)
+                    || !clock.isAttachedToWindow() || !clock.isShown() || clock.getRootView() != window
+                    || DepthEffects.hasVisibleSubject(clock)) continue;
+            if (state.nativePosition.update(clock, null, null)) queue(clock, state);
+        }
     }
 
     static void forget(View clock) {

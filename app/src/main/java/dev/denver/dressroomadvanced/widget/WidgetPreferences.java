@@ -134,13 +134,7 @@ final class WidgetPreferences {
         seedDepthPolicies(prefs, base, args);
         if (method.equals("commitWidgets")) {
             Bundle b = clean(args);
-            JSONObject json = new JSONObject();
-            for (String field : b.keySet()) {
-                Object value = b.get(field);
-                if (value instanceof byte[] bytes)
-                    value = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP);
-                json.put(field, value);
-            }
+            JSONObject json = toJson(b);
             android.content.SharedPreferences.Editor edit =
                     prefs.edit().putString(key, json.toString()).putBoolean(policyKey + "_imported", true);
             if (b.getInt("depthLayouts") == 0) edit.remove(policyKey);
@@ -218,5 +212,56 @@ final class WidgetPreferences {
                 && clock.getByteArray("depthMask") != null) return clock.getByteArray("depthMask");
         byte[] mask = widgets.getByteArray("depthMask");
         return mask != null ? mask : clock == null ? null : clock.getByteArray("depthMask");
+    }
+
+    private static JSONObject toJson(Bundle b) throws org.json.JSONException {
+        JSONObject json = new JSONObject();
+        for (String field :
+                new String[] {
+                    "schema",
+                    LayoutOrientation.FIELD,
+                    ScreenIdentity.FIELD,
+                    "wallpaperId",
+                    "columns",
+                    "rows",
+                    "anchor",
+                    "depth",
+                    "depthLayouts",
+                    "depthSourceVersion"
+                }) {
+            if (b.containsKey(field)) json.put(field, b.getInt(field));
+        }
+        for (String field : new String[] {"scale", "freeX", "freeY", "gap", "dockOffset"}) {
+            if (b.containsKey(field)) json.put(field, Float.valueOf(b.getFloat(field)));
+        }
+        for (String field :
+                new String[] {
+                    "layout", "depthOffAod", "blurOff", "vertical", DepthMetadata.DYNAMIC
+                }) {
+            if (b.containsKey(field)) json.put(field, b.getBoolean(field));
+        }
+        for (String field :
+                new String[] {
+                    "scene",
+                    "depthMaskRef",
+                    DepthMetadata.SOURCE + "Ref",
+                    DepthMetadata.VIDEO_TRACK + "Ref",
+                    DepthMetadata.VIDEO_SOURCE,
+                    DepthMetadata.GRAPHICAL,
+                    DepthMetadata.FINGERPRINT,
+                    "depthImageKey"
+                }) {
+            String text = b.getString(field);
+            if (text != null) json.put(field, text);
+        }
+        for (String field :
+                new String[] {"depthMask", DepthMetadata.SOURCE, DepthMetadata.VIDEO_TRACK}) {
+            byte[] bytes = b.getByteArray(field);
+            if (bytes != null)
+                json.put(
+                        field,
+                        android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+        }
+        return json;
     }
 }

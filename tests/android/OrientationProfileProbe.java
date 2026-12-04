@@ -189,17 +189,12 @@ public final class OrientationProfileProbe {
         values.put(widgetBase + "_portrait", "{\"depth\":2,\"scale\":1.5}");
         values.put(widgetBase + "_landscape", "{\"depth\":2,\"scale\":0.75}");
         values.put(widgetBase + "_depth_policy", "{\"depth\":1,\"depthLayouts\":3}");
-        Context store =
-                new ContextWrapper(context(1)) {
-                    @Override
-                    public SharedPreferences getSharedPreferences(String name, int mode) {
-                        return prefs;
-                    }
-                };
+        int[] notifications={0};
+        Runnable changed=()->notifications[0]++;
         portrait.putInt("wallpaperId", 77);
         landscape.putInt("wallpaperId", 77);
-        Bundle p = WidgetPreferences.store(store, "readWidgets", portrait);
-        Bundle l = WidgetPreferences.store(store, "readWidgets", landscape);
+        Bundle p = WidgetPreferences.store(prefs, "readWidgets", portrait, changed);
+        Bundle l = WidgetPreferences.store(prefs, "readWidgets", landscape, changed);
         check(
                 WidgetPreferences.depth(p, null) && WidgetPreferences.depth(l, null),
                 "Shared policy not read in both layouts");
@@ -208,14 +203,14 @@ public final class OrientationProfileProbe {
                 "Depth policy overwrote layout-specific scale");
         values.remove(widgetBase + "_depth_policy");
         values.put(widgetBase + "_landscape", "{\"depth\":2,\"depthLayouts\":3,\"scale\":0.75}");
-        l = WidgetPreferences.store(store, "readWidgets", landscape);
+        l = WidgetPreferences.store(prefs, "readWidgets", landscape, changed);
         check(
                 l.getInt("depthLayouts") == 0 && !WidgetPreferences.depth(l, null),
                 "Removed shared policy reappeared from an old layout record");
         values.put(widgetBase + "_portrait", "{\"depth\":2,\"depthOffAod\":true,\"scale\":1.5}");
         values.put(widgetBase + "_landscape", "{\"depth\":1,\"depthOffAod\":false,\"scale\":0.75}");
-        p = WidgetPreferences.store(store, "readWidgets", portrait);
-        l = WidgetPreferences.store(store, "readWidgets", landscape);
+        p = WidgetPreferences.store(prefs, "readWidgets", portrait, changed);
+        l = WidgetPreferences.store(prefs, "readWidgets", landscape, changed);
         check(
                 p.getBoolean("depthOffAod") && !l.getBoolean("depthOffAod"),
                 "Per-orientation AOD opt-out mixed across layouts");
@@ -225,12 +220,13 @@ public final class OrientationProfileProbe {
         sharedAod.putInt("depth", 1);
         sharedAod.putBoolean("depthOffAod", true);
         LayoutOrientation.copy(landscape, sharedAod);
-        WidgetPreferences.store(store, "commitWidgets", sharedAod);
-        p = WidgetPreferences.store(store, "readWidgets", portrait);
-        l = WidgetPreferences.store(store, "readWidgets", landscape);
+        WidgetPreferences.store(prefs, "commitWidgets", sharedAod, changed);
+        p = WidgetPreferences.store(prefs, "readWidgets", portrait, changed);
+        l = WidgetPreferences.store(prefs, "readWidgets", landscape, changed);
         check(
                 p.getBoolean("depthOffAod") && l.getBoolean("depthOffAod"),
                 "Shared policy did not persist widget AOD opt-out across layouts");
+        check(notifications[0]==1,"The widget commit must notify exactly once; reads must not notify");
         System.out.println("Orientation profile isolation: " + checks + " checks passed");
     }
 }

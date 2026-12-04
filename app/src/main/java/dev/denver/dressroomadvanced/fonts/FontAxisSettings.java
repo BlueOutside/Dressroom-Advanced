@@ -29,9 +29,12 @@ public final class FontAxisSettings {
         for (String tag : tags) {
             if (result.size() == 64) break;
             if (!FontAxes.validTag(tag)) continue;
-            Object raw = input.get(tag);
-            if (raw instanceof Number number && Float.isFinite(number.floatValue()))
-                result.putFloat(tag, number.floatValue());
+            float value = input.getFloat(tag, Float.NaN);
+            if (!Float.isFinite(value)) {
+                double dbl = input.getDouble(tag, Double.NaN);
+                if (Double.isFinite(dbl)) value = (float) dbl;
+            }
+            if (Float.isFinite(value)) result.putFloat(tag, value);
         }
         return result;
     }

@@ -309,6 +309,8 @@ final class DexSignatures {
         return find(loader, anchors, new Target(ownerDesc, null, null, null, false));
     }
 
+    // Inspecting a hooked process's BaseDexClassLoader elements requires DexFile.getName().
+    @SuppressWarnings("deprecation")
     private static Set<String> dexSources(ClassLoader loader) throws ReflectiveOperationException {
         Object elements = Reflect.field(Reflect.field(loader, "pathList"), "dexElements");
         Set<String> sources = new LinkedHashSet<>();

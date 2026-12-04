@@ -14,20 +14,11 @@ public final class WidgetMovementOwnershipProbe {
         checks++;
     }
 
-    public static void main(String[] args) {
-        try { run(); System.exit(0); }
-        catch (Throwable error) { error.printStackTrace(System.out); System.exit(1); }
-    }
-
-    private static void run() throws Exception {
-        Looper.prepareMainLooper();
-        Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        memory.getMethod("setInstance", memory).invoke(null, memory.getMethod("create").invoke(null));
-        Class<?> activityThread = Class.forName("android.app.ActivityThread");
-        Context context = (Context) activityThread.getMethod("getSystemContext")
-                .invoke(activityThread.getMethod("systemMain").invoke(null));
+    static void run(Context context, AndroidProbeActivity.Scene scene) throws Exception {
+        checks=0;
         FrameLayout screen = new FrameLayout(context), widgets = new FrameLayout(context);
         screen.addView(widgets);
+        scene.attach(screen,1000,1600);
         screen.layout(0, 0, 1000, 1600);
         widgets.layout(50, 100, 250, 200);
         Bundle settings = new Bundle();

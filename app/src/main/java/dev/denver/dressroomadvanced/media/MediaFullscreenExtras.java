@@ -445,6 +445,8 @@ public final class MediaFullscreenExtras {
             original.setColorFilter(filter);
         }
 
+        @SuppressWarnings("deprecation") // Required abstract override on android.graphics.drawable.Drawable.
+        @Override
         public int getOpacity() {
             return PixelFormat.TRANSPARENT;
         }

@@ -2,10 +2,11 @@ package dev.denver.dressroomadvanced;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -16,10 +17,16 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.util.concurrent.Executors;
 
 /** Owns the download and installer permission, not the hooked editor process. */
 public final class UpdateActivity extends Activity {
+    private static final String ACTION_INSTALL_RESULT =
+            "dev.denver.dressroomadvanced.action.UPDATE_INSTALL_RESULT";
     private static final java.util.concurrent.ExecutorService worker =
             Executors.newSingleThreadExecutor();
     private volatile boolean cancelled;
@@ -35,8 +42,8 @@ public final class UpdateActivity extends Activity {
         if (window != null) {
             window.setDimAmount(0f);
             window.setNavigationBarContrastEnforced(false);
-            window.setStatusBarContrastEnforced(false);
         }
+        if (handleInstallCallback(getIntent())) return;
         waiting = state != null && state.getBoolean("waiting");
         targetVersionCode = state == null ? -1L : state.getLong("targetVersionCode", -1L);
         org.json.JSONObject release;
@@ -187,20 +194,108 @@ public final class UpdateActivity extends Activity {
                         1);
                 return;
             }
-            Uri uri = UpdateFileProvider.URI;
-            Intent install =
-                    new Intent(Intent.ACTION_INSTALL_PACKAGE)
-                            .setData(uri)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                            .putExtra(Intent.EXTRA_RETURN_RESULT, true);
-            install.setClipData(
-                    ClipData.newRawUri(
-                            ModuleStrings.get(this, R.string.update_dialog_title_stable), uri));
+            File apk = ready;
             waiting = true;
-            startActivityForResult(install, 2);
+            Context appContext = getApplicationContext();
+            worker.execute(
+                    () -> {
+                        PackageInstaller installer = appContext.getPackageManager().getPackageInstaller();
+                        PackageInstaller.Session session = null;
+                        try {
+                            PackageInstaller.SessionParams params =
+                                    new PackageInstaller.SessionParams(
+                                            PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+                            params.setAppPackageName(appContext.getPackageName());
+                            params.setSize(apk.length());
+                            int sessionId = installer.createSession(params);
+                            session = installer.openSession(sessionId);
+                            try (InputStream in = new FileInputStream(apk);
+                                    OutputStream out =
+                                            session.openWrite("update.apk", 0, apk.length())) {
+                                byte[] buffer = new byte[65536];
+                                int read;
+                                while ((read = in.read(buffer)) >= 0) {
+                                    if (cancelled) {
+                                        session.abandon();
+                                        return;
+                                    }
+                                    out.write(buffer, 0, read);
+                                }
+                                session.fsync(out);
+                            }
+                            Intent callback =
+                                    new Intent(appContext, UpdateActivity.class)
+                                            .setAction(ACTION_INSTALL_RESULT);
+                            PendingIntent statusReceiver =
+                                    PendingIntent.getActivity(
+                                            appContext,
+                                            sessionId,
+                                            callback,
+                                            PendingIntent.FLAG_UPDATE_CURRENT
+                                                    | PendingIntent.FLAG_MUTABLE);
+                            session.commit(statusReceiver.getIntentSender());
+                            session.close();
+                            session = null;
+                        } catch (IOException | RuntimeException error) {
+                            if (session != null) {
+                                try {
+                                    session.abandon();
+                                } catch (RuntimeException ignored) {
+                                }
+                            }
+                            runOnUiThread(
+                                    () -> {
+                                        if (!cancelled && !isDestroyed()) {
+                                            error(
+                                                    ModuleStrings.get(
+                                                            this,
+                                                            R.string.update_installer_open_failed));
+                                        }
+                                    });
+                        }
+                    });
         } catch (RuntimeException error) {
             error(ModuleStrings.get(this, R.string.update_installer_open_failed));
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleInstallCallback(intent);
+    }
+
+    private boolean handleInstallCallback(Intent intent) {
+        if (intent == null || !ACTION_INSTALL_RESULT.equals(intent.getAction())) return false;
+        int status =
+                intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+        if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+            Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT, Intent.class);
+            if (confirm == null) {
+                error(ModuleStrings.get(this, R.string.update_installer_open_failed));
+                return true;
+            }
+            try {
+                waiting = true;
+                startActivity(confirm);
+            } catch (RuntimeException err) {
+                error(ModuleStrings.get(this, R.string.update_installer_open_failed));
+            }
+            return true;
+        }
+        waiting = false;
+        if (status == PackageInstaller.STATUS_SUCCESS
+                || status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+            closeHost();
+        } else {
+            String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+            error(
+                    detail != null && !detail.isBlank()
+                            ? detail
+                            : ModuleStrings.get(this, R.string.update_installer_open_failed));
+        }
+        return true;
     }
 
     @Override

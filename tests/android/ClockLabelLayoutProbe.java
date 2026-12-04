@@ -5,7 +5,6 @@ import android.content.ContextWrapper;
 import android.content.res.Resources;
 import android.graphics.Rect;
 import android.os.Bundle;
-import android.os.Looper;
 import android.util.TypedValue;
 import android.view.View;
 import android.view.ViewGroup;
@@ -44,14 +43,8 @@ public final class ClockLabelLayoutProbe {
     }
 
     @SuppressWarnings("unchecked")
-    public static void main(String[] args) throws Exception {
-        Looper.prepareMainLooper();
-        Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        memory.getMethod("setInstance", memory)
-                .invoke(null, memory.getMethod("create").invoke(null));
-        Class<?> type = Class.forName("android.app.ActivityThread");
-        Object thread = type.getMethod("systemMain").invoke(null);
-        Context base = (Context) type.getMethod("getSystemContext").invoke(thread);
+    static void run(Context base, AndroidProbeActivity.Scene scene) throws Exception {
+        checks=0;
         Resources nativeResources = base.getResources();
         Resources resources = new Resources(nativeResources.getAssets(),
                 nativeResources.getDisplayMetrics(), nativeResources.getConfiguration()) {
@@ -106,7 +99,8 @@ public final class ClockLabelLayoutProbe {
         check(fitted > 20 && fitted < 40, "The longer date gets a width cap");
         check(date.getLayout().getLineWidth(0) <= date.getWidth(), "The date fits");
         check(clock.getWidth() <= 490 && time.getWidth() == 120
-                && time.getLeft() >= weather.getRight(), "Time keeps its slot at the wall");
+                && time.getLeft() >= weather.getRight(), "Time keeps its slot at the wall: box="
+                +clock.getWidth()+", time="+time.getWidth()+", left="+time.getLeft()+", weatherRight="+weather.getRight());
         sizing.apply(clock, 200, 200, 1, 490, 600);
         check(Math.abs(date.getTextSize() - fitted) < .1f, "Repeated layout preserves the same fitted text size");
 
@@ -175,6 +169,8 @@ public final class ClockLabelLayoutProbe {
         TextView singleWeather = label(context, "26 degrees", 20);
         singleWeather.setId(WEATHER);
         row.addView(singleWeather, WRAP, WRAP);
+        // LinearLayout adds its default horizontal gravity to CENTER_VERTICAL.
+        int nativeRowGravity = row.getGravity(), nativeLayoutGravity = rowParams.gravity;
         DateEffects.preview(parent, true, 100, 100, 0f);
         check(singleDate.getVisibility() == View.GONE, "Hidden date occupies no layout space");
         check((rowParams.gravity & Gravity.VERTICAL_GRAVITY_MASK) == Gravity.CENTER_VERTICAL,
@@ -183,10 +179,9 @@ public final class ClockLabelLayoutProbe {
                 "Single-label content preserves vertical alignment");
         DateEffects.preview(parent, false, 100, 100, 0f);
         check(singleDate.getVisibility() == View.VISIBLE, "Showing date restores native visibility");
-        check(rowParams.gravity == -1 && row.getGravity() == Gravity.CENTER_VERTICAL,
+        check(rowParams.gravity == nativeLayoutGravity && row.getGravity() == nativeRowGravity,
                 "Showing date restores inherited and content gravity");
 
         System.out.println("Clock label layout: " + checks + " checks passed");
-        System.exit(0);
     }
 }

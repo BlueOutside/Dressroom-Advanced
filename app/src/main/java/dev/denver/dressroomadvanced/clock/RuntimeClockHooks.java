@@ -599,6 +599,8 @@ final class RuntimeClockHooks {
                             + (binding.early ? "One UI 8.0" : binding.legacy ? "8.5 core" : "reference"));
             transaction.commit();
             installed.add(loader);
+            AodCoordinatorHooks.installProvider(module, loader);
+            AodPositionHooks.install(module, loader);
             });
         } finally {
             installation = null;
@@ -1118,6 +1120,8 @@ final class RuntimeClockHooks {
         if (PlatformGate.oneUiVersion() >= 90500) observeWallpaper(view.getContext());
     }
 
+    // WallpaperManagerService still broadcasts ACTION_WALLPAPER_CHANGED on every wallpaper change.
+    @SuppressWarnings("deprecation")
     private void observeWallpaper(android.content.Context context) {
         try {
             var app = context.getApplicationContext();

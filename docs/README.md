@@ -25,6 +25,9 @@
 - [One UI 9 clock deep dive](research/ONE_UI_CLOCK_DEEP_DIVE.md): end-to-end Samsung lockscreen clock pipeline.
 - [Clock ownership map](research/CLOCK_OWNERSHIP_MAP.md): native/module property writers, host and editor event routes, and cross-version evidence.
 - [Clock animation engines](research/CLOCK_ANIMATION_ENGINES.md): timing, cancellation/finalization, editor physics and 9.5 engine changes.
+- [LTPO AOD investigation](research/LTPO_AOD.md): lifecycle/display/policy separation, LFD control, update cadence, burn-in callbacks and feature opportunities; [analysis aliases](research/LTPO_AOD_ALIASES.md).
+- [Shared AOD coordinator](research/AOD_COORDINATOR.md): consumers, session ownership and compatibility evidence.
+- [Native AOD position updates](research/AOD_POSITION_UPDATES.md): completed native dispatch, per-window geometry invalidation and compatibility checks.
 - [One UI 9 Dressroom deep dive](research/ONE_UI_DRESSROOM_DEEP_DIVE.md): editor architecture, save pipeline and preview stack.
 - [One UI 9 SystemUI deep dive](research/ONE_UI_SYSTEMUI_DEEP_DIVE.md): wallpaper engines, ambient flags, blur and keyguard host.
 - [One UI 9 widget deep dive](research/ONE_UI_WIDGET_DEEP_DIVE.md): AOD/lockscreen widget and complication pipeline.

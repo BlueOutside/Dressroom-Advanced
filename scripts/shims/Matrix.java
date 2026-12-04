@@ -124,6 +124,21 @@ public final class Matrix {
                 && methods(controller,"applyWidgetLayout","Ljava/lang/Object;",List.of("Lcom/samsung/android/app/facewidget/complication/WidgetIdList;","Z","Lkotlin/coroutines/Continuation;"),false).size()==1
                 && methods(controller,"applyComplicationRefresh","Ljava/lang/Object;",List.of("Lkotlin/coroutines/Continuation;"),false).size()==1;
         details.add("suspend widget layout="+suspend);
+        String plugin="Lcom/samsung/android/app/aodservice/plugin/PluginAODImpl;";
+        if(classes.containsKey(plugin)) {
+            boolean ambient=methods(plugin,"onDreamingStarted","Z",List.of("Landroid/view/ViewGroup;","Lcom/android/systemui/plugins/aod/PluginAODSystemUIConfiguration;"),false).size()==1
+                    && methods(plugin,"onDreamingStopped","V",List.of(),false).size()==1
+                    && methods(plugin,"onDestroy","V",List.of(),false).size()==1
+                    && methods(plugin,"setIsDozing","V",List.of("Z","Z"),false).size()==1
+                    && methods(plugin,"onDozeAmountChanged","V",List.of("F","F"),false).size()==1;
+            details.add("ambient session="+(ambient?"named plugin ABI":"platform-only fallback (plugin ABI differs)"));
+        }else details.add("ambient session=platform-only fallback (no plugin)");
+        var positionBodies=DexSignatures.read(apk,AodPositionContract.ANCHORS);
+        if(positionBodies.isEmpty())details.add("native AOD positions=unavailable (existing geometry fallback)");
+        else {
+            var position=AodPositionContract.select(positionBodies);
+            details.add("native AOD positions=validated batch/component callbacks");
+        }
         return abi;
     }
     private static void one(long count,String role){if(count!=1)throw new AssertionError("Expected one "+role+", found "+count);}

@@ -4,7 +4,6 @@ import android.animation.ValueAnimator;
 import android.os.Looper;
 import android.view.animation.PathInterpolator;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -15,8 +14,8 @@ public final class MediaCoverWakefulness {
             Collections.newSetFromMap(new WeakHashMap<>());
     private static boolean installed;
     private static int wakefulness = -1;
-    static boolean sleeping;
-    static boolean panelDozing;
+    private static boolean sleeping;
+    private static boolean panelDozing;
     private static float lyricsBlurAmount;
     private static boolean lyricsBlurTarget;
     private static ValueAnimator lyricsBlurAnimator;
@@ -87,6 +86,7 @@ public final class MediaCoverWakefulness {
                                     restorePills = state == 2 && wakefulness >= 0;
                                 }
                                 wakefulness = state;
+                                AodCoordinator.wakefulness(state);
                                 // WakefulnessLifecycle assigns its state before notifying SystemUI.
                                 // 0 is asleep, 3 is going to sleep.
                                 boolean next = state == 0 || state == 3;
@@ -95,8 +95,6 @@ public final class MediaCoverWakefulness {
                                     if (next && dev.denver.dressroomadvanced.lyrics.LyricsController.isLyricsActive()) {
                                         dev.denver.dressroomadvanced.lyrics.LyricsController.hideActiveLyrics();
                                     }
-                                    for (var cover : new ArrayList<>(covers))
-                                        cover.wakefulnessChanged(next);
                                 }
                             } catch (ReflectiveOperationException | RuntimeException error) {
                                 DressroomModule.note("Media cover wakefulness update", error);
@@ -123,15 +121,9 @@ public final class MediaCoverWakefulness {
                     .intercept(chain -> {
                         boolean dozing = Boolean.TRUE.equals(chain.getArg(0));
                         boolean wasDozing = panelDozing;
+                        AodCoordinator.panelDozing(android.view.Display.DEFAULT_DISPLAY, dozing);
                         if (panelDozing != dozing) {
                             panelDozing = dozing;
-                            for (var cover : new ArrayList<>(covers)) {
-                                try {
-                                    cover.wakefulnessChanged(dozing);
-                                } catch (RuntimeException error) {
-                                    DressroomModule.note("Media artwork panel doze", error);
-                                }
-                            }
                         }
                         Object result = chain.proceed();
                         if (wasDozing && !dozing && wakefulness == 2

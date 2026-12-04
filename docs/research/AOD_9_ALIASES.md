@@ -943,3 +943,6 @@ Additional doze pass: AbsClockView raw `j0` (JADX `mo16935j0`) →
 `refreshPaletteFromStyle`, verified by the `refreshColor:` body and its custom/adaptive/preset
 palette switch. `setDozeAmount(float)` calls it at both endpoints and blends the current
 lockscreen/AOD palettes between them. The public setter remains the runtime hook contract.
+
+The 2026-12-03 LTPO pass adds [52 lifecycle/timing/position aliases](LTPO_AOD_ALIASES.md).
+See [LTPO AOD internals](LTPO_AOD.md) for the corresponding source/xref/smali evidence.
