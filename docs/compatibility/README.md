@@ -1,6 +1,6 @@
 # Compatibility audit: One UI 8.0 onward
 
-Latest: [2026-12-05 APK and signature audit](APK_AUDIT_2026-12-05.md), with 27 editor/provider matrix passes and a broader scan of 31 distinct APKs. See [shim architecture](../../SHIM_ARCHITECTURE.md) for current adapter ownership. The original 2026-10-30 investigation below and [early implementation status](IMPLEMENTATION.md) are historical records, not the current support matrix.
+Latest: [2026-12-05 APK and signature audit](APK_AUDIT_2026-12-05.md), with 27 editor/provider matrix passes and a broader scan of 31 distinct APKs. See [shim architecture](SHIM_ARCHITECTURE.md) for current adapter ownership. The original 2026-10-30 investigation below and [early implementation status](IMPLEMENTATION.md) are historical records, not the current support matrix.
 
 The target floor is One UI 8.0. One UI 7 is outside the requested scope. Features still need individual capability checks: a One UI version alone does not establish the presence of dynamic clocks, usable Object Capture, real-time blur or a particular Now Bar implementation.
 
