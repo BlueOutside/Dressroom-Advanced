@@ -98,6 +98,7 @@ final class OneUi9MediaBinding {
             Field expandedMediaView,
             Method collapseGeometry,
             Method collapseCleanup,
+            Field collapseCleanupSmall,
             Method expansionCleanup,
             Method expandInvoke,
             Field expandCaseField,
@@ -118,6 +119,39 @@ final class OneUi9MediaBinding {
                 Field expandCaseField,
                 int expandCase,
                 Field expandPage,
+                Field expandOverlay,
+                Method springCancel,
+                List<Field> cardSpringFields,
+                List<Field> cardAnimatorFields) {
+            this(
+                    cardType,
+                    cardStateChanged,
+                    expandedMediaView,
+                    collapseGeometry,
+                    collapseCleanup,
+                    null,
+                    expansionCleanup,
+                    expandInvoke,
+                    expandCaseField,
+                    expandCase,
+                    expandPage,
+                    expandOverlay,
+                    springCancel,
+                    cardSpringFields,
+                    cardAnimatorFields);
+        }
+
+        CardContract(
+                Class<?> cardType,
+                Method cardStateChanged,
+                Field expandedMediaView,
+                Method collapseGeometry,
+                Method collapseCleanup,
+                Method expansionCleanup,
+                Method expandInvoke,
+                Field expandCaseField,
+                int expandCase,
+                Field expandPage,
                 Field expandOverlay) {
             this(
                     cardType,
@@ -125,6 +159,7 @@ final class OneUi9MediaBinding {
                     expandedMediaView,
                     collapseGeometry,
                     collapseCleanup,
+                    null,
                     expansionCleanup,
                     expandInvoke,
                     expandCaseField,
@@ -458,8 +493,37 @@ final class OneUi9MediaBinding {
                 findAnchoredMethod(card, void.class, CARD_STATE_ANCHOR, boolean.class);
         Method collapseGeometry =
                 findAnchoredStaticMethod(card, void.class, COLLAPSE_GEOMETRY_ANCHOR, 9);
-        Method collapseCleanup =
-                findAnchoredStaticMethod(card, void.class, COLLAPSE_CLEANUP_ANCHOR, 7);
+        Method collapseCleanup;
+        Field collapseCleanupSmall = null;
+        try {
+            collapseCleanup = findAnchoredStaticMethod(card, void.class, COLLAPSE_CLEANUP_ANCHOR, 7);
+        } catch (NoSuchMethodException moved) {
+            DexSignatures.Body listener = ContractChecks.unique(
+                    DexSignatures.find(loader, Set.of(COLLAPSE_CLEANUP_ANCHOR)).stream()
+                            .filter(body -> !Modifier.isStatic(body.access())
+                                    && body.result().equals("V")
+                                    && body.parameters().size() == 4
+                                    && body.parameters().subList(1, 4).equals(List.of("Z", "F", "F")))
+                            .filter(body -> {
+                                try {
+                                    return NativeContract.hasField(body.loadOwner(loader), card);
+                                } catch (ReflectiveOperationException ignored) {
+                                    return false;
+                                }
+                            })
+                            .toList(), "collapse cleanup listener");
+            collapseCleanup = listener.method(loader);
+            collapseCleanup.setAccessible(true);
+            int scaleX = ContractChecks.firstCall(listener, "Landroid/view/View;", "setScaleX").offset();
+            String listenerDesc = listener.owner();
+            collapseCleanupSmall = listener.reads().stream()
+                    .filter(read -> read.offset() < scaleX
+                            && read.field().owner().equals(listenerDesc)
+                            && read.field().type().equals("Landroid/view/View;"))
+                    .reduce((first, last) -> last)
+                    .orElseThrow(() -> new NoSuchFieldException("Collapse cleanup small view"))
+                    .field().field(loader);
+        }
         Method expansionCleanup =
                 findAnchoredStaticMethod(card, void.class, EXPANSION_CLEANUP_ANCHOR, 9, true);
 
@@ -501,6 +565,7 @@ final class OneUi9MediaBinding {
                 expandedMediaView,
                 collapseGeometry,
                 collapseCleanup,
+                collapseCleanupSmall,
                 expansionCleanup,
                 expandInvoke,
                 caseField,

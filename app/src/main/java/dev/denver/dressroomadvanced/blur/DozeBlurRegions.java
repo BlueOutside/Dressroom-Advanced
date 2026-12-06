@@ -199,7 +199,8 @@ final class DozeBlurRegions {
             if (Reflect.call(parent, "getTopCard") != child
                     || Reflect.call(child, "getBlurContainer") != view
                     || Boolean.TRUE.equals(stackState.expanded.invoke(parent))
-                    || Boolean.TRUE.equals(stackState.expanding.get(parent))
+                    || (stackState.expanding != null
+                            && Boolean.TRUE.equals(stackState.expanding.get(parent)))
                     || stackState.mode == null
                     || !"LOCKSCREEN".equals(String.valueOf(stackState.mode.get(parent)))) return;
             Method opacity =

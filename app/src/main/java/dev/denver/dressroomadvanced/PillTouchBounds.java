@@ -11,7 +11,8 @@ final class PillTouchBounds {
         NowBarStackBinding.StackState state = NowBarStackBinding.StackState.of(root.getClass());
         if (Boolean.TRUE.equals(state.expanded.invoke(root))
                 || Boolean.TRUE.equals(state.settingOpen.invoke(root))
-                || Boolean.TRUE.equals(state.expanding.get(root))) return null;
+                || (state.expanding != null && Boolean.TRUE.equals(state.expanding.get(root))))
+            return null;
         int slop = ViewConfiguration.get(root.getContext()).getScaledTouchSlop();
         boolean measured = false;
         for (int i = 0; i < root.getChildCount(); i++) {
