@@ -160,6 +160,62 @@
       "path": null,
       "sha256": "55557795719B97C7751F38EF9923FC9CDED22442F96156EAD1D2183845122555",
       "required": false
+    },
+    {
+      "id": "8.0 Dressroom 2.9.10.42",
+      "role": "editor",
+      "abi": "EARLY",
+      "path": null,
+      "sha256": "7FEB4132437561C1E3B7DB5AE1AB816A4C7562846FA8359266B1A5788A865400",
+      "required": false
+    },
+    {
+      "id": "8.0 AOD 8.9.15.39 alternate",
+      "role": "provider",
+      "abi": "NATIVE_HEIGHTS",
+      "path": null,
+      "sha256": "7A50100FBD051721123F1B5CEFAE80FE3C9B81030419A5257105C2B89D505624",
+      "required": false
+    },
+    {
+      "id": "9.0-on-8.0 modified Dressroom 3.0.10.32",
+      "role": "editor",
+      "abi": "MODERN",
+      "path": null,
+      "sha256": "1F7C1858D12D341185260062DCF3F1941E23E7A8BD64781D5218C1A4C6FF2AE5",
+      "required": false
+    },
+    {
+      "id": "9.0-on-8.0 modified AOD 8.9.65.74",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": null,
+      "sha256": "706A046F88B25592C2989BF1E2C2DB53BDD100F3554EFF701CE5142799145827",
+      "required": false
+    },
+    {
+      "id": "9.0 AOD 8.9.67.3",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": "../analysis-inputs/s26u-oneui90-current/AOD.apk",
+      "sha256": "430E33B3E0A7A7F7502E07DCB3BC267807135440B8F6A11CA8AE36E5420F10D2",
+      "required": true
+    },
+    {
+      "id": "8.0 Clock Style 8.9.15.56",
+      "role": "provider",
+      "abi": "NATIVE_HEIGHTS",
+      "path": null,
+      "sha256": "D1DCB61782CD581FE8E00D7FEF6DCA7FE3B685728624531642F7407F520BBB47",
+      "required": false
+    },
+    {
+      "id": "8.0 Dressroom 2.9.10.42 alternate",
+      "role": "editor",
+      "abi": "EARLY",
+      "path": null,
+      "sha256": "C2AF205CFF08975E3D13A28FC6279DC906E44A4D2971D388982ACE0666BDC5D7",
+      "required": false
     }
   ]
 }

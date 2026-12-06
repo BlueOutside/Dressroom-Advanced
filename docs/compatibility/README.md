@@ -1,12 +1,12 @@
 # Compatibility audit: One UI 8.0 onward
 
-Audited 2026-10-30. The original audit below describes the adaptation surface, not a declaration that another Samsung build works. Runtime adapter work has since started; see [implementation status](IMPLEMENTATION.md) for supported bindings and unfinished ports.
+Latest: [2026-12-05 APK and signature audit](APK_AUDIT_2026-12-05.md), with 27 editor/provider matrix passes and a broader scan of 31 distinct APKs. See [shim architecture](../../SHIM_ARCHITECTURE.md) for current adapter ownership. The original 2026-10-30 investigation below and [early implementation status](IMPLEMENTATION.md) are historical records, not the current support matrix.
 
 The target floor is One UI 8.0. One UI 7 is outside the requested scope. Features still need individual capability checks: a One UI version alone does not establish the presence of dynamic clocks, usable Object Capture, real-time blur or a particular Now Bar implementation.
 
 File font and variable-axis renderer mappings are recorded in [font bindings](FONT_BINDINGS.md).
 
-## Reference inputs
+## Original reference inputs (2026-10-30)
 
 Package metadata read directly from the existing local APKs with `aapt dump badging`:
 
@@ -16,9 +16,9 @@ Package metadata read directly from the existing local APKs with `aapt dump badg
 | `com.samsung.android.app.aodservice` | 8.9.66.1 | 896601000 | 35 / 37 |
 | `com.android.systemui` | 17 | 37 | 37 / 37 |
 
-These identify our reference inputs; they do not identify every build marketed under the same One UI label. The module's own `minSdk = 36` is an installation floor, not a claim of One UI 8.5 compatibility: `PlatformGate` refuses to install hooks unless the build reports API 36/37 and One UI 8.5 or 9.0. Keep install SDK and supported Samsung capabilities separate.
+These identify the original reference inputs; they do not identify every build marketed under the same One UI label. The original gate accepted One UI 8.5/9.0 only. The current `PlatformGate` accepts API 36/37 on One UI major 8/9 (or an unknown One UI property); each loaded APK still needs its own validated contracts and capability checks. Keep install SDK and supported Samsung capabilities separate.
 
-We need the exact One UI 8.5 APKs to establish target bindings. For full feature support, its matching SystemUI matters too: Dressroom and AOD alone cannot verify charging-card behavior, shade layering or unlock touch routing. Do not install these Samsung APKs over another OS build just to test their classes.
+The original investigation required exact One UI 8.5 APKs to establish target bindings; those inputs are now included in the corpus. Matching SystemUI still matters: Dressroom and AOD alone cannot verify charging-card behavior, shade layering or unlock touch routing. Do not install these Samsung APKs over another OS build just to test their classes.
 
 The subsequent [Dressroom 2.9.60.51 inspection](DRESSROOM_2.9.60.51.md) maps the first supplied 8.5 editor APK. Its save pipeline, UI/controller names and weather signature differ; renderer and SystemUI dependencies are tracked separately below.
 

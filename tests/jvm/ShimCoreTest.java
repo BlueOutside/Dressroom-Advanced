@@ -18,6 +18,42 @@ public final class ShimCoreTest {
     private interface Lazy {Object get();}
     private static class Ambiguous {Lazy first=()->"one";Lazy second=()->"two";}
     private static class NoLayout {public Object applyWidgetLayout(Object a,boolean b,Object c){return null;}}
+    private static class Repo {
+        Object value;
+        Repo(Object value){this.value=value;}
+        public Object getData(){return value;}
+    }
+    private static class Repos {
+        static Repo staticCollision=new Repo("static");
+        Repo a=new Repo(42);
+        Repo renamed=new Repo("wanted");
+        Object alias=renamed;
+        String irrelevant="unrelated JDK internals must not be opened";
+    }
+    private static class InheritedRepos extends Repos {}
+    private static class NestedRepos {Object renamedUseCase=new InheritedRepos();}
+    private static class DuplicateRoles {Repo a=new Repo("one");Repo b=new Repo("two");}
+    private static class StaticGetter {public static Object getData(){return "invalid";}}
+    private static class WrongGetter {StaticGetter e=new StaticGetter();Repo real=new Repo("valid");}
+    private static class BrokenRepo extends Repo {
+        BrokenRepo(){super(null);}
+        public Object getData(){throw new IllegalStateException("native getter failed");}
+    }
+    private static class BrokenOwner {Repo repo=new BrokenRepo();}
+    private static class CountingRepo extends Repo {
+        int reads;
+        CountingRepo(){super("value");}
+        public Object getData(){reads++;return super.getData();}
+    }
+    private static class EditingState {
+        boolean changing;
+        static void renamed(EditingState state,boolean value){state.changing=value;}
+        static int c(EditingState state,boolean value){return 0;}
+    }
+    private static class AmbiguousEditing {
+        static void first(AmbiguousEditing state,boolean value){}
+        static void second(AmbiguousEditing state,boolean value){}
+    }
 
     public static void main(String[] args) throws Exception {
         check(ClockAbi.normalized(1)==ClockAbi.LIST_HEIGHTS,"Legacy list transport");
@@ -43,7 +79,42 @@ public final class ShimCoreTest {
         for(EditorAbi abi:EditorAbi.values())check(RuntimeDiagnostics.abiLabel(abi.label).equals(abi.label),"Editor ABI report");
         check(RuntimeDiagnostics.abiLabel("aod.obfuscated").equals("Not observed"),"Raw implementation names are not reported");
         verifyProviderContracts();
+        verifyObservableRepositories();
+        var editing=new EditingState();
+        OneUi95Editor.editing(editing,true);
+        check(editing.changing,"Renamed editing operation; same-name wrong-return decoy is ignored");
+        fails(NoSuchMethodException.class,()->OneUi95Editor.editing(new AmbiguousEditing(),true));
         System.out.println("Shared shim selection, dependencies and ambiguity: "+checks+" checks passed");
+    }
+
+    private static void verifyObservableRepositories() throws Exception {
+        var owner=new InheritedRepos();
+        check(ObservableRepository.find(owner,String.class)==owner.renamed,
+                "A wrong-role short-name field must not hide a renamed repository");
+        check(ObservableRepository.find(owner,Integer.class)==owner.a,"Resolve by data role");
+        check(ObservableRepository.find(new WrongGetter(),String.class) instanceof Repo,
+                "Static getData collision is not a repository");
+        check(ObservableRepository.findNested(new NestedRepos(),String.class) instanceof Repo,
+                "Nested use cases and inherited fields");
+        class Aliases {Repo repo;Aliases(Repo repo){this.repo=repo;}}
+        class Shared {Aliases one,two;Shared(Repo repo){one=new Aliases(repo);two=new Aliases(repo);}}
+        var counter=new CountingRepo();
+        check(ObservableRepository.findNested(new Shared(counter),String.class)==counter && counter.reads==1,
+                "Multiple use cases sharing a repository must read it only once per lookup");
+        var captured=new Repo("captured");
+        Object syntheticHolder=new Object(){Object value(){return captured;}};
+        check(ObservableRepository.find(syntheticHolder,String.class)==captured,
+                "Compiler-generated captured repository fields still participate in the role contract");
+        fails(NoSuchFieldException.class,()->ObservableRepository.find(new DuplicateRoles(),String.class));
+        class NestedAmbiguous {Repos first=new Repos();Repos second=new Repos();}
+        fails(NoSuchFieldException.class,()->ObservableRepository.findNested(new NestedAmbiguous(),String.class));
+        owner.renamed.value=null;
+        fails(NoSuchFieldException.class,()->ObservableRepository.find(owner,String.class));
+        owner.renamed=new Repo("replacement");owner.alias=owner.renamed;
+        check(ObservableRepository.find(owner,String.class)==owner.renamed,
+                "Metadata cache must not retain repository instances or readiness values");
+        fails(java.lang.reflect.InvocationTargetException.class,
+                ()->ObservableRepository.find(new BrokenOwner(),String.class));
     }
 
     private static void verifyProviderContracts() throws Exception {
@@ -65,6 +136,38 @@ public final class ShimCoreTest {
                     public javax.inject.Provider<Object> context=()->{throw new IllegalStateException("getter failed");};
                     public Object contextProvider="must not hide the failure";
                 }
+                """,
+            "com/google/android/material/tabs/TabLayout.java","""
+                package com.google.android.material.tabs;
+                public class TabLayout {
+                    public static class g {public g C(CharSequence text){return this;}public int o(){return 0;}}
+                    public interface d {}
+                    public g g0(){return new g();}
+                    public void D(g tab,boolean selected){}
+                    public void A(d listener){}
+                    public void r0(){}
+                }
+                """,
+            "com/google/android/material/tabs/c.java","package com.google.android.material.tabs; public interface c {}",
+            "com/google/android/material/tabs/ReferenceStrip.java","""
+                package com.google.android.material.tabs;
+                public class ReferenceStrip {
+                    public static class Tab {public int d;public void b(CharSequence text){}}
+                    public Tab p(){return new Tab();}
+                    public void f(Tab tab,boolean selected){}
+                    public void d(c listener){}
+                    public void t(){}
+                }
+                """,
+            "com/google/android/material/tabs/StaticStrip.java","""
+                package com.google.android.material.tabs;
+                public class StaticStrip {
+                    public static class Tab {public int d;public void b(CharSequence text){}}
+                    public static Tab p(){return new Tab();}
+                    public void f(Tab tab,boolean selected){}
+                    public void d(c listener){}
+                    public void t(){}
+                }
                 """);
         var files=new java.util.ArrayList<String>();
         for(var entry:sources.entrySet()) {
@@ -85,6 +188,15 @@ public final class ShimCoreTest {
             check(NativeDependency.member(owner,"context","contextProvider")==null,"Null provider value remains a readiness state");
             var failure=loader.loadClass("fixture.Failure").getConstructor().newInstance();
             fails(java.lang.reflect.InvocationTargetException.class,()->NativeDependency.member(failure,"context","contextProvider"));
+            var legacy=loader.loadClass("com.google.android.material.tabs.TabLayout");
+            var modern=loader.loadClass("com.google.android.material.tabs.ReferenceStrip");
+            check(NativeTabs.hasLegacyFactory(legacy),"Complete legacy tabs contract");
+            check(NativeTabs.hasReferenceFactory(modern),"Complete reference tabs contract");
+            check(!NativeTabs.hasLegacyFactory(modern),"Unrelated tabs do not select legacy ABI");
+            check(!NativeTabs.hasReferenceFactory(loader.loadClass("com.google.android.material.tabs.StaticStrip")),
+                    "Same-package static factory must not select reference ABI");
+            check(!NativeTabs.forType(legacy).early && !NativeTabs.forType(modern).early,
+                    "Validated fast paths keep their native ABI selection");
         }
     }
 }

@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "app/src/main/java/dev/denver/dressroomadvanced"
 errors = []
 for name in ("NativeContract", "Reflect", "DexSignatures", "HookTransaction",
-             "ContractChecks", "NativeDependency", "EditorAbi", "ClockAbi"):
+             "ContractChecks", "NativeDependency", "ObservableRepository", "EditorAbi", "ClockAbi"):
     paths = list(SOURCE.rglob(name + ".java"))
     if paths != [SOURCE / "compat/core" / (name + ".java")]:
         errors.append(f"{name} must have one implementation under compat/core")

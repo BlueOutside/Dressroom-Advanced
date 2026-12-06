@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 319,
+  "sourceFiles": 327,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -891,6 +891,12 @@
       "target": "get"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ObservableRepository.java",
+      "line": 33,
+      "kind": "public-method",
+      "target": "getData"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui80/OneUi80Clock.java",
       "line": 14,
       "kind": "declared-method",
@@ -1132,13 +1138,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui9/OneUi9WidgetEditor.java",
-      "line": 488,
-      "kind": "declared-field",
-      "target": "e"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui9/OneUi9WidgetEditor.java",
-      "line": 638,
+      "line": 615,
       "kind": "resource",
       "target": "preview_menu_icon_effect"
     },
@@ -1786,13 +1786,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/widget/WidgetEditorBinding.java",
-      "line": 488,
-      "kind": "declared-field",
-      "target": "a"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/widget/WidgetEditorBinding.java",
-      "line": 672,
+      "line": 612,
       "kind": "resource",
       "target": "preview_menu_icon_effect"
     },
@@ -1813,6 +1807,78 @@
       "line": 55,
       "kind": "class",
       "target": "kotlin.Unit"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 15,
+      "kind": "class",
+      "target": "android.view.SemBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 16,
+      "kind": "class",
+      "target": "android.view.SemBlurInfo$Builder"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 18,
+      "kind": "public-method",
+      "target": "setRadius"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 19,
+      "kind": "public-method",
+      "target": "setColorCurvePreset"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 20,
+      "kind": "public-method",
+      "target": "setBackgroundCornerRadius"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 21,
+      "kind": "public-method",
+      "target": "setBitmap"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 22,
+      "kind": "public-method",
+      "target": "build"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 23,
+      "kind": "public-method",
+      "target": "semSetBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 42,
+      "kind": "class",
+      "target": "com.samsung.android.rune.CoreRune"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 46,
+      "kind": "class",
+      "target": "com.samsung.android.feature.SemFloatingFeature"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 47,
+      "kind": "public-method",
+      "target": "getInstance"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/credits/CreditsSemBlur.java",
+      "line": 48,
+      "kind": "public-method",
+      "target": "getBoolean"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
@@ -2260,103 +2326,109 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 54,
+      "line": 52,
       "kind": "class",
       "target": "kotlin.coroutines.Continuation"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 68,
+      "line": 66,
       "kind": "class",
       "target": "kotlinx.coroutines.CoroutineScope"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 69,
+      "line": 67,
       "kind": "class",
       "target": "kotlin.coroutines.CoroutineContext"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 70,
+      "line": 68,
       "kind": "class",
       "target": "kotlinx.coroutines.CoroutineStart"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 71,
+      "line": 69,
       "kind": "class",
       "target": "kotlin.jvm.functions.Function2"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 73,
+      "line": 71,
       "kind": "class",
       "target": "kotlinx.coroutines.BuildersKt"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 74,
+      "line": 72,
       "kind": "public-method",
       "target": "launch$default"
     },
     {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeEdits.java",
-      "line": 97,
-      "kind": "declared-method",
-      "target": "c"
-    },
-    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
       "line": 39,
-      "kind": "declared-method",
-      "target": "g0"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 46,
       "kind": "class",
       "target": "com.google.android.material.tabs.TabLayout$g"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 47,
+      "line": 40,
       "kind": "class",
       "target": "com.google.android.material.tabs.TabLayout$d"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 56,
+      "line": 49,
       "kind": "declared-method",
       "target": "p"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 59,
+      "line": 51,
       "kind": "class",
       "target": "com.google.android.material.tabs.c"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 93,
+      "line": 86,
+      "kind": "class",
+      "target": "com.google.android.material.tabs.TabLayout$g"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
+      "line": 87,
+      "kind": "class",
+      "target": "com.google.android.material.tabs.TabLayout$d"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
+      "line": 103,
       "kind": "declared-method",
       "target": "p"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 110,
+      "line": 105,
+      "kind": "class",
+      "target": "com.google.android.material.tabs.c"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
+      "line": 129,
       "kind": "resource",
       "target": "clock_panel_unselected_tab_text_color"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 115,
+      "line": 134,
       "kind": "resource",
       "target": "clock_panel_selected_tab_text_color"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/NativeTabs.java",
-      "line": 120,
+      "line": 139,
       "kind": "resource",
       "target": "clock_panel_selected_tab_background_color"
     },
@@ -3658,25 +3730,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1098,
+      "line": 1107,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1584,
+      "line": 1593,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1643,
+      "line": 1652,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1692,
+      "line": 1701,
       "kind": "resource",
       "target": "clock_panel_layout"
     },

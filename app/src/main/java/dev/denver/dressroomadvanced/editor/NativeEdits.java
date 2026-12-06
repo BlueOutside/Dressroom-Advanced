@@ -15,9 +15,7 @@ final class NativeEdits {
             Object repo = binding.repo(controller);
             Object data = Reflect.call(repo, "getData");
             if (weather) {
-                Object model = model(controller);
-                binding.weather.invoke(NativeContract.findField(model.getClass(), null,
-                        binding.weather.getDeclaringClass()).get(model), value);
+                weather(binding, model(controller), value);
             } else {
                 Reflect.call(data, "setShowDateInfoFirst", value);
                 Reflect.call(repo, "setData", data, true);
@@ -39,7 +37,7 @@ final class NativeEdits {
         }
         if (binding.legacy) {
             if (weather) {
-                Reflect.call(Reflect.field(model, "c"), "a", value);
+                weather(binding, model, value);
                 return null;
             }
             return launch(controller, model, "Pa.L$b", value, false);
@@ -94,9 +92,7 @@ final class NativeEdits {
             Reflect.call(Reflect.field(model, "k"), "b", value, null, null, null, null);
             return;
         }
-        Method change = model.getClass().getDeclaredMethod("c", model.getClass(), boolean.class);
-        change.setAccessible(true);
-        change.invoke(null, model, value);
+        OneUi95Editor.editing(model, value);
     }
 
     static void remeasure(Object controller, boolean weather) throws Exception {
@@ -105,13 +101,16 @@ final class NativeEdits {
             toggle(controller, weather, true);
             return;
         }
-        if (binding.beta != null) {
-            OneUi95Editor.weather(binding.beta, model(controller), weather);
-            return;
-        }
-        Object operation = Reflect.field(model(controller), "c");
-        if (binding.legacy) Reflect.call(operation, "a", weather);
-        else Reflect.call(operation, "a", weather, true);
+        weather(binding, model(controller), weather);
+    }
+
+    private static void weather(EditorBinding binding, Object model, boolean value)
+            throws ReflectiveOperationException {
+        Method operation = binding.weather;
+        Object useCase = NativeContract.findField(model.getClass(), null,
+                operation.getDeclaringClass()).get(model);
+        if (operation.getParameterCount() == 1) operation.invoke(useCase, value);
+        else operation.invoke(useCase, value, true);
     }
 
     static void cancel(Object job) {

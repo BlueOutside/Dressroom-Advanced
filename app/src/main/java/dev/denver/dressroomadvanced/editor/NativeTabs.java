@@ -34,14 +34,7 @@ final class NativeTabs {
     private NativeTabs(Class<?> strip) throws ReflectiveOperationException {
         ClassLoader loader = strip.getClassLoader();
         boolean older = false;
-        boolean legacy;
-        try {
-            strip.getDeclaredMethod("g0");
-            legacy = true;
-        } catch (NoSuchMethodException ignored) {
-            legacy = false;
-        }
-        if (legacy) {
+        if (hasLegacyFactory(strip)) {
             Class<?> tab =
                     Class.forName("com.google.android.material.tabs.TabLayout$g", false, loader);
             listener = Class.forName("com.google.android.material.tabs.TabLayout$d", false, loader);
@@ -53,8 +46,7 @@ final class NativeTabs {
             positionMethod = NativeContract.method(tab, "o", int.class);
             positionField = null;
         } else if (hasReferenceFactory(strip)) {
-            create = strip.getDeclaredMethod("p");
-            create.setAccessible(true);
+            create = NativeContract.method(strip, "p", strip.getDeclaredMethod("p").getReturnType());
             Class<?> tab = create.getReturnType();
             listener = Class.forName("com.google.android.material.tabs.c", false, loader);
             text = NativeContract.method(tab, "b", void.class, CharSequence.class);
@@ -88,11 +80,38 @@ final class NativeTabs {
         early = older;
     }
 
-    private static boolean hasReferenceFactory(Class<?> strip) {
+    static boolean hasLegacyFactory(Class<?> strip) {
         try {
-            return strip.getDeclaredMethod("p").getReturnType().getPackageName()
-                    .equals(strip.getPackageName());
-        } catch (NoSuchMethodException ignored) {
+            ClassLoader loader = strip.getClassLoader();
+            Class<?> tab = Class.forName("com.google.android.material.tabs.TabLayout$g", false, loader);
+            Class<?> listener = Class.forName("com.google.android.material.tabs.TabLayout$d", false, loader);
+            if (!listener.isInterface()) return false;
+            NativeContract.method(strip, "g0", tab);
+            NativeContract.method(tab, "C", tab, CharSequence.class);
+            NativeContract.method(strip, "D", void.class, tab, boolean.class);
+            NativeContract.method(strip, "A", void.class, listener);
+            NativeContract.method(strip, "r0", void.class);
+            NativeContract.method(tab, "o", int.class);
+            return true;
+        } catch (ReflectiveOperationException ignored) {
+            return false;
+        }
+    }
+
+    static boolean hasReferenceFactory(Class<?> strip) {
+        try {
+            Class<?> tab = strip.getDeclaredMethod("p").getReturnType();
+            if (!tab.getPackageName().equals(strip.getPackageName())) return false;
+            Class<?> listener = Class.forName("com.google.android.material.tabs.c", false, strip.getClassLoader());
+            if (!listener.isInterface()) return false;
+            NativeContract.method(strip, "p", tab);
+            NativeContract.method(tab, "b", void.class, CharSequence.class);
+            NativeContract.method(strip, "f", void.class, tab, boolean.class);
+            NativeContract.method(strip, "d", void.class, listener);
+            NativeContract.method(strip, "t", void.class);
+            NativeContract.field(tab, "d", int.class);
+            return true;
+        } catch (ReflectiveOperationException ignored) {
             return false;
         }
     }

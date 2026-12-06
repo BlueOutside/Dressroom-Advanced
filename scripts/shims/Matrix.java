@@ -43,7 +43,7 @@ public final class Matrix {
     }
     private EditorAbi editor() throws Exception {
         one(methods("Lcom/samsung/android/app/dressroom/data/profile/wallpaper/EditorData;", "getWhich", "I", List.of(), false).size(), "wallpaper HOME/LOCK target getter");
-        var bodies=DexSignatures.read(apk,Set.of("onClockTypeChanged: ","panelView","Start save.","checkSaveCondition","save condition is false.","OnSaveListener Done. ","Save done. Finish the Activity.","Save completed = "));
+        var bodies=DexSignatures.read(apk,Set.of("onClockTypeChanged: ","panelView","Start save.","checkSaveCondition","save condition is false.","OnSaveListener Done. ","Save done. Finish the Activity.","Save completed = ","EnableWeatherInfoUseCase"));
         var create=ContractChecks.unique(bodies.stream()
                 .filter(b->b.anchors().containsKey("onClockTypeChanged: ") && (b.access()&8)==0 && b.result().equals("V")
                         && (b.parameters().equals(List.of("Landroid/view/ViewGroup;",CLOCK_DATA))
@@ -62,11 +62,28 @@ public final class Matrix {
         // NativeTabs has checked named fast paths before the early/revised body resolvers.
         // panelView alone is shared with 8.5 and cannot identify the 8.0 contract.
         String tabs="Lcom/google/android/material/tabs/TabLayout;";
-        boolean namedLegacy=methods(tabs,"g0","Lcom/google/android/material/tabs/TabLayout$g;",List.of(),false).size()==1;
+        String oldTab="Lcom/google/android/material/tabs/TabLayout$g;";
+        String oldListener="Lcom/google/android/material/tabs/TabLayout$d;";
+        boolean namedLegacy=classes.containsKey(oldTab) && classes.containsKey(oldListener)
+                && (type(oldListener).getAccessFlags()&0x200)!=0
+                && has(tabs,"g0",oldTab,List.of())
+                && has(oldTab,"C",oldTab,List.of("Ljava/lang/CharSequence;"))
+                && has(tabs,"D","V",List.of(oldTab,"Z")) && has(tabs,"A","V",List.of(oldListener))
+                && has(tabs,"r0","V",List.of()) && has(oldTab,"o","I",List.of());
         boolean namedModern=false;
         for(var method:type(tabs).getMethods())
             if(method.getName().equals("p") && method.getParameterTypes().isEmpty()
-                    && method.getReturnType().startsWith("Lcom/google/android/material/tabs/"))namedModern=true;
+                    && (method.getAccessFlags()&(8|0x40))==0
+                    && method.getReturnType().startsWith("Lcom/google/android/material/tabs/")) {
+                String tab=method.getReturnType(), listener="Lcom/google/android/material/tabs/c;";
+                if(classes.containsKey(tab) && classes.containsKey(listener)
+                        && (type(listener).getAccessFlags()&0x200)!=0
+                        && has(tab,"b","V",List.of("Ljava/lang/CharSequence;"))
+                        && has(tabs,"f","V",List.of(tab,"Z")) && has(tabs,"d","V",List.of(listener))
+                        && has(tabs,"t","V",List.of()))
+                    for(var field:type(tab).getInstanceFields())
+                        if(field.getName().equals("d") && field.getType().equals("I"))namedModern=true;
+            }
         boolean earlyTabs=!namedLegacy && !namedModern && factory.size()==1;
         EditorAbi abi=EditorAbi.select(earlyTabs,create.parameters().get(0).equals("Landroid/view/ViewGroup;"),
                 create.parameters().get(0).equals("Landroid/widget/FrameLayout;"),modern);
@@ -89,8 +106,16 @@ public final class Matrix {
                         && b.writes().stream().anyMatch(w->w.field().equals(r.field()) && w.offset()<b.anchors().get("Save done. Finish the Activity."))))
                 .toList();
         ContractChecks.unique(completion,"final save completion");
+        var weatherArgs=abi==EditorAbi.EARLY || abi==EditorAbi.LEGACY ? List.of("Z") : List.of("Z","Z");
+        var weatherOwners=new LinkedHashSet<String>();
+        for(var body:bodies)
+            if(body.anchors().containsKey("EnableWeatherInfoUseCase")
+                    && methods(body.owner(),null,"V",weatherArgs,false).size()==1)weatherOwners.add(body.owner());
+        ContractChecks.unique(new ArrayList<>(weatherOwners),"weather use case instance contract");
         type("Lcom/google/android/material/tabs/TabLayout;");
         details.add("controller/save-entry/save-completion unique");
+        details.add("weather use-case signature unique");
+        details.add("tabs="+(namedLegacy?"validated legacy contract":namedModern?"validated reference contract":"structural early/revised resolver"));
         details.add("modern Object Capture SDK="+classes.containsKey("Lcom/samsung/android/app/sdk/deepsky/objectcapture/ObjectCaptureProvider;"));
         return abi;
     }
@@ -153,6 +178,9 @@ public final class Matrix {
         return abi;
     }
     private static void one(long count,String role){if(count!=1)throw new AssertionError("Expected one "+role+", found "+count);}
+    private boolean has(String owner,String name,String result,List<String> args) {
+        return classes.containsKey(owner) && methods(owner,name,result,args,false).size()==1;
+    }
     private ClassDef type(String name){var type=classes.get(name);if(type==null)throw new AssertionError("Missing "+name);return type;}
     private long fields(String owner,String value) {
         var type=classes.get(owner);if(type==null)return 0;

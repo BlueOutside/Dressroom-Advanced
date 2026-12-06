@@ -383,7 +383,7 @@ final class OneUi9WidgetEditor {
 
     static Object repoData(Object preview) throws ReflectiveOperationException {
         Class<?> widgetData = entity(preview.getClass().getClassLoader(), "item.widget.WidgetData");
-        return Reflect.call(WidgetEditorBinding.findObservableData(preview, "l", widgetData), "getData");
+        return Reflect.call(WidgetEditorBinding.findObservableData(preview, widgetData), "getData");
     }
 
     static void finalizeList(Object preview) throws ReflectiveOperationException {
@@ -484,30 +484,7 @@ final class OneUi9WidgetEditor {
     static Object lifecycleMode(Object lifecycleUseCase) throws ReflectiveOperationException {
         Class<?> uiMode =
                 entity(lifecycleUseCase.getClass().getClassLoader(), "preview.UIMode");
-        try {
-            java.lang.reflect.Field e = lifecycleUseCase.getClass().getDeclaredField("e");
-            e.setAccessible(true);
-            Object repo = e.get(lifecycleUseCase);
-            if (repo != null) {
-                Object mode = Reflect.call(repo, "getData");
-                if (uiMode.isInstance(mode)) return mode;
-            }
-        } catch (Throwable ignored) {
-        }
-        for (java.lang.reflect.Field f : lifecycleUseCase.getClass().getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive())
-                continue;
-            f.setAccessible(true);
-            Object repo = f.get(lifecycleUseCase);
-            if (repo == null) continue;
-            try {
-                Object mode = Reflect.call(repo, "getData");
-                if (uiMode.isInstance(mode)) return mode;
-            } catch (Throwable ignored) {
-            }
-        }
-        throw new NoSuchFieldException(
-                "Missing UIMode repo on " + lifecycleUseCase.getClass().getName());
+        return Reflect.call(ObservableRepository.find(lifecycleUseCase, uiMode), "getData");
     }
 
     static float previewScale(Object preview) throws ReflectiveOperationException {
@@ -548,7 +525,7 @@ final class OneUi9WidgetEditor {
         Class<?> previewScaleType = entity(loader, "system.PreviewScale");
         Object scaleValue = findDirectData(target, "i", previewScaleType);
         if (scaleValue == null) {
-            Object repo = WidgetEditorBinding.findObservableData(target, "i", previewScaleType);
+            Object repo = WidgetEditorBinding.findObservableData(target, previewScaleType);
             scaleValue = Reflect.call(repo, "getData");
         }
         return ((Number) Reflect.call(scaleValue, "getScale")).floatValue();

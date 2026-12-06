@@ -448,69 +448,9 @@ final class WidgetEditorBinding {
         throw new NoSuchFieldException("Missing ScreenSize observable on " + preview.getClass().getName());
     }
 
-    static Object findObservableData(Object preview, String preferredField, Class<?> expectedData)
+    static Object findObservableData(Object preview, Class<?> expectedData)
             throws ReflectiveOperationException {
-        if (preferredField != null) {
-            try {
-                java.lang.reflect.Field f = preview.getClass().getDeclaredField(preferredField);
-                f.setAccessible(true);
-                Object useCase = f.get(preview);
-                if (useCase != null) {
-                    Object repo = findSingleRepoField(useCase);
-                    if (repo != null) {
-                        Object value = Reflect.call(repo, "getData");
-                        if (expectedData.isInstance(value)) return repo;
-                    }
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        for (java.lang.reflect.Field f : preview.getClass().getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-            f.setAccessible(true);
-            Object useCase = f.get(preview);
-            if (useCase == null) continue;
-            try {
-                Object repo = findSingleRepoField(useCase);
-                if (repo != null) {
-                    Object value = Reflect.call(repo, "getData");
-                    if (expectedData.isInstance(value)) return repo;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        throw new NoSuchFieldException(
-                "Missing observable repo for " + expectedData.getName() + " on " + preview.getClass().getName());
-    }
-
-    private static Object findSingleRepoField(Object useCase) throws ReflectiveOperationException {
-        try {
-            java.lang.reflect.Field a = useCase.getClass().getDeclaredField("a");
-            if (!java.lang.reflect.Modifier.isStatic(a.getModifiers())) {
-                a.setAccessible(true);
-                Object v = a.get(useCase);
-                if (v != null && hasMethodNamed(v.getClass(), "getData")) return v;
-            }
-        } catch (NoSuchFieldException ignored) {
-        }
-        java.lang.reflect.Field found = null;
-        for (java.lang.reflect.Field f : useCase.getClass().getDeclaredFields()) {
-            if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-            f.setAccessible(true);
-            Object v = f.get(useCase);
-            if (v != null && hasMethodNamed(v.getClass(), "getData")) {
-                if (found != null) return null;
-                found = f;
-            }
-        }
-        return found == null ? null : found.get(useCase);
-    }
-
-    private static boolean hasMethodNamed(Class<?> type, String name) {
-        for (Method m : type.getMethods()) {
-            if (m.getName().equals(name) && m.getParameterCount() == 0) return true;
-        }
-        return false;
+        return ObservableRepository.findNested(preview, expectedData);
     }
 
     private static java.lang.reflect.Field resolveRootField(Class<?> preview, Method create)
@@ -576,7 +516,7 @@ final class WidgetEditorBinding {
 
     Object repo(Object owner) throws ReflectiveOperationException {
         return findObservableData(
-                owner, "n", entity(owner.getClass().getClassLoader(), "item.widget.WidgetData"));
+                owner, entity(owner.getClass().getClassLoader(), "item.widget.WidgetData"));
     }
 
     Object grid(Object owner) throws ReflectiveOperationException {
@@ -587,7 +527,7 @@ final class WidgetEditorBinding {
     boolean main(Object owner) throws ReflectiveOperationException {
         if (earlyPanel != null) return earlyPanel.main(owner);
         Class<?> uiMode = entity(owner.getClass().getClassLoader(), "preview.UIMode");
-        Object mode = Reflect.call(findObservableData(owner, "c", uiMode), "getData");
+        Object mode = Reflect.call(findObservableData(owner, uiMode), "getData");
         return Boolean.TRUE.equals(Reflect.call(mode, "isLockScreen"));
     }
 
