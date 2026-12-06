@@ -2364,7 +2364,9 @@ public final class MediaFullscreenExtras {
                                 if (LyricsController.isLyricsActive()) {
                                     LyricsController.hideActiveLyrics();
                                 }
-                                View small = (View) chain.getArg(1);
+                                View small = cardContract.collapseCleanupSmall() != null
+                                        ? (View) cardContract.collapseCleanupSmall().get(chain.getThisObject())
+                                        : (View) chain.getArg(1);
                                 Art state = collapsing.remove(small);
                                 if (state != null) for (WeakReference<Backdrop> reference : hosts.values()) {
                                     Backdrop host = reference.get();

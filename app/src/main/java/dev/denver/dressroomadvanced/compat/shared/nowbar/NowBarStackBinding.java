@@ -226,8 +226,7 @@ final class NowBarStackBinding {
         return setterBody.uniqueWrite(stackDesc, "Z", null).name();
     }
 
-    private static Field resolveExpanding(Class<?> stack, String fallbackName)
-            throws ReflectiveOperationException {
+    private static Field resolveExpanding(Class<?> stack, String fallbackName) {
         try {
             Method setter =
                     NativeContract.findMethod(
@@ -236,28 +235,29 @@ final class NowBarStackBinding {
                     resolveExpandingFieldName(
                             DexSignatures.descriptor(stack), DexSignatures.body(setter));
             return NativeContract.field(stack, fieldName, boolean.class);
-        } catch (java.io.IOException ignored) {
+        } catch (ReflectiveOperationException | java.io.IOException ignored) {
         }
-        return NativeContract.field(stack, fallbackName, boolean.class);
+        try {
+            return NativeContract.field(stack, fallbackName, boolean.class);
+        } catch (NoSuchFieldException ignored) {
+            return null;
+        }
     }
 
     private static Method resolveRefresh(Class<?> stack, Class<?> item) throws ReflectiveOperationException {
+        String anchor = "NowBar_NowBarCardStackView.#refreshAllViews";
+        ClassLoader loader = stack.getClassLoader();
         try {
-            return NativeContract.findMethod(stack, "q", void.class, CopyOnWriteArrayList.class);
-        } catch (NoSuchMethodException changed) {
-            String anchor = "NowBar_NowBarCardStackView.#refreshAllViews";
-            ClassLoader loader = stack.getClassLoader();
-            try {
-                return ContractChecks.unique(DexSignatures.find(loader, Set.of(anchor)).stream()
-                        .filter(body -> body.owner().equals(DexSignatures.descriptor(stack))
-                                && (body.access() & 8) == 0 && body.result().equals("V")
-                                && body.parameters().equals(List.of(DexSignatures.descriptor(item),
-                                        "Ljava/util/concurrent/CopyOnWriteArrayList;")))
-                        .toList(), "Now Bar full refresh").method(loader);
-            } catch (java.io.IOException invalidDex) {
-                throw new ReflectiveOperationException("Now Bar refresh DEX unavailable", invalidDex);
-            }
+            var matches = DexSignatures.find(loader, Set.of(anchor)).stream()
+                    .filter(body -> body.owner().equals(DexSignatures.descriptor(stack))
+                            && (body.access() & 8) == 0 && body.result().equals("V")
+                            && body.parameters().equals(List.of(DexSignatures.descriptor(item),
+                                    "Ljava/util/concurrent/CopyOnWriteArrayList;")))
+                    .toList();
+            if (matches.size() == 1) return matches.get(0).method(loader);
+        } catch (java.io.IOException ignored) {
         }
+        return NativeContract.findMethod(stack, "q", void.class, CopyOnWriteArrayList.class);
     }
 
     int refreshItemsArgument() {
@@ -290,8 +290,12 @@ final class NowBarStackBinding {
             Class<?> stack, Class<?> card, DexSignatures.Body body)
             throws ReflectiveOperationException {
         String stackType = DexSignatures.descriptor(stack);
-        int setter = ContractChecks.firstCall(body, DexSignatures.descriptor(card),
-                "setInitialDozing").offset();
+        int setter = body.calls().stream()
+                .filter(call -> !call.isStatic() && "setInitialDozing".equals(call.name())
+                        && call.parameters().equals(List.of("Z")))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchMethodException("Now Bar setInitialDozing"))
+                .offset();
         DexSignatures.Read read = body.reads().stream()
                 .filter(field -> field.offset() < setter && field.field().owner().equals(stackType)
                         && field.field().type().equals("Z"))
@@ -404,7 +408,7 @@ final class NowBarStackBinding {
                 for (Method m : matches) if ("k".equals(m.getName())) return m;
                 if (!matches.isEmpty()) return matches.get(0);
             }
-        } catch (java.io.IOException ignored) {
+        } catch (ReflectiveOperationException | java.io.IOException ignored) {
         }
         return NativeContract.method(stack, "k", boolean.class);
     }

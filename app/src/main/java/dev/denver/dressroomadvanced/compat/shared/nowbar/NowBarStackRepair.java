@@ -145,7 +145,8 @@ final class NowBarStackRepair {
 
     private void updatePivotsSafely(DressroomModule module, ViewGroup stack) {
         try {
-            if (expanding.getBoolean(stack) || Boolean.TRUE.equals(expanded.invoke(stack))) return;
+            if ((expanding != null && expanding.getBoolean(stack))
+                    || Boolean.TRUE.equals(expanded.invoke(stack))) return;
             for (int i = 0; i < stack.getChildCount(); i++) {
                 View child = stack.getChildAt(i);
                 updatePillPivot(child, (View) normalContent.invoke(child));
@@ -186,7 +187,7 @@ final class NowBarStackRepair {
         if (dragging.getBoolean(stack)
                 || reordering.getBoolean(stack)
                 || dismissing.getBoolean(stack)
-                || expanding.getBoolean(stack)
+                || (expanding != null && expanding.getBoolean(stack))
                 || Boolean.TRUE.equals(expanded.invoke(stack))) return;
         HashSet<Object> retained = new HashSet<>();
         for (Object value : incoming) if (value != null) retained.add(key.invoke(null, value));
