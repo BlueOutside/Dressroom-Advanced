@@ -318,7 +318,7 @@ final class NativeClockPanel {
                     font = Reflect.call(data, "getClockFontData");
                     if (FontAxisSettings.stretchAllowed(context, saved)
                             && saved.getBoolean("manual")
-                            && bool(data, "getStretchable")
+                            && ManualClockStretch.supported(data, renderer)
                             && hasInterface("FontExtension")) {
                         Object stretch = Reflect.call(font, "getClockStretchData");
                         @SuppressWarnings("unchecked")
@@ -893,7 +893,7 @@ final class NativeClockPanel {
             label(str(R.string.clock_stretch_requires_height_axis), 12, false);
             return;
         }
-        if (!bool(data, "getStretchable") || renderer == null || !hasInterface("FontExtension")) {
+        if (!ManualClockStretch.supported(data, renderer) || renderer == null || !hasInterface("FontExtension")) {
             if (importedStretch && !nativeFontStretchable) {
                 label(
                         str(R.string.clock_stretch_pick_samsung_font, fontAxes.heightAxis().tag()),
@@ -1152,7 +1152,10 @@ final class NativeClockPanel {
                     module.stretchLocks.remove(item);
                     Reflect.call(item, "setFontHeight", new ArrayList<>(heights));
                     SavedStretch.editorRects(item, targets);
-                    Reflect.call(draft, binding.early == null ? "setSupportStretch" : "setStretchEnabled", true);
+                    // A calculator-less Clock Style supplies glyph heights through our profile.
+                    // Do not turn on Samsung's automatic stretch pipeline to enable that path.
+                    if (!ManualClockStretch.clockStyle(renderer) || bool(draft, "getStretchable"))
+                        Reflect.call(draft, binding.early == null ? "setSupportStretch" : "setStretchEnabled", true);
                     module.stretchLocks.put(item, heights);
                 });
     }
@@ -1406,6 +1409,9 @@ final class NativeClockPanel {
                 Reflect.call(Reflect.call(draft, "getClockFontData"), "getClockStretchData");
         List<Float> lockedHeights = module.stretchLocks.get(stretch);
         settings.putBoolean("manual", lockedHeights != null);
+        settings.putBoolean(ManualClockStretch.CLOCK_STYLE,
+                lockedHeights != null && ManualClockStretch.clockStyle(renderer)
+                        && ManualClockStretch.supported(draft, renderer));
         if (lockedHeights != null) {
             float[] heights = new float[lockedHeights.size()];
             for (int i = 0; i < heights.length; i++) heights[i] = lockedHeights.get(i);

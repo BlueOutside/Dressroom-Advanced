@@ -1179,7 +1179,7 @@ public final class DressroomModule extends XposedModule {
         if (saved == null
                 || !FontAxisSettings.stretchAllowed(activeEditorContext(), saved)
                 || !saved.getBoolean("manual")) return;
-        if (!Boolean.TRUE.equals(Reflect.call(data, "getStretchable"))) return;
+        if (!ManualClockStretch.restorable(data, saved)) return;
         Object fontData = Reflect.call(data, "getClockFontData");
         Object stretch = Reflect.call(fontData, "getClockStretchData");
         float[] values = saved.getFloatArray("manualHeights");
@@ -1550,7 +1550,7 @@ public final class DressroomModule extends XposedModule {
             Object selectedModel = editorModel(clock);
             boolean stretchable =
                     selectedModel != null
-                            && Boolean.TRUE.equals(Reflect.call(selectedModel, "getStretchable"));
+                            && ManualClockStretch.supported(selectedModel, clock);
             if (settings != null
                     && FontAxisSettings.stretchAllowed(clock.getContext(), settings)
                     && stretchable

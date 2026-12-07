@@ -144,7 +144,13 @@ public final class Matrix {
         one(methods(CLOCK,null,"V",List.of(SHADOW),false).stream().filter(m->!m.getName().equals("setShadowStyle")).count(),"shadow refresh");
         one(methods(CLOCK,"setDozeAmount","V",List.of("F"),false).size(),"doze progress");
         one(methods(CLOCK,"setDozing","V",List.of("Z"),false).size(),"doze endpoint");
+        String measures="Lcom/samsung/android/clockpack/plugins/clock/StretchMeasureData;";
+        one(methods(CLOCK,"getStretchMeasureData",measures,List.of(),false).size(),"manual glyph measurements");
+        for(String getter:List.of("getMinRects","getMaxRects","getDefaultRects"))
+            one(methods(measures,getter,"Ljava/util/List;",List.of(),false).size(),"manual "+getter);
+        one(methods(FONT,"getFontHeights","Ljava/util/List;",List.of(),false).size(),"manual glyph heights");
         details.add("height call-site/font-render/shadow/doze unique");
+        details.add("manual stretch measurements/heights present");
         details.add("native clock glass="+!methods(CLOCK,"setClockTextBlur","V",List.of(),false).isEmpty());
         if(!abi.legacy) {
             String page="Lcom/samsung/android/app/facewidget/pages/clock/FaceWidgetClockPage;";

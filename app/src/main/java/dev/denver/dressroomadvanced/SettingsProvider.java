@@ -304,6 +304,8 @@ public final class SettingsProvider extends ContentProvider {
                 json.put("depthEnabled", extras.getBoolean("depthEnabled"));
                 json.put("depthOffAod", extras.getBoolean("depthOffAod"));
                 json.put("depthOwnsManual", extras.getBoolean("depthOwnsManual"));
+                json.put(ManualClockStretch.CLOCK_STYLE,
+                        extras.getBoolean(ManualClockStretch.CLOCK_STYLE) && extras.getBoolean("manual"));
                 DepthMetadata.write(json, extras);
                 float[] heights = extras.getFloatArray("manualHeights");
                 if (heights != null) {
@@ -460,6 +462,8 @@ public final class SettingsProvider extends ContentProvider {
             result.putString("fontFileName", json.optString("fontFileName", ""));
             if (json.has("fontNativeStretch"))
                 result.putBoolean("fontNativeStretch", json.optBoolean("fontNativeStretch"));
+            result.putBoolean(ManualClockStretch.CLOCK_STYLE,
+                    json.optBoolean(ManualClockStretch.CLOCK_STYLE) && json.optBoolean("manual"));
             boolean fontHeightAxis = json.optBoolean(FontAxisSettings.KEY_HEIGHT_AXIS);
             if (json.has(FontAxisSettings.KEY_HEIGHT_AXIS))
                 result.putBoolean(FontAxisSettings.KEY_HEIGHT_AXIS, fontHeightAxis);

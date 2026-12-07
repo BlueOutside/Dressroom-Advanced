@@ -424,6 +424,8 @@ final class EditorBinding {
     @SuppressWarnings("unchecked")
     List<Float> stretchHeights(Object owner, List<Rect> minimum, List<Rect> target,
             int padding, float scale) throws ReflectiveOperationException {
+        if (ManualClockStretch.clockStyle(renderer(owner)))
+            return ManualClockStretch.heights(minimum, target, padding, scale);
         if (early != null) return early.heights(owner, minimum, target, padding, scale);
         Object calculator = calculator(owner);
         if (calculator == null) throw new NoSuchMethodException("No stretch calculator for this clock");

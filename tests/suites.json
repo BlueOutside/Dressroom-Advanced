@@ -1,5 +1,6 @@
 {
   "Jvm": [
+    "ManualClockStretchTest",
     "CreditsGraphTest",
     "EditorMenuEntriesTest",
     "GraphicalDepthTimingTest",
@@ -26,6 +27,7 @@
     "DepthViewMotionProbe", "ClockLabelLayoutProbe"
   ],
   "Android": [
+    "ManualClockStretchProbe",
     "EditorAdvancedFallbackProbe",
     "MediaCompactArtworkProbe",
     "GraphicalDepthVisibilityProbe",
