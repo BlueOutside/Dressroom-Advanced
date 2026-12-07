@@ -1426,6 +1426,8 @@ public final class MediaContractsTest {
     }
 
     public static void main(String[] args) throws Exception {
+        verifyWakeLogBounds();
+        verifyPageMediaState();
         verifyCompactArtworkBinding();
         verifyOneUi9BodyMatchers();
         verifyOutlineMemberResolution();
@@ -1436,6 +1438,96 @@ public final class MediaContractsTest {
         verifyArtworkUrlUpgrades();
         verifyBlurCacheSizingAndAmbientClosePolicy();
         System.out.println("Media contracts: " + checks + " checks passed");
+    }
+
+    private static void verifyWakeLogBounds() {
+        check(Boolean.TRUE.equals(AodCoordinator.screenOffObservation("android.intent.action.SCREEN_OFF",null)),
+                "SCREEN_OFF observation lost");
+        check(Boolean.FALSE.equals(AodCoordinator.screenOffObservation("android.intent.action.SCREEN_ON",true)),
+                "SCREEN_ON observation lost");
+        check(Boolean.TRUE.equals(AodCoordinator.screenOffObservation("android.os.action.POWER_SAVE_MODE_CHANGED",true)),
+                "Power-save toggle invented a screen-on event");
+        check(AodCoordinator.screenOffObservation("android.os.action.POWER_SAVE_MODE_CHANGED",null)==null,
+                "Power-save toggle invented a known display state");
+        check(MediaFullscreenExtras.isWakeTraceBuild("3.0.1-media-wake-trace"),"Diagnostic build gate rejected");
+        check(MediaFullscreenExtras.isWakeTraceBuild("3.0.1-r2-media-wake-trace"),"Revised diagnostic build gate rejected");
+        for(String version:new String[]{null,"3.0.0","3.0.1-media-wake-preview5","3.0.1-media-wake-trace-extra"})
+            check(!MediaFullscreenExtras.isWakeTraceBuild(version),"Normal build enabled wake diagnostics");
+        var log=new MediaFullscreenExtras.WakeLog();
+        check(!log.allow(0,"selected",1),"Unarmed diagnostic emitted an event");
+        check(log.begin(100),"First diagnostic phase did not arm");
+        check(log.allow(101,"selected",1),"First source event suppressed");
+        check(!log.allow(102,"selected",1),"Unchanged per-frame source event was repeated");
+        check(log.allow(103,"record",1),"Independent record event suppressed");
+        check(log.allow(104,"selected",2),"Changed source event suppressed");
+        check(!log.allow(99,"early",1),"Clock regression bypassed diagnostic window");
+        check(!log.allow(6101,"late",1),"Diagnostic logging continued after six seconds");
+        int generation=log.generation;log.close();
+        check(!log.active(105)&&log.generation!=generation,"Detach failed to retire pending checkpoints");
+        var budget=new MediaFullscreenExtras.WakeLog();budget.begin(1);
+        for(int i=0;i<MediaFullscreenExtras.WakeLog.MAX_EVENTS;i++)
+            check(budget.allow(2,"changed",i),"Event budget was exhausted too early");
+        check(!budget.allow(2,"changed",100),"Per-phase event bound was exceeded");
+        var phases=new MediaFullscreenExtras.WakeLog();
+        for(int i=0;i<MediaFullscreenExtras.WakeLog.MAX_PHASES;i++)check(phases.begin(i),"Phase bound exhausted early");
+        check(!phases.begin(100),"Diagnostics could rearm without a process-lifetime bound");
+        var relevant=new MediaFullscreenExtras.WakeLog();
+        for(int i=0;i<100;i++) {
+            if(relevant.beginRelevant(i*2,true,false)||relevant.beginRelevant(i*2+1,false,false))
+                throw new AssertionError("Closed-player cycle consumed the diagnostic budget");
+        }
+        check(relevant.phases==0,"Startup wakes exhausted the player trace");
+        check(relevant.beginRelevant(300,true,true),"Expanded-player sleep did not arm tracing");
+        check(relevant.beginRelevant(310,false,false),"Native sleep collapse discarded the armed wake trace");
+        check(relevant.phases==2,"Expanded-player cycle phase count is wrong");
+        var occlusion=new MediaFullscreenExtras.WakeLog();
+        check(!occlusion.inspectOcclusion(0,"checkpoint"),"Unarmed tree inspection ran");
+        occlusion.beginRelevant(100,true,true);
+        check(!occlusion.inspectOcclusion(1200,"checkpoint"),"Sleeping tree inspection ran");
+        occlusion.beginRelevant(2000,false,true);
+        check(!occlusion.inspectOcclusion(2200,"record"),"Per-frame draw triggered tree inspection");
+        check(!occlusion.inspectOcclusion(2199,"checkpoint"),"Tree inspected before its deadline");
+        check(occlusion.inspectOcclusion(2200,"checkpoint"),"First wake inspection missing");
+        check(!occlusion.inspectOcclusion(2201,"checkpoint"),"Wake inspection repeated too soon");
+        check(occlusion.inspectOcclusion(3000,"checkpoint"),"Second wake inspection missing");
+        check(occlusion.inspectOcclusion(4500,"checkpoint"),"Settled wake inspection missing");
+        check(!occlusion.inspectOcclusion(6000,"checkpoint"),"Wake inspection exceeded three samples");
+        occlusion.close();
+        check(!occlusion.inspectOcclusion(6500,"checkpoint"),"Detached tree inspection ran");
+        check(!relevant.beginRelevant(320,true,false),"Later closed-player sleep kept the trace armed");
+        check(!relevant.beginRelevant(330,false,false),"Later closed-player wake kept the trace armed");
+        check(relevant.phases==2,"Closed-player cycles consumed the remaining capture budget");
+    }
+
+    private static void verifyPageMediaState() throws Exception {
+        String page="Lnative/Page;", clock="Lnative/Clock;";
+        var expanded=new DexSignatures.Member(page,"expanded","Z");
+        var screen=new DexSignatures.Member(page,"screenAnimation","Z");
+        var calls=List.of(new DexSignatures.Call(30,clock,"setMediaExpanded",List.of("Z"),"V",false));
+        var writes=List.of(new DexSignatures.Write(10,expanded),new DexSignatures.Write(45,screen));
+        var reads=List.of(new DexSignatures.Read(5,screen),new DexSignatures.Read(22,expanded),
+                new DexSignatures.Read(23,new DexSignatures.Member("Lother/Owner;","flag","Z")),
+                new DexSignatures.Read(40,screen));
+        var body=new DexSignatures.Body("Lnative/Observer;","onChanged",List.of("Ljava/lang/Object;"),"V",1,
+                Map.of(MediaExpansionBinding.PAGE_LOG,20),reads,writes,calls);
+        check(MediaExpansionBinding.pageExpandedMember(body,page,clock).equals(expanded),
+                "Page expansion selector confused media and screen-animation branches");
+        try {
+            MediaExpansionBinding.pageExpandedMember(new DexSignatures.Body(body.owner(),body.name(),
+                    body.parameters(),body.result(),body.access(),Map.of(),reads,writes,calls),page,clock);
+            throw new AssertionError("Missing page expansion anchor accepted");
+        } catch(NoSuchFieldException expected) { checks++; }
+        var ambiguous=new ArrayList<>(reads);ambiguous.add(new DexSignatures.Read(25,screen));
+        try {
+            MediaExpansionBinding.pageExpandedMember(new DexSignatures.Body(body.owner(),body.name(),
+                    body.parameters(),body.result(),body.access(),body.anchors(),ambiguous,writes,calls),page,clock);
+            throw new AssertionError("Ambiguous page expansion state accepted");
+        } catch(ReflectiveOperationException expected) { checks++; }
+        try {
+            MediaExpansionBinding.pageExpandedMember(new DexSignatures.Body(body.owner(),body.name(),
+                    body.parameters(),body.result(),body.access(),body.anchors(),reads,List.of(),calls),page,clock);
+            throw new AssertionError("Read-only unrelated page flag accepted");
+        } catch(ReflectiveOperationException expected) { checks++; }
     }
 
     private static void verifyCompactArtworkBinding() {

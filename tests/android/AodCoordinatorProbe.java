@@ -34,10 +34,12 @@ public final class AodCoordinatorProbe {
     }
     private static final class CountingContext extends ContextWrapper {
         int receivers, resolverReads;
+        IntentFilter registeredFilter;
         CountingContext(Context context) { super(context); }
         @Override public Context getApplicationContext() { return this; }
         @Override public ContentResolver getContentResolver() { resolverReads++; return super.getContentResolver(); }
         @Override public Intent registerReceiver(BroadcastReceiver receiver, IntentFilter filter, int flags) {
+            registeredFilter=filter;
             receivers++; return super.registerReceiver(receiver, filter, flags);
         }
     }
@@ -51,6 +53,11 @@ public final class AodCoordinatorProbe {
         int display = scene.root.getDisplay().getDisplayId();
         later(complete, () -> {
             check(counted.receivers == 1, "Subscribers duplicated the process receiver");
+            check(counted.registeredFilter.hasAction(android.os.PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),
+                    "Shared power observer missed power-saving changes");
+            var power=context.getSystemService(android.os.PowerManager.class);
+            if(power!=null)check(Boolean.valueOf(power.isPowerSaveMode()).equals(AodCoordinator.powerSaving(counted)),
+                    "Cached power-saving observation did not match the platform");
             var before = AodCoordinator.snapshot(scene.root, ScreenIdentity.MAIN);
             check(before.displayId() == display && before.displayState() == scene.root.getDisplay().getState(), "Wrong physical display snapshot");
             int reads = counted.resolverReads;

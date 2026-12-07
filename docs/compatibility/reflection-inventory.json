@@ -832,43 +832,43 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 555,
+      "line": 551,
       "kind": "declared-method",
       "target": "setDozeAmount"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 764,
+      "line": 760,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.presentation.NowBarCardViewModel"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 769,
+      "line": 765,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.domain.NowBarItemManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 775,
+      "line": 771,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.presentation.MediaExpandStateViewModel"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 782,
+      "line": 778,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.NowBarItem"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 787,
+      "line": 783,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.PluginFaceWidgetMediaData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 896,
+      "line": 892,
       "kind": "public-method",
       "target": "get"
     },
@@ -1090,19 +1090,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui9/OneUi9MediaBinding.java",
-      "line": 189,
+      "line": 224,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.NowBarItem"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui9/OneUi9MediaBinding.java",
-      "line": 426,
+      "line": 461,
       "kind": "declared-method",
       "target": "onAnimationUpdate"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui9/OneUi9MediaBinding.java",
-      "line": 682,
+      "line": 747,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.FaceWidgetViewModel"
     },
@@ -1570,31 +1570,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackBinding.java",
-      "line": 574,
+      "line": 578,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.presentation.NowBarMediaCardView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackBinding.java",
-      "line": 742,
+      "line": 746,
       "kind": "declared-method",
       "target": "getShowHideAnimationData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackBinding.java",
-      "line": 787,
+      "line": 791,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.utils.NowBarCardStackView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackBinding.java",
-      "line": 792,
+      "line": 796,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.NowBarItem"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackBinding.java",
-      "line": 875,
+      "line": 879,
       "kind": "declared-method",
       "target": "getCurrentCardViewInfoList"
     },
@@ -2812,43 +2812,61 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaCoverWakefulness.java",
-      "line": 116,
+      "line": 117,
       "kind": "class",
       "target": "com.android.systemui.shade.NotificationPanelViewController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 263,
+      "line": 367,
       "kind": "class",
       "target": "com.android.systemui.shade.NotificationShadeWindowView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 267,
+      "line": 371,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2049,
+      "line": 407,
+      "kind": "class",
+      "target": "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
+      "line": 420,
+      "kind": "declared-method",
+      "target": "semSetBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
+      "line": 421,
+      "kind": "class",
+      "target": "android.view.SemBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
+      "line": 2554,
       "kind": "class",
       "target": "com.samsung.android.uniform.nowbar.MediaMaskingFrameLayout"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2055,
+      "line": 2560,
       "kind": "declared-method",
       "target": "setAnimationProgress"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2056,
+      "line": 2561,
       "kind": "declared-method",
       "target": "setRandomOffset"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2058,
+      "line": 2563,
       "kind": "declared-method",
       "target": "start"
     },

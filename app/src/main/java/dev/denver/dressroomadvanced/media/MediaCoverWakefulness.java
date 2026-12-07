@@ -91,6 +91,7 @@ public final class MediaCoverWakefulness {
                                 // 0 is asleep, 3 is going to sleep.
                                 boolean next = state == 0 || state == 3;
                                 if (next != sleeping) {
+                                    MediaFullscreenExtras.wakefulnessChanged(next);
                                     sleeping = next;
                                     if (next && dev.denver.dressroomadvanced.lyrics.LyricsController.isLyricsActive()) {
                                         dev.denver.dressroomadvanced.lyrics.LyricsController.hideActiveLyrics();

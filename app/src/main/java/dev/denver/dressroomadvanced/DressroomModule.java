@@ -2016,6 +2016,8 @@ public final class DressroomModule extends XposedModule {
 
     void widgetTapTrace(String message) { log(Log.INFO, TAG, "DRWidgetTap " + message); }
 
+    void mediaWakeTrace(String message) { log(Log.INFO, TAG, "DRMediaWake " + message); }
+
     void report(String message, Throwable error) {
         log(Log.ERROR, TAG, message, error);
     }

@@ -946,3 +946,135 @@ lockscreen/AOD palettes between them. The public setter remains the runtime hook
 
 The 2026-12-03 LTPO pass adds [52 lifecycle/timing/position aliases](LTPO_AOD_ALIASES.md).
 See [LTPO AOD internals](LTPO_AOD.md) for the corresponding source/xref/smali evidence.
+
+## Fullscreen artwork wake pass, 2026-12-06
+
+Renamed `aod.q92` to `aod.MusicPageContentBinder` through JADX MCP. Its inherited
+bind operation calls the holder's `applyMusicPageDozeAppearance` when the page's
+dozing state changes. The holder's raw `G0` field is already aliased as
+`sourceArtworkBitmap`; xrefs identify its constructor and
+`BindArtworkAndColorRunnable.run` as writers. The runnable commits that bitmap
+before posting the image-view drawable/reveal update. The doze appearance method
+changes native visibility, layout and tint, so the module must reconcile after
+it returns, rather than treating image-view presentation as bitmap ownership.
+
+Runtime lookup remains the checked holder bitmap field and the existing
+doze-method body contract. These aliases are not runtime selectors.
+
+Opening follow-up: renamed `aod.n82` to `NowBarMediaExpandAndSharedAction`.
+Its media case 5 transfers the artwork to `expandContentRootView.getOverlay()`,
+then animates its scale and translation with springs. The controls can already
+be visible during that transfer. `runAlbumArtExpandCleanup` returns the artwork
+to its original parent after the five spring completions. A visible controls
+container alone therefore does not establish a restored, settled player.
+Wake recovery now requires that this holder owned the fullscreen artwork
+before doze, and is excluded during a native overlay transition or collapse.
+Cover bounds, corner radius and live-video eligibility use the same progress.
+
+AOD-disabled follow-up: native media doze is not a complete screen-off signal.
+The existing SystemUI `WakefulnessLifecycle` observer now remembers the active
+artwork owner before dispatching sleep to Samsung, and invalidates the artwork
+candidates/backgrounds on wake. Repeated sleep/doze observations cannot erase
+the first retained owner. Recovery still requires awake, attached, visible
+expanded controls in the same window. No artwork is enabled on a black AOD.
+The isolated artwork probe covers screen OFF followed by ON with AOD mode 0
+and no native media-doze call, plus collapsed-player and opening-overlay guards.
+
+Clock wake bounce: `FaceWidgetClockPageObserver.onChanged` multiplexes media
+expansion (case 3), media animation state (case 4), and screen-animation state
+(default). Renamed the page's raw `f40739b1` to
+`isScreenOnOffAnimationRunning`. A false callback is not proof of media closing.
+The runtime media-return hook previously checked the page expansion field only
+on the beta transition ABI. The same checked field contract now gates all 9.x
+providers before and after the callback, so a normal wake cannot queue a
+spurious media stretch reset. The offline provider matrix checks the field's
+anchor/read/write/call ordering and its actual boolean declaration.
+
+Intermittent wake follow-up: the music adapter creates and registers a new
+`FaceWidgetMusicPageViewHolder` in its create-holder callback (JADX alias
+`createMusicPageViewHolder`, previously `mo1259r`), independently
+from attachment and doze appearance. Remembering only the pre-sleep holder
+cannot cover a pager replacement during wake. Recovery now belongs to the
+expanded native window and survives replacement holders. When recovery is
+pending, candidate discovery can rescan beyond the retired `lastArt` on the
+next native draw; it schedules no frame loop or timed retry. Control alpha is
+not expansion state: Samsung's separate zero-to-one control fade must not
+retire artwork, while native page opacity still fades the backdrop itself.
+Only a matching-window expansion observer or card callback can clear this
+ownership on collapse. The isolated probe covers holder replacement, detached
+old holders, controls fading through zero, repeated expanded notifications,
+unmatched AOD-window notifications and a subsequent ordinary opening.
+
+Wake continuity follow-up: while the pager has no eligible replacement yet,
+the last painted backdrop was still being reset, briefly restoring wallpaper
+blur. With AOD explicitly off, retain the existing bitmap, live-cover state and
+backdrop bounds through sleep and the replacement gap. Awake retention requires
+the same attached, visible expanded native card in this window; its opacity
+controls the backdrop instead of a transient music-page child. Explicit
+collapse, feature disable and detachment still release the presentation.
+An unmatched observer cannot call ambient teardown on a window whose own card
+still reports expanded. Pixel-level probe checks exercise the retained bitmap
+with the controls absent, native-card fading, invisible/detached cards, missing
+frames, AOD-on policy, and a real collapse. No delay or frame polling is added.
+
+The affected device still reports a wake gap after the continuity preview.
+Further behavior changes are deferred until its actual transition is captured.
+An APK whose version ends with `-media-wake-trace` enables `DRMediaWake` entries
+in LSPosed/Vector. Ordinary builds leave this diagnostic disabled. Each window
+has at most eight diagnostic phases, forty distinct decision events per phase,
+a six-second event window, and eight read-only wake checkpoints through four
+seconds. Checkpoints use weak references and retire on detach or a new phase;
+they do not redraw, capture frames, invoke source selection, or change settings.
+The output includes source/holder identities, raw and displayed bitmap sizes,
+native expansion/recovery flags, physical power inputs, view/window visibility,
+opacity, geometry, z order, cached draw bounds, record age, replacement state
+and reset caller names. No artwork pixels, song text, URLs or file paths are
+logged. Export the LSPosed log immediately after one failed no-AOD wake cycle.
+
+2026-12-07 export review: the original diagnostic spent phases 1-7 on an empty
+player (`sources=0`); the first holder was created during phase 8. Its last
+checkpoints contain a retained 2000x2000 bitmap and a full-size, opaque artwork
+layer, but do not cover a full failing expanded-player sleep/wake cycle.
+The saved `aod_mode` remains 1 in these samples. The user reports that power
+saving may have suppressed AOD instead of disabling its saved preference.
+That distinction is not established by the original export.
+
+The revised trace arms only when sleep begins with an expanded/presented player
+or retained wake ownership, and carries that arm through wake even if Samsung
+changes its state during sleep. Closed-player/setup cycles consume no phases.
+The shared power observer now caches `PowerManager.isPowerSaveMode` and listens
+for its change broadcast through the existing receiver. Non-screen broadcasts
+preserve the prior screen-off observation. Trace headers report `powerSave`
+without per-frame platform queries. No additional artwork behavior change is
+made until an expanded-player failed cycle is captured.
+
+The 20:09 and 20:13 exports contain the same four expanded-player wake cycles
+from r2 (SystemUI PID 24071). AOD mode is 0 throughout, with power saving both
+on and off. Samsung replaces the media holder/card on wake, but the selected
+replacement has valid 2000x2000 artwork, full-screen bounds, and an attached,
+opaque backdrop. No source teardown precedes the reported native collapse
+events. The reporter confirms manually closing/reopening the player, so those
+events do not establish an automatic-collapse bug. These observations do not
+prove that the artwork pixels survive composition above the backdrop.
+
+Reference AOD `MediaExpandStateObserver.onChanged` reapplies preset 135 to
+`SecKeyguardStatusView` on expanded awake states, or calls the SystemUI plugin's
+`applyBlur(65)` captured-blur path on other devices. The diagnostic r3 records
+both requests without changing their arguments or results. Three bounded wake
+samples add root-child order/z/opacity, source ancestry/clips, large visible
+backgrounds and foregrounds, image alpha, artwork paint alpha and lyrics mix.
+All saved replacements are included (up to 16), instead of an arbitrary six.
+This is diagnostic only: no new blur suppression, reordering, invalidation,
+captures, or timer-based artwork recovery is introduced.
+
+JADX aliases added in this pass: `MediaExpandStateObserver.e` becomes
+`applyFullscreenMediaForeground`; `aod.qf4` becomes
+`aod.MediaWallpaperBlurEndListener`. The first owns the full-screen gradient;
+the second clears native live/captured wallpaper blur and the foreground at
+the end of its collapse animation. Neither alias is a runtime binding.
+
+Reporter follow-up: r3 no longer flickers and its artwork remains visible after
+sleep/wake. Preserve this build as the working reference. Because r3 adds only
+observation hooks, the report does not establish a causal rendering fix; a
+process reload or timing change remains possible. Do not remove the bounded
+trace or claim a particular occluding native layer was proven responsible.

@@ -248,13 +248,8 @@ public final class CompatibilityBatchProbe {
                                 }
                             }
                         });
-                if (!family.legacy && !family.clockStyle
-                        && ClockBlurRetryBinding.of(base).task == null) {
-                    audit.check("beta media collapse state", () -> {
-                        Class<?> card = load(provider,
-                                "com.samsung.android.app.facewidget.presentation.NowBarCardViewModel");
-                        OneUi95MediaCollapse.mediaProvider(card, OneUi95MediaCollapse.viewModel(provider));
-                        MediaExpansionBinding.resolve(provider);
+                if (!family.legacy) {
+                    audit.check("clock page media transition state", () -> {
                         Class<?> page = load(provider,
                                 "com.samsung.android.app.facewidget.pages.clock.FaceWidgetClockPage");
                         String clock = DexSignatures.descriptor(base);
@@ -265,6 +260,15 @@ public final class CompatibilityBatchProbe {
                                 .toList(), "clock page media observer");
                         MediaExpansionBinding.pageExpanded(observer, DexSignatures.descriptor(page),
                                 clock, provider);
+                    });
+                }
+                if (!family.legacy && !family.clockStyle
+                        && ClockBlurRetryBinding.of(base).task == null) {
+                    audit.check("beta media collapse state", () -> {
+                        Class<?> card = load(provider,
+                                "com.samsung.android.app.facewidget.presentation.NowBarCardViewModel");
+                        OneUi95MediaCollapse.mediaProvider(card, OneUi95MediaCollapse.viewModel(provider));
+                        MediaExpansionBinding.resolve(provider);
                     });
                     audit.check("beta widget layout completion and active clock", () -> {
                         Class<?> widget = load(provider,

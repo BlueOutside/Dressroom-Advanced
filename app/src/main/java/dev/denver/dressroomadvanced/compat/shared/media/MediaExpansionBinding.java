@@ -28,7 +28,13 @@ final class MediaExpansionBinding {
 
     static Field pageExpanded(DexSignatures.Body body, String page, String clock,
             ClassLoader loader) throws ReflectiveOperationException {
+        return pageExpandedMember(body, page, clock).field(loader);
+    }
+
+    static DexSignatures.Member pageExpandedMember(DexSignatures.Body body, String page, String clock)
+            throws ReflectiveOperationException {
         int log = body.anchors().getOrDefault(PAGE_LOG, -1);
+        if (log < 0) throw new NoSuchFieldException("Page media expansion anchor");
         int setter = body.calls().stream()
                 .filter(call -> call.owner().equals(clock) && call.name().equals("setMediaExpanded"))
                 .findFirst().orElseThrow(() -> new NoSuchMethodException("Page media setter"))
@@ -39,6 +45,6 @@ final class MediaExpansionBinding {
                 .map(DexSignatures.Read::field).distinct()
                 .filter(member -> body.writes().stream().anyMatch(write -> write.field().equals(member)))
                 .toList(), "page media expansion state");
-        return field.field(loader);
+        return field;
     }
 }

@@ -486,17 +486,13 @@ final class RuntimeClockHooks {
                             var animator = body.uniqueWrite(pageType, "Landroid/animation/ValueAnimator;", null)
                                     .field(loader);
                             var pageClockField = NativeContract.findField(page, null, base);
-                            boolean betaMediaObserver = PlatformGate.oneUiVersion() >= 90500
-                                    || ClockTransitionBinding.of(base).transition.getParameterCount() == 3;
-                            var pageExpanded = betaMediaObserver
-                                    ? MediaExpansionBinding.pageExpanded(body, pageType, owner, loader)
-                                    : null;
+                            var pageExpanded = MediaExpansionBinding.pageExpanded(body, pageType, owner, loader);
                             record(module.hook(observer).setId("dressroom-advanced.media-page-return")
                                     .intercept(chain -> {
                                         if (!Boolean.FALSE.equals(chain.getArg(0))) return chain.proceed();
                                         Object targetPage = pageField.get(chain.getThisObject());
-                                        if (pageExpanded != null && (targetPage == null
-                                                || !pageExpanded.getBoolean(targetPage))) return chain.proceed();
+                                        if (targetPage == null || !pageExpanded.getBoolean(targetPage))
+                                            return chain.proceed();
                                         List<View> previous = closingMediaClocks.get();
                                         List<View> closed = new ArrayList<>();
                                         closingMediaClocks.set(closed);
@@ -506,7 +502,7 @@ final class RuntimeClockHooks {
                                                 Object clockPage = targetPage;
                                                 // This observer also handles animation-running and
                                                 // screen state. Only a real change of page state closes media.
-                                                if (pageExpanded != null && pageExpanded.getBoolean(clockPage))
+                                                if (pageExpanded.getBoolean(clockPage))
                                                     return result;
                                                 if (!closed.isEmpty()) {
                                                     if (clockPage != null && animator.get(clockPage)

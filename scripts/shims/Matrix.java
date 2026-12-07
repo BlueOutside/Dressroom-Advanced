@@ -124,7 +124,8 @@ public final class Matrix {
         var calls=new LinkedHashSet<String>(calls(setter));
         for(var inner:methods(CLOCK,"setFontTypeInternal","V",List.of(FONT),false))
             if(calls.contains(key(inner)))calls.addAll(calls(inner));
-        var candidates=DexSignatures.read(apk,Set.of(NORMALIZER)).stream()
+        var providerBodies=DexSignatures.read(apk,Set.of(NORMALIZER,MediaExpansionBinding.PAGE_LOG));
+        var candidates=providerBodies.stream()
                 .filter(b->b.anchors().containsKey(NORMALIZER) && (b.access()&8)!=0 && b.result().equals("Ljava/util/List;")
                         && (b.parameters().equals(List.of("Ljava/util/List;"))
                             || b.parameters().equals(List.of("I",FONT,"Ljava/util/List;"))
@@ -145,6 +146,19 @@ public final class Matrix {
         one(methods(CLOCK,"setDozing","V",List.of("Z"),false).size(),"doze endpoint");
         details.add("height call-site/font-render/shadow/doze unique");
         details.add("native clock glass="+!methods(CLOCK,"setClockTextBlur","V",List.of(),false).isEmpty());
+        if(!abi.legacy) {
+            String page="Lcom/samsung/android/app/facewidget/pages/clock/FaceWidgetClockPage;";
+            var observer=ContractChecks.unique(providerBodies.stream()
+                    .filter(b->b.anchors().containsKey(MediaExpansionBinding.PAGE_LOG)
+                            && b.calls().stream().anyMatch(c->c.owner().equals(CLOCK) && c.name().equals("setMediaExpanded")))
+                    .toList(),"clock page media observer");
+            var expanded=MediaExpansionBinding.pageExpandedMember(observer,page,CLOCK);
+            long declarations=0;
+            for(var field:type(page).getInstanceFields())
+                if(field.getName().equals(expanded.name()) && field.getType().equals("Z"))declarations++;
+            one(declarations,"clock page media expansion field");
+            details.add("clock page media transition state unique");
+        }
         String controller="Lcom/samsung/android/app/facewidget/complication/ComplicationWidgetPluginController;";
         boolean suspend=classes.containsKey(controller)
                 && methods(controller,"applyWidgetLayout","Ljava/lang/Object;",List.of("Lcom/samsung/android/app/facewidget/complication/WidgetIdList;","Z","Lkotlin/coroutines/Continuation;"),false).size()==1

@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
+import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.view.View;
@@ -49,6 +50,91 @@ public final class MediaFullscreenExtras {
     private static DressroomModule module;
     private static boolean rootInstalled;
     private static boolean nativeAmbientState;
+    private static Boolean wakeTraceEnabled;
+    private static String wakeTraceVersion = "";
+    private static boolean wakeOcclusionInstalled;
+
+    static boolean isWakeTraceBuild(String version) {
+        return version != null && version.endsWith("-media-wake-trace");
+    }
+
+    private static boolean wakeTraceEnabled(android.content.Context context) {
+        if (wakeTraceEnabled != null) return wakeTraceEnabled;
+        wakeTraceEnabled = false;
+        if (module == null) return false;
+        try {
+            var info = context.getPackageManager().getPackageInfo(
+                    module.getModuleApplicationInfo().packageName, 0);
+            wakeTraceVersion = info.versionName;
+            wakeTraceEnabled = isWakeTraceBuild(wakeTraceVersion);
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException unavailable) {
+            DressroomModule.note("Media wake diagnostic version", unavailable);
+        }
+        return wakeTraceEnabled;
+    }
+
+    /** Diagnostic APKs only. No UI invalidation, captures or frame polling. */
+    static final class WakeLog {
+        static final int MAX_EVENTS = 40, MAX_PHASES = 8;
+        int generation, phases, remaining, occlusionSamples;
+        boolean armed, sleepingPhase;
+        long start, until;
+        final Map<String, Integer> last = new java.util.HashMap<>();
+
+        boolean begin(long now) {
+            if (phases >= MAX_PHASES) return false;
+            phases++; generation++; start = now; until = now + 6000L;
+            remaining = MAX_EVENTS; occlusionSamples = 0; last.clear(); return true;
+        }
+
+        boolean beginRelevant(long now, boolean sleeping, boolean expanded) {
+            // Startup/closed-player power cycles must not consume the failed-player trace.
+            // Keep the sleep's arm through wake even if Samsung collapses its state in between.
+            if (sleeping) armed = expanded;
+            if (!armed || !begin(now)) return false;
+            sleepingPhase = sleeping;
+            return true;
+        }
+
+        boolean active(long now) { return until != 0L && now >= start && now <= until; }
+
+        boolean inspectOcclusion(long now, String stage) {
+            if (!active(now) || sleepingPhase || !stage.equals("checkpoint")) return false;
+            long elapsed = now - start;
+            long threshold = switch (occlusionSamples) {
+                case 0 -> 200L;
+                case 1 -> 1000L;
+                case 2 -> 2500L;
+                default -> Long.MAX_VALUE;
+            };
+            if (elapsed < threshold) return false;
+            occlusionSamples++;
+            return true;
+        }
+
+        boolean allow(long now, String stage, int signature) {
+            if (!active(now) || remaining == 0) return false;
+            Integer previous = last.get(stage);
+            if (previous != null && previous == signature) return false;
+            last.put(stage, signature); remaining--; return true;
+        }
+
+        void close() { generation++; until = 0L; remaining = 0; armed = false; last.clear(); }
+    }
+
+    private static void wakeSourceEvent(Art source, String stage) {
+        if (!Boolean.TRUE.equals(wakeTraceEnabled)) return;
+        View target = source.target.get();
+        for (WeakReference<Backdrop> reference : hosts.values()) {
+            Backdrop backdrop = reference.get();
+            if (backdrop == null) continue;
+            ViewGroup root = backdrop.root.get();
+            if (backdrop.current == source || backdrop.lastArt.get() == source
+                    || root != null && target != null && root.getWindowToken() != null
+                            && root.getWindowToken() == target.getWindowToken())
+                backdrop.wakeDecision(stage, System.identityHashCode(source));
+        }
+    }
 
     static void screenChanged() {
         clockPaths.clear();
@@ -57,6 +143,7 @@ public final class MediaFullscreenExtras {
             Backdrop backdrop = reference.get();
             if (backdrop == null) continue;
             backdrop.ambientCollapsed = false;
+            backdrop.restoreExpandedAfterSleep = false;
             backdrop.topBandSolidNorm = DEFAULT_TOP_BAND_SOLID_NORM;
             backdrop.topBandEndNorm = DEFAULT_TOP_BAND_END_NORM;
             backdrop.lastClockBottom = 0f;
@@ -64,7 +151,7 @@ public final class MediaFullscreenExtras {
         }
         for (Art state : new ArrayList<>(art.values())) {
             state.reveal.discard();
-            state.overlayActive = state.closing = false;
+            state.overlayActive = state.closing = state.expandedBeforeSleep = false;
             state.returningCard.clear();
         }
     }
@@ -75,6 +162,23 @@ public final class MediaFullscreenExtras {
             if (backdrop == null) continue;
             backdrop.candidatesDirty = true;
             backdrop.hiddenDirty = true;
+        }
+    }
+
+    static void wakefulnessChanged(boolean sleeping) {
+        // AOD-disabled sleep does not need to enter Samsung's media doze path.
+        // Capture ownership before native wakefulness observers retire its views.
+        for (WeakReference<Backdrop> reference : hosts.values()) {
+            Backdrop backdrop = reference.get();
+            if (backdrop == null) continue;
+            backdrop.startWakeTrace(sleeping ? "sleep" : "wake", !sleeping);
+            backdrop.sleepChanged(sleeping);
+            if (!sleeping) {
+                backdrop.candidatesDirty = true;
+                backdrop.hiddenDirty = true;
+                ViewGroup root = backdrop.root.get();
+                if (root != null) root.invalidate();
+            }
         }
     }
 
@@ -288,10 +392,67 @@ public final class MediaFullscreenExtras {
                 .equals("com.android.systemui.shade.NotificationShadeWindowView")) return null;
         host = new Backdrop(root);
         hosts.put(root, new WeakReference<>(host));
+        if (host.tracingWake) installWakeOcclusionTrace(root.getContext().getClassLoader());
         root.addView(host, backdropIndex(root), new FrameLayout.LayoutParams(-1, -1));
         android.util.Log.i(
                 DressroomModule.TAG, "Artwork backdrop attached behind native clock/player");
         return host;
+    }
+
+    /** Read-only hooks, installed only by the explicitly named diagnostic APK. */
+    private static void installWakeOcclusionTrace(ClassLoader loader) {
+        if (wakeOcclusionInstalled || module == null) return;
+        wakeOcclusionInstalled = true;
+        try {
+            Class<?> callbacks = Class.forName(
+                    "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager", false, loader);
+            Method apply = NativeContract.method(callbacks, "applyBlur", void.class, int.class);
+            module.hook(apply).setId("dressroom-advanced.media-wake-captured-blur-trace")
+                    .intercept(chain -> {
+                        traceNativeWallpaperBlur(null, "captured-blur=" + chain.getArg(0));
+                        return chain.proceed();
+                    });
+            module.deoptimize(apply);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            DressroomModule.note("Media wake captured blur trace", error);
+        }
+        try {
+            Method apply = View.class.getDeclaredMethod("semSetBlurInfo",
+                    Class.forName("android.view.SemBlurInfo"));
+            module.hook(apply).setId("dressroom-advanced.media-wake-surface-blur-trace")
+                    .intercept(chain -> {
+                        View view = (View) chain.getThisObject();
+                        if (view.getClass().getName().equals(
+                                "com.samsung.android.app.facewidget.SecKeyguardStatusView"))
+                            traceNativeWallpaperBlur(view,
+                                    "status-blur=" + String.valueOf(chain.getArg(0)));
+                        return chain.proceed();
+                    });
+            module.deoptimize(apply);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            DressroomModule.note("Media wake surface blur trace", error);
+        }
+    }
+
+    private static void traceNativeWallpaperBlur(View view, String request) {
+        try { writeNativeWallpaperBlurTrace(view, request); }
+        catch (RuntimeException | LinkageError error) {
+            DressroomModule.note("Media wake wallpaper blur trace", error);
+        }
+    }
+
+    private static void writeNativeWallpaperBlurTrace(View view, String request) {
+        long now = android.os.SystemClock.uptimeMillis();
+        for (WeakReference<Backdrop> reference : hosts.values()) {
+            Backdrop backdrop = reference.get();
+            ViewGroup root = backdrop == null ? null : backdrop.root.get();
+            if (root == null || !backdrop.tracingWake || !backdrop.wakeLog.active(now)
+                    || (view != null && view.getRootView() != root)) continue;
+            if (backdrop.wakeLog.allow(now, "wallpaper-blur", request.hashCode()))
+                module.mediaWakeTrace("root=" + Backdrop.identity(root) + " phase="
+                        + backdrop.wakeLog.generation + " +" + (now - backdrop.wakeLog.start)
+                        + " " + request);
+        }
     }
 
     static int backdropIndex(ViewGroup root) {
@@ -326,13 +487,13 @@ public final class MediaFullscreenExtras {
         float returnHeight;
         final WeakReference<View> controls;
         final WeakReference<View> controlHost;
-        boolean overlayActive, closing, thumbnailMuted, compactCommitted;
+        boolean overlayActive, closing, thumbnailMuted, compactCommitted, expandedBeforeSleep;
         final NativeArtworkReveal reveal;
-        Drawable displayedDrawable;
         Bitmap displayedBitmap;
         String displayedTrackKey = "";
         Bitmap previousBitmap;
         boolean bitmapChangedBeforeReveal;
+        final Rect expandedControlsBounds = new Rect();
 
         Art(
                 View view,
@@ -369,23 +530,23 @@ public final class MediaFullscreenExtras {
         Bitmap bitmap() {
             ImageView view = image.get();
             Drawable drawable = view == null ? null : view.getDrawable();
-            if (drawable == null) {
-                displayedDrawable = null;
-                displayedBitmap = null;
-                previousBitmap = null;
-                bitmapChangedBeforeReveal = false;
-                return null;
-            }
-            if (drawable == displayedDrawable
-                    && displayedBitmap != null
-                    && !displayedBitmap.isRecycled()) return displayedBitmap;
-            Bitmap source = drawable instanceof BitmapDrawable bd ? bd.getBitmap() : null;
+            // Samsung may clear/rebind the image presentation across doze while the holder
+            // still owns its full-resolution cover. Drawable identity is not a content key.
+            Bitmap source = null;
             try {
                 Object object = holder.get();
                 Bitmap original = object == null ? null : (Bitmap) bitmapField.get(object);
                 if (original != null && !original.isRecycled()) source = original;
             } catch (IllegalAccessException ignored) {
                 DressroomModule.note("Fullscreen bitmap field", ignored);
+            }
+            if (source == null && drawable instanceof BitmapDrawable bd
+                    && bd.getBitmap() != null && !bd.getBitmap().isRecycled()) source = bd.getBitmap();
+            if (source == null) {
+                displayedBitmap = null;
+                previousBitmap = null;
+                bitmapChangedBeforeReveal = false;
+                return null;
             }
             if (source != null
                     && !source.isRecycled()
@@ -395,13 +556,44 @@ public final class MediaFullscreenExtras {
                 previousBitmap = displayedBitmap;
                 bitmapChangedBeforeReveal = true;
             }
-            displayedDrawable = drawable;
             if (source != displayedBitmap) {
                 var track = LiveMediaTracker.latestTrack(1440);
                 displayedTrackKey = track == null ? "" : track.playbackKey();
+                wakeSourceEvent(this, "bitmap-change");
             }
             displayedBitmap = source;
             return source != null && !source.isRecycled() ? source : null;
+        }
+
+        void sleepChanged(boolean sleeping, boolean ownsExpandedArtwork) {
+            // Multiple sleep/doze observations can arrive after the carrier was hidden.
+            // They must not erase the ownership captured at the first sleep edge.
+            if (sleeping && ownsExpandedArtwork && !overlayActive && !closing && small.get() == null)
+                expandedBeforeSleep = true;
+        }
+
+        boolean hasAwakeExpandedControls(ViewGroup parent) {
+            // Controls fade in before the artwork spring settles on an ordinary opening.
+            // Only recover a player that actually owned the fullscreen artwork before sleep.
+            WeakReference<Backdrop> reference = hosts.get(parent);
+            Backdrop window = reference == null ? null : reference.get();
+            if (window != null && window.expandedStateKnown && !window.nativeExpanded) return false;
+            boolean remembered = expandedBeforeSleep || window != null && window.hasWakeOwnership();
+            if (!remembered || overlayActive || closing || small.get() != null
+                    || parent.getWindowToken() == null) return false;
+            View targetView = target.get(), content = controls.get(), container = controlHost.get();
+            if (targetView == null || !targetView.isAttachedToWindow()
+                    || targetView.getWindowToken() != parent.getWindowToken()
+                    || content == null || container == null
+                    || content.getWindowToken() != parent.getWindowToken()
+                    || container.getWindowToken() != parent.getWindowToken()
+                    // Control alpha has its own native wake fade; it is not expansion state.
+                    || !content.isShown() || !container.isShown()
+                    || !content.getGlobalVisibleRect(expandedControlsBounds)
+                    || expandedControlsBounds.isEmpty()) return false;
+            AodState.Snapshot state = AodCoordinator.snapshot(parent, ScreenIdentity.current());
+            return state.interactiveOr(true) && !state.physicalDoze() && !state.displayOff()
+                    && !state.sleeping() && !state.panelAsleep();
         }
 
         View moving() {
@@ -583,10 +775,264 @@ public final class MediaFullscreenExtras {
         int bitmapGeneration;
         View boundPage;
         boolean showing, ambientCollapsed;
+        boolean expandedStateKnown, nativeExpanded, restoreExpandedAfterSleep;
+        WeakReference<View> expandedCard = new WeakReference<>(null);
+        float coverProgress;
+        final WakeLog wakeLog = new WakeLog();
+        final boolean tracingWake;
+        long lastWakeRecord;
+
+        private void startWakeTrace(String phase, boolean checkpoints) {
+            if (!tracingWake || !wakeLog.beginRelevant(android.os.SystemClock.uptimeMillis(), !checkpoints,
+                    nativeExpanded || showing && current != null || hasWakeOwnership())) return;
+            wakeSnapshot(phase);
+            if (!checkpoints) return;
+            int generation = wakeLog.generation;
+            WeakReference<Backdrop> reference = new WeakReference<>(this);
+            for (long delay : new long[]{16, 80, 200, 500, 1000, 1500, 2500, 4000}) {
+                Main.HANDLER.postDelayed(() -> {
+                    Backdrop backdrop = reference.get();
+                    if (backdrop != null && backdrop.wakeLog.generation == generation
+                            && backdrop.wakeLog.active(android.os.SystemClock.uptimeMillis()))
+                        backdrop.wakeSnapshot("checkpoint");
+                }, delay);
+            }
+        }
+
+        private boolean wakeDecision(String stage, int signature) {
+            if (!tracingWake || !wakeLog.allow(android.os.SystemClock.uptimeMillis(), stage, signature)) return false;
+            wakeSnapshot(stage);
+            return true;
+        }
+
+        private void wakeSnapshot(String stage) {
+            try { writeWakeSnapshot(stage); }
+            catch (RuntimeException | LinkageError error) {
+                DressroomModule.note("Media wake diagnostic snapshot", error);
+            }
+        }
+
+        private void writeWakeSnapshot(String stage) {
+            if (!tracingWake || module == null) return;
+            ViewGroup parent = root.get();
+            if (parent == null) return;
+            long now = android.os.SystemClock.uptimeMillis();
+            String prefix = "root=" + Integer.toHexString(System.identityHashCode(parent))
+                    + " phase=" + wakeLog.generation + " +" + (now - wakeLog.start) + " " + stage;
+            AodState.Snapshot state = AodCoordinator.snapshot(parent, ScreenIdentity.current());
+            Art recent = lastArt.get();
+            Art source = current != null ? current : recent;
+            module.mediaWakeTrace(prefix + " state=" + state
+                    + " powerSave=" + AodCoordinator.powerSaving(parent.getContext())
+                    + " expanded=" + expandedStateKnown + "/" + nativeExpanded
+                    + " recovery=" + restoreExpandedAfterSleep + " collapsed=" + ambientCollapsed
+                    + " showing=" + showing + " dirty=" + candidatesDirty + "/" + hiddenDirty
+                    + " sources=" + art.size() + " current=" + identity(current) + " recent=" + identity(recent)
+                    + " bitmap=" + wakeBitmap(bitmap) + " dest=" + destination
+                    + " progress=" + coverProgress + " nativeState=" + nativeAmbientState
+                    + " recordAge=" + (lastWakeRecord == 0 ? -1 : now - lastWakeRecord)
+                    + " live=" + liveCover.isVideoVisible() + " ambient=" + liveCover.isAmbientVisible()
+                    + " paint=" + paint.getAlpha() + " lyrics=" + MediaCoverWakefulness.lyricsBlurAmount());
+            String details = " layer=" + wakeView(this, parent) + " rootView=" + wakeView(parent, parent)
+                    + " index=" + parent.indexOfChild(this) + " card=" + wakeView(expandedCard.get(), parent);
+            if (source != null) {
+                Bitmap raw = null;
+                try { Object holder = source.holder.get(); if (holder != null) raw = (Bitmap) source.bitmapField.get(holder); }
+                catch (ReflectiveOperationException | RuntimeException ignored) { /* Read-only diagnostic. */ }
+                ImageView image = source.image.get();
+                Drawable drawable = image == null ? null : image.getDrawable();
+                details += " art={closing=" + source.closing + " overlay=" + source.overlayActive
+                        + " slept=" + source.expandedBeforeSleep + " startScale=" + source.startScale
+                        + " holder=" + identity(source.holder.get()) + " raw=" + wakeBitmap(raw)
+                        + " drawable=" + (drawable == null ? "null" : drawable.getClass().getSimpleName())
+                        + " target=" + wakeView(source.target.get(), parent)
+                        + " moving=" + wakeView(source.moving(), parent)
+                        + " image=" + wakeView(image, parent)
+                        + " controls=" + wakeView(source.controls.get(), parent)
+                        + " controlsHost=" + wakeView(source.controlHost.get(), parent) + "}";
+            }
+            StringBuilder replacements = new StringBuilder();
+            int count = 0;
+            for (Saved saved : hidden.values()) {
+                if (count++ == 16) break;
+                Drawable background = saved.view.getBackground();
+                replacements.append(name(saved.view)).append(':').append(saved.view.getVisibility())
+                        .append('/').append(saved.view.getAlpha()).append('/').append(background == null ? "null"
+                                : background.getClass().getSimpleName() + ":" + background.getAlpha())
+                        .append("/fg=").append(wakeDrawable(saved.view.getForeground()));
+                if (saved.view instanceof ImageView image)
+                    replacements.append("/imageAlpha=").append(image.getImageAlpha());
+                replacements.append(';');
+            }
+            module.mediaWakeTrace(prefix + details + " hidden=" + hidden.size() + ":" + replacements);
+            StringBuilder candidates = new StringBuilder();
+            int sampled = 0;
+            for (Art candidate : art.values()) {
+                View view = candidate.target.get();
+                if (candidate != source && (view == null || view.getWindowToken() == null
+                        || view.getWindowToken() != parent.getWindowToken())) continue;
+                if (sampled++ == 3) break;
+                candidates.append(identity(candidate)).append("{closing=").append(candidate.closing)
+                        .append(",overlay=").append(candidate.overlayActive).append(",slept=").append(candidate.expandedBeforeSleep)
+                        .append(",cached=").append(wakeBitmap(candidate.displayedBitmap))
+                        .append(",target=").append(wakeView(view, parent))
+                        .append(",controls=").append(wakeView(candidate.controls.get(), parent)).append("};");
+            }
+            module.mediaWakeTrace(prefix + " candidates=" + candidates + " video=" + wakeView(liveCover.hostView(), parent));
+            if (wakeLog.inspectOcclusion(now, stage)) writeWakeOcclusion(prefix, parent, source);
+        }
+
+        private static String wakeDrawable(Drawable drawable) {
+            return drawable == null ? "null" : drawable.getClass().getName() + ":" + drawable.getAlpha();
+        }
+
+        private void writeWakeOcclusion(String prefix, ViewGroup parent, Art source) {
+            StringBuilder stack = new StringBuilder();
+            for (int i = 0; i < Math.min(20, parent.getChildCount()); i++) {
+                View child = parent.getChildAt(i);
+                stack.append(i).append('=').append(wakeView(child, parent))
+                        .append("/bg=").append(wakeDrawable(child.getBackground()))
+                        .append("/fg=").append(wakeDrawable(child.getForeground())).append(';');
+            }
+            module.mediaWakeTrace(prefix + " root-stack=" + stack);
+            StringBuilder ancestors = new StringBuilder();
+            View child = source == null ? null : source.target.get();
+            for (int i = 0; child != null && i < 16; i++) {
+                ancestors.append(wakeView(child, parent))
+                        .append("/bg=").append(wakeDrawable(child.getBackground()))
+                        .append("/fg=").append(wakeDrawable(child.getForeground()))
+                        .append("/clip=").append(child.getClipBounds()).append(';');
+                child = child.getParent() instanceof View v ? v : null;
+            }
+            module.mediaWakeTrace(prefix + " source-path=" + ancestors);
+            StringBuilder surfaces = new StringBuilder();
+            traceLargeSurfaces(parent, parent, surfaces, new int[2]);
+            module.mediaWakeTrace(prefix + " surfaces=" + surfaces);
+        }
+
+        private void traceLargeSurfaces(View view, ViewGroup parent, StringBuilder out, int[] budget) {
+            if (view == this || ++budget[0] > 192 || budget[1] >= 24) return;
+            if (view.isShown() && view.getAlpha() > 0f
+                    && view.getWidth() >= parent.getWidth() * .7f
+                    && view.getHeight() >= parent.getHeight() * .5f) {
+                String id = name(view);
+                if (view.getBackground() != null || view.getForeground() != null
+                        || id.contains("blur") || id.contains("scrim")) {
+                    budget[1]++;
+                    out.append(wakeView(view, parent)).append("/bg=")
+                            .append(wakeDrawable(view.getBackground())).append("/fg=")
+                            .append(wakeDrawable(view.getForeground()));
+                    if (view instanceof ImageView image)
+                        out.append("/image=").append(wakeDrawable(image.getDrawable()))
+                                .append("/imageAlpha=").append(image.getImageAlpha());
+                    out.append(';');
+                }
+            }
+            if (view instanceof ViewGroup group)
+                for (int i = 0; i < group.getChildCount() && budget[0] < 192 && budget[1] < 24; i++)
+                    traceLargeSurfaces(group.getChildAt(i), parent, out, budget);
+        }
+
+        private static String identity(Object object) {
+            return object == null ? "null" : Integer.toHexString(System.identityHashCode(object));
+        }
+
+        private static String wakeBitmap(Bitmap bitmap) {
+            return bitmap == null ? "null" : bitmap.isRecycled() ? identity(bitmap) + ":recycled"
+                    : identity(bitmap) + ":" + bitmap.getWidth() + "x" + bitmap.getHeight();
+        }
+
+        private static String wakeView(View view, ViewGroup parent) {
+            if (view == null) return "null";
+            return identity(view) + ":" + name(view) + "[a=" + view.isAttachedToWindow()
+                    + ",s=" + view.isShown() + ",v=" + view.getVisibility() + ",w=" + view.getWindowVisibility()
+                    + ",o=" + view.getAlpha() + ",wh=" + view.getWidth() + "x" + view.getHeight()
+                    + ",scale=" + view.getScaleX() + "/" + view.getScaleY()
+                    + ",xy=" + view.getX() + "/" + view.getY() + ",z=" + view.getZ()
+                    + ",same=" + (view.getWindowToken() == parent.getWindowToken()) + "]";
+        }
+
+        boolean hasWakeOwnership() {
+            return restoreExpandedAfterSleep && (!expandedStateKnown || nativeExpanded);
+        }
+
+        private boolean shouldRescanArtwork(ViewGroup parent) {
+            if (hasWakeOwnership()) return true;
+            Art recent = lastArt.get();
+            return recent != null && isUsable(recent, parent);
+        }
+
+        void sleepChanged(boolean sleeping) {
+            if (!sleeping) return;
+            if (current != null) current.sleepChanged(true, showing);
+            if (expandedStateKnown ? nativeExpanded
+                    : showing && current != null && !current.closing && current.small.get() == null)
+                restoreExpandedAfterSleep = true;
+        }
+
+        void nativeExpansionChanged(boolean expanded) {
+            expandedStateKnown = true;
+            nativeExpanded = expanded;
+            wakeDecision("native-expanded=" + expanded, expanded ? 1 : 0);
+            if (expanded) return;
+            restoreExpandedAfterSleep = false;
+            expandedCard.clear();
+            ViewGroup parent = root.get();
+            if (parent == null) return;
+            for (Art candidate : art.values()) {
+                View view = candidate.target.get();
+                if (view != null && view.getRootView() == parent)
+                    candidate.expandedBeforeSleep = false;
+            }
+        }
+
+        private View wakeCard(ViewGroup parent) {
+            View card = expandedCard.get();
+            return hasWakeOwnership() && expandedStateKnown && nativeExpanded
+                    && card != null && card.isAttachedToWindow() && card.isShown()
+                    && parent.getWindowToken() != null
+                    && card.getWindowToken() == parent.getWindowToken() ? card : null;
+        }
+
+        private float artworkAlpha(View page, ViewGroup parent) {
+            View owner = wakeCard(parent);
+            float alpha = 1f;
+            // A recycled/fading music-page child is not the expanded card's visibility.
+            for (View view = owner != null ? owner : page;
+                    view != null && view != parent;
+                    view = view.getParent() instanceof View v ? v : null) {
+                Saved saved = hidden.get(view);
+                alpha *= saved != null && saved.hideView ? saved.alpha : view.getAlpha();
+            }
+            return alpha;
+        }
+
+        private boolean retainWakePresentation(ViewGroup parent) {
+            if (!hasWakeOwnership() || !expandedStateKnown || !nativeExpanded
+                    || !showing || current == null || current.closing || current.small.get() != null
+                    || bitmap == null || bitmap.isRecycled() || destination.isEmpty()) return false;
+            AodState.Snapshot state = AodCoordinator.snapshot(parent, ScreenIdentity.current());
+            // LTPO/black AOD retain their existing policy. This is an ordinary screen-off gap.
+            if (state.aodEnabledOr(true)) return false;
+            if (state.sleepRequested() || state.displayOff()) return true;
+            View card = wakeCard(parent);
+            if (card == null || !card.getGlobalVisibleRect(current.expandedControlsBounds)
+                    || current.expandedControlsBounds.isEmpty()) return false;
+            if (hiddenDirty) collect(parent, card);
+            for (Saved saved : hidden.values()) saved.apply();
+            hiddenDirty = false;
+            float alpha = artworkAlpha(card, parent);
+            if (getAlpha() != alpha) setAlpha(alpha);
+            if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
+            return true;
+        }
 
         Backdrop(ViewGroup root) {
             super(root.getContext());
             this.root = new WeakReference<>(root);
+            tracingWake = wakeTraceEnabled(root.getContext());
+            if (tracingWake && module != null)
+                module.mediaWakeTrace("ready version=" + wakeTraceVersion + " root=" + identity(root));
             setWillNotDraw(false);
             returnLayer =
                     new View(root.getContext()) {
@@ -659,6 +1105,9 @@ public final class MediaFullscreenExtras {
 
         @Override
         protected void onDetachedFromWindow() {
+            wakeDecision("detached", 0);
+            wakeLog.close();
+            nativeExpansionChanged(false);
             liveCover.onDetached();
             artworkBlur.detach();
             if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(redraw);
@@ -674,6 +1123,13 @@ public final class MediaFullscreenExtras {
         }
 
         void resetWindow(boolean immediateContrast) {
+            if (wakeDecision("reset=" + immediateContrast, immediateContrast ? 1 : 0)) {
+                StringBuilder callers = new StringBuilder();
+                StackTraceElement[] stack = new Throwable().getStackTrace();
+                for (int i = 1; i < Math.min(7, stack.length); i++)
+                    callers.append(stack[i].getClassName()).append('.').append(stack[i].getMethodName()).append('>');
+                module.mediaWakeTrace("reset-callers=" + callers);
+            }
             liveCover.reset();
             songFade.clear();
             lastLiveVisible = false;
@@ -684,6 +1140,7 @@ public final class MediaFullscreenExtras {
             wakeHoldUntilMs = 0L;
             restore();
             showing = regularPublished = false;
+            coverProgress = 0f;
             current = null;
             bitmap = null;
             candidatesDirty = true;
@@ -728,8 +1185,23 @@ public final class MediaFullscreenExtras {
                     && (inOverlay
                             || (moving.isShown()
                                     && moving.getWindowToken() != null
-                                    && moving.getWindowToken() == parent.getWindowToken()))
+                                    && moving.getWindowToken() == parent.getWindowToken())
+                            || candidate.hasAwakeExpandedControls(parent))
                     && candidate.bitmap() != null;
+        }
+
+        private static boolean hasAwakeExpandedArtwork(ViewGroup parent) {
+            for (Art candidate : art.values())
+                if (candidate.hasAwakeExpandedControls(parent) && candidate.bitmap() != null) return true;
+            return false;
+        }
+
+        private static float artworkProgress(Art candidate, ViewGroup parent) {
+            View moving = candidate.moving();
+            // A hidden presentation carrier can retain a sleep-time zero scale. Visible,
+            // awake expanded controls establish a settled full-player backdrop instead.
+            return moving != null && !moving.isShown() && candidate.hasAwakeExpandedControls(parent)
+                    ? 1f : candidate.progress();
         }
 
         private boolean hooksActive;
@@ -749,9 +1221,13 @@ public final class MediaFullscreenExtras {
                 return;
             }
             if (ambientCollapsed) {
-                if (!nativeAmbientState && !liveCover.ambientHandoff()) {
+                if ((!nativeAmbientState && !liveCover.ambientHandoff())
+                        || hasAwakeExpandedArtwork(parent)) {
                     ambientCollapsed = false;
+                    candidatesDirty = true;
+                    hiddenDirty = true;
                 } else {
+                    wakeDecision("ambient-suppressed", 0);
                     setRuntimeHooksActive(false);
                     updateRegularWidgets(parent);
                     return;
@@ -775,6 +1251,7 @@ public final class MediaFullscreenExtras {
                                     : bitmap;
                 }
                 wasAmbient = true;
+                coverProgress = 1f;
                 detachReturnLayer();
                 for (Art candidate : art.values()) {
                     View framed = candidate.target.get();
@@ -813,8 +1290,9 @@ public final class MediaFullscreenExtras {
                 if (!candidatesDirty && current != null && isUsable(current, parent)) {
                     best = current;
                 } else if (!showing && !candidatesDirty) {
-                    Art recent = lastArt.get();
-                    if (recent != null && isUsable(recent, parent)) candidatesDirty = true;
+                    // The native pager can replace its holder after the first wake draw.
+                    // Do not wait for the retired lastArt to become usable again.
+                    candidatesDirty = shouldRescanArtwork(parent);
                 }
                 if (best == null && (candidatesDirty || showing || current != null)) {
                     float area = 0;
@@ -829,6 +1307,8 @@ public final class MediaFullscreenExtras {
                                         * moving.getHeight()
                                         * moving.getScaleX()
                                         * moving.getScaleY();
+                        if (size <= 0f && candidate.hasAwakeExpandedControls(parent))
+                            size = (float) parent.getWidth() * parent.getHeight();
                         if (size > area) {
                             best = candidate;
                             area = size;
@@ -844,14 +1324,20 @@ public final class MediaFullscreenExtras {
                         boolean settled =
                                 !best.closing
                                         && best.small.get() == null
-                                        && best.progress() >= 0.998f;
+                                        && artworkProgress(best, parent) >= 0.998f;
                         candidatesDirty = !settled;
                     }
                 }
             } else {
+                restoreExpandedAfterSleep = false;
                 candidatesDirty = true;
             }
             if (best == null) {
+                if (fullscreenEnabled && retainWakePresentation(parent)) {
+                    wakeDecision("retained", Math.round(getAlpha() * 4));
+                    return;
+                }
+                wakeDecision("no-candidate", showing ? 1 : 0);
                 if (showing) {
                     liveCover.reset();
                     songFade.clear();
@@ -911,6 +1397,7 @@ public final class MediaFullscreenExtras {
                 boundPage = page;
                 View mediaCard = BlurAppearance.nowBarCardOwner(page);
                 if (mediaCard == null) mediaCard = BlurAppearance.nowBarCardOwner(target);
+                if (mediaCard != null) expandedCard = new WeakReference<>(mediaCard);
                 collect(parent, mediaCard);
                 collect(target, mediaCard);
                 hiddenDirty = true;
@@ -996,7 +1483,8 @@ public final class MediaFullscreenExtras {
             next.set(0, 0, moving.getWidth(), moving.getHeight());
             local.mapRect(next);
             nativeArtBounds.set(next);
-            float p = best.progress();
+            float p = artworkProgress(best, parent);
+            coverProgress = p;
             if (best.closing
                     || best.small.get() != null
                     || best.reveal.running()
@@ -1157,14 +1645,9 @@ public final class MediaFullscreenExtras {
                 if (returnLayer.getVisibility() != VISIBLE) returnLayer.setVisibility(VISIBLE);
             } else detachReturnLayer();
             if (getVisibility() != VISIBLE) setVisibility(VISIBLE);
-            float alpha = 1;
-            for (View v = page;
-                    v != null && v != parent;
-                    v = v.getParent() instanceof View pv ? pv : null) {
-                Saved state = hidden.get(v);
-                alpha *= state != null && state.hideView ? state.alpha : v.getAlpha();
-            }
+            float alpha = artworkAlpha(page, parent);
             if (getAlpha() != alpha) setAlpha(alpha);
+            wakeDecision("selected", System.identityHashCode(best) ^ Math.round(alpha * 4));
             changed |= updateControlsBand(
                     parent, controls, destination, p, alpha, best.closing, compact);
             changed |= updateTopBand(parent, destination, p, alpha, best.closing, compact);
@@ -1174,7 +1657,7 @@ public final class MediaFullscreenExtras {
                             && !compact
                             && !current.closing
                             && current.small.get() == null
-                            && current.progress() >= 0.98f;
+                            && p >= 0.98f;
             boolean closing = current == null || compact || current.closing || current.small.get() != null;
             liveCover.holdVideoRevealDuringPoster(liveExpanded
                     && (best.reveal.hasActiveMask(image) || songFade.running()));
@@ -1633,7 +2116,7 @@ public final class MediaFullscreenExtras {
 
         float coverCorner() {
             return Math.min(destination.width(), destination.height())
-                    * .5f * (1 - current.progress());
+                    * .5f * (1 - coverProgress);
         }
 
         private void ensureArtworkBlurRecorded(ViewGroup parent) {
@@ -1659,6 +2142,10 @@ public final class MediaFullscreenExtras {
 
         @Override
         protected void onDraw(Canvas canvas) {
+            if (tracingWake) {
+                lastWakeRecord = android.os.SystemClock.uptimeMillis();
+                wakeDecision("record", System.identityHashCode(current) ^ Math.round(getAlpha() * 4));
+            }
             float lyricsMix = MediaCoverWakefulness.lyricsBlurAmount();
             if (lyricsMix < 1f && !liveCover.drawAmbient(canvas, root.get(), this)) drawArtwork(canvas);
             if (lyricsMix > 0f) {
@@ -1841,10 +2328,12 @@ public final class MediaFullscreenExtras {
                                                 new View.OnAttachStateChangeListener() {
                                                     public void onViewAttachedToWindow(View v) {
                                                         markCandidatesDirty();
+                                                        wakeSourceEvent(artState, "holder-attached");
                                                         bind(v);
                                                     }
 
                                                     public void onViewDetachedFromWindow(View v) {
+                                                        wakeSourceEvent(artState, "holder-detached");
                                                         markCandidatesDirty();
                                                     }
                                                 });
@@ -1891,8 +2380,13 @@ public final class MediaFullscreenExtras {
     }
 
     private static void applyNativeMediaState(
-            Backdrop backdrop, boolean previous, boolean expanded) {
+            Backdrop backdrop, boolean previous, boolean expanded, boolean ownsWindow) {
         if (backdrop == null) return;
+        if (!ownsWindow && !expanded && backdrop.expandedStateKnown && backdrop.nativeExpanded)
+            return;
+        // An observer whose status view moved to a different AOD window cannot
+        // retire another window's retained expansion ownership.
+        if (ownsWindow) backdrop.nativeExpansionChanged(expanded);
         backdrop.candidatesDirty = true;
         backdrop.hiddenDirty = true;
         if (expanded) {
@@ -1938,10 +2432,10 @@ public final class MediaFullscreenExtras {
                                     targetRoot == null ? null : hosts.get(targetRoot);
                             Backdrop matched = direct == null ? null : direct.get();
                             if (matched != null) {
-                                applyNativeMediaState(matched, previous, expanded);
+                                applyNativeMediaState(matched, previous, expanded, true);
                             } else if (previous != expanded || !expanded) {
                                 for (WeakReference<Backdrop> ref : new ArrayList<>(hosts.values())) {
-                                    applyNativeMediaState(ref.get(), previous, expanded);
+                                    applyNativeMediaState(ref.get(), previous, expanded, false);
                                 }
                             }
                         } catch (ReflectiveOperationException | RuntimeException unavailable) {
@@ -1979,6 +2473,7 @@ public final class MediaFullscreenExtras {
             apply.setAccessible(true);
             module.hook(apply).setId("dressroom-advanced.media-wallpaper-aod")
                     .intercept(chain -> {
+                        Object result = chain.proceed();
                         try {
                             Object target = contract.albumArtParent().get(chain.getThisObject());
                             if (target instanceof View artwork && artwork.isAttachedToWindow()
@@ -1986,14 +2481,24 @@ public final class MediaFullscreenExtras {
                                 WeakReference<Backdrop> ref = hosts.get(root);
                                 Backdrop host = ref == null ? null : ref.get();
                                 if (host != null) {
+                                    Art state = art.get(artwork);
+                                    boolean dozing = Boolean.TRUE.equals(chain.getArg(1));
+                                    host.wakeDecision("native-doze=" + dozing, dozing ? 1 : 0);
+                                    host.sleepChanged(dozing);
+                                    if (state != null)
+                                        state.sleepChanged(dozing, host.showing && host.current == state);
                                     host.hiddenDirty = true;
-                                    host.liveCover.nativeDozeChanged(Boolean.TRUE.equals(chain.getArg(1)));
+                                    host.candidatesDirty = true;
+                                    host.liveCover.nativeDozeChanged(dozing);
+                                    // The native method has now committed its visibility/layout changes.
+                                    // Invalidate the root too: the backdrop may currently be invisible.
+                                    root.invalidate();
                                 }
                             }
                         } catch (ReflectiveOperationException | RuntimeException error) {
                             DressroomModule.note("Media artwork AOD state", error);
                         }
-                        return chain.proceed();
+                        return result;
                     });
             module.deoptimize(apply);
         } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError error) {
@@ -2219,6 +2724,7 @@ public final class MediaFullscreenExtras {
                                                 && RuntimeExtras.enabled(
                                                         page.getContext(), "fullscreenArt")) {
                                             before = target.getParent();
+                                            state.expandedBeforeSleep = false;
                                             state.overlayHost = new WeakReference<>(overlay);
                                             state.startScale = 1;
                                         } else state = null;
@@ -2243,6 +2749,16 @@ public final class MediaFullscreenExtras {
                             chain -> {
                                 boolean animatedFullscreenReturn = false;
                                 try {
+                                    if (chain.getThisObject() instanceof View cardView
+                                            && cardView.getRootView() instanceof ViewGroup root) {
+                                        WeakReference<Backdrop> reference = hosts.get(root);
+                                        Backdrop host = reference == null ? null : reference.get();
+                                        if (host != null) {
+                                            host.nativeExpansionChanged(Boolean.TRUE.equals(chain.getArg(0)));
+                                            if (Boolean.TRUE.equals(chain.getArg(0)))
+                                                host.expandedCard = new WeakReference<>(cardView);
+                                        }
+                                    }
                                     View page =
                                             (View)
                                                     cardContract
@@ -2257,6 +2773,7 @@ public final class MediaFullscreenExtras {
                                         state.returningCard = new WeakReference<>((View) chain.getThisObject());
                                         markCandidatesDirty();
                                         state.closing = Boolean.FALSE.equals(chain.getArg(0));
+                                        if (state.closing) state.expandedBeforeSleep = false;
                                         if (Boolean.TRUE.equals(chain.getArg(0))) {
                                             state.compactCommitted = false;
                                             for (WeakReference<Backdrop> reference :

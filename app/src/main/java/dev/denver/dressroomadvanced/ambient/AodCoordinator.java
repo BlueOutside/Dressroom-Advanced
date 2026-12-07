@@ -65,6 +65,17 @@ final class AodCoordinator {
         return state.snapshot(AodState.UNKNOWN_DISPLAY, false).interactiveOr(true);
     }
 
+    static Boolean powerSaving(Context context) {
+        ensure(context);
+        Backend current = backend;
+        return current == null ? null : current.powerSaving;
+    }
+
+    static Boolean screenOffObservation(String action, Boolean previous) {
+        return Intent.ACTION_SCREEN_OFF.equals(action) ? Boolean.TRUE
+                : Intent.ACTION_SCREEN_ON.equals(action) ? Boolean.FALSE : previous;
+    }
+
     private static synchronized void ensure(Context context) {
         if (backend != null || context == null) return;
         // app_process geometry probes can have a resolver-less synthetic Context.
@@ -121,6 +132,7 @@ final class AodCoordinator {
         final Context context;
         final PowerManager power;
         final DisplayManager displays;
+        volatile Boolean powerSaving;
         final ContentObserver settings = new ContentObserver(Main.handler) {
             @Override public void onChange(boolean selfChange) { readPolicy(); }
         };
@@ -131,9 +143,9 @@ final class AodCoordinator {
         };
         final BroadcastReceiver receiver = new BroadcastReceiver() {
             @Override public void onReceive(Context ctx, Intent intent) {
-                Boolean off = Intent.ACTION_SCREEN_OFF.equals(intent.getAction());
+                String action = intent.getAction();
                 // Never capture video, touch surfaces, or invoke consumers inside a broadcast.
-                Main.handler.post(() -> readPower(off));
+                Main.handler.post(() -> readPower(screenOffObservation(action, state.screenOff())));
             }
         };
 
@@ -157,6 +169,7 @@ final class AodCoordinator {
             try {
                 IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
                 filter.addAction(Intent.ACTION_SCREEN_OFF);
+                filter.addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED);
                 context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
             } catch (RuntimeException unavailable) {
                 DressroomModule.note("Ambient power observations", unavailable);
@@ -181,6 +194,10 @@ final class AodCoordinator {
             Boolean interactive = null;
             try { if (power != null) interactive = power.isInteractive(); }
             catch (RuntimeException ignored) {}
+            Boolean saving = null;
+            try { if (power != null) saving = power.isPowerSaveMode(); }
+            catch (RuntimeException ignored) {}
+            powerSaving = saving;
             changed(state.power(interactive, off));
         }
 
