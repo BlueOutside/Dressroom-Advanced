@@ -40,6 +40,11 @@ Clock-panel row inflation and slider presentation live in `editor/ClockPanelRows
 commit order and Apply/cancel handling. Row callbacks report start/change/stop;
 they do not acquire a second draft or save lifecycle.
 
+`widget/WidgetPanel` renders settings and routes draft updates. Its native sheet
+attachment, early show path and nested-scroll setup live in
+`editor/NativeWidgetPanelHost`, keeping presentation-host discovery out of the
+settings controls. Panel rendering still completes before native attachment.
+
 Start at `DressroomModule.onPackageReady` for process dispatch and editor installation.
 `clock/RuntimeClockHooks` owns provider-side hook setup. Follow the feature helper from
 there, then its binding under `compat/shared` or a version adapter. A provider can be

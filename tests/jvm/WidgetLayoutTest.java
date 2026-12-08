@@ -304,14 +304,14 @@ public final class WidgetLayoutTest {
                     "Structural UI controller lookup must ignore renamed field name");
 
             java.lang.reflect.Method findShow =
-                    WidgetPanel.class.getDeclaredMethod("findShowMethod", Class.class);
+                    NativeWidgetPanelHost.class.getDeclaredMethod("findShowMethod", Class.class);
             findShow.setAccessible(true);
             java.lang.reflect.Method show =
                     (java.lang.reflect.Method) findShow.invoke(null, PanelUiStub.class);
             check(
                     "k".equals(show.getName())
                             && !java.lang.reflect.Modifier.isStatic(show.getModifiers()),
-                    "WidgetPanel.findShowMethod must skip static 10-arg methods");
+                    "NativeWidgetPanelHost.findShowMethod must skip static 10-arg methods");
 
             OneUi9WidgetEditor.recalculate(preview);
             check(
