@@ -5,11 +5,8 @@ import android.app.AlertDialog;
 import android.app.DatePickerDialog;
 import android.app.TimePickerDialog;
 import android.content.Intent;
-import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
@@ -41,7 +38,6 @@ import java.text.DateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -126,8 +122,6 @@ public final class NowBarStudioActivity extends Activity {
         DiyNowBarCard.ACTION_OPEN_EDITOR
     };
 
-    private record AppEntry(String label, String packageName, Drawable icon) {}
-
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private DiyStudioUi ui;
     private FrameLayout rootHost;
@@ -143,13 +137,14 @@ public final class NowBarStudioActivity extends Activity {
     private TextView managerCountLabel;
     private LinearLayout tabBarHost;
     private LinearLayout tabBodyHost;
-    private List<AppEntry> cachedApps;
+    private StudioActionPicker actionPicker;
     private OnBackInvokedCallback backCallback;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         ui = new DiyStudioUi(this);
+        actionPicker = new StudioActionPicker(this, ui, worker);
         if(getIntent().getBooleanExtra("show_status",false))managerTab=3;
         Window window = getWindow();
 
@@ -1702,7 +1697,7 @@ public final class NowBarStudioActivity extends Activity {
                             DiyNowBarCard.ShortcutSlot slot = editingCard.shortcuts.get(slotIndex);
                             switch (which) {
                                 case 0 ->
-                                        showAppPickerDialog(
+                                        actionPicker.showApps(
                                                 app -> {
                                                     slot.action = DiyNowBarCard.ACTION_OPEN_APP;
                                                     slot.target = app.packageName();
@@ -1718,7 +1713,7 @@ public final class NowBarStudioActivity extends Activity {
                                     renderActiveEditorTab();
                                 }
                                 case 2 ->
-                                        promptUrlDialog(
+                                        actionPicker.showUrl(
                                                 slot.target,
                                                 url -> {
                                                     slot.action = DiyNowBarCard.ACTION_OPEN_URL;
@@ -1923,7 +1918,7 @@ public final class NowBarStudioActivity extends Activity {
                                 currentApp,
                                 !editingCard.iconValue.isEmpty(),
                                 () ->
-                                        showAppPickerDialog(
+                                        actionPicker.showApps(
                                                 app -> {
                                                     editingCard.iconType = DiyNowBarCard.ICON_APP;
                                                     editingCard.iconValue = app.packageName();
@@ -2379,7 +2374,7 @@ public final class NowBarStudioActivity extends Activity {
                             summary,
                             currentTarget != null && !currentTarget.isEmpty(),
                             () ->
-                                    showAppPickerDialog(
+                                    actionPicker.showApps(
                                             app -> onAppSelected.accept(app.packageName()))));
         } else if (action == DiyNowBarCard.ACTION_OPEN_URL) {
             group.addView(ui.insetDivider());
@@ -2528,161 +2523,6 @@ public final class NowBarStudioActivity extends Activity {
         row.addView(col1, lp1);
         row.addView(col2, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return row;
-    }
-
-    private void promptUrlDialog(String existing, Consumer<String> onOk) {
-        EditText edit =
-                ui.rawInput(
-                        "https://example.com",
-                        existing,
-                        240,
-                        false,
-                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
-                        null);
-        FrameLayout wrap = new FrameLayout(this);
-        wrap.setPadding(ui.dp(22), ui.dp(12), ui.dp(22), 0);
-        wrap.addView(edit);
-        new AlertDialog.Builder(this)
-                .setTitle(str(R.string.nowbar_enter_url_title))
-                .setView(wrap)
-                .setPositiveButton(
-                        str(R.string.common_save),
-                        (d, which) -> {
-                            String v = edit.getText().toString().trim();
-                            if (!v.isEmpty()) onOk.accept(v);
-                        })
-                .setNegativeButton(str(R.string.common_cancel), null)
-                .show();
-    }
-
-    private void showAppPickerDialog(Consumer<AppEntry> onSelect) {
-        if (cachedApps != null) {
-            presentAppPickerDialog(cachedApps, onSelect);
-            return;
-        }
-        Toast.makeText(this, str(R.string.nowbar_loading_apps), Toast.LENGTH_SHORT).show();
-        worker.execute(
-                () -> {
-                    List<AppEntry> loaded = queryInstalledApps();
-                    runOnUiThread(
-                            () -> {
-                                if (isDestroyed()) return;
-                                cachedApps = loaded;
-                                presentAppPickerDialog(loaded, onSelect);
-                            });
-                });
-    }
-
-    private List<AppEntry> queryInstalledApps() {
-        PackageManager pm = getPackageManager();
-        Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-        List<ResolveInfo> resolved = pm.queryIntentActivities(query, 0);
-        Map<String, AppEntry> dedup = new LinkedHashMap<>();
-        for (ResolveInfo ri : resolved) {
-            if (ri.activityInfo == null) continue;
-            String pkg = ri.activityInfo.packageName;
-            if (pkg == null || dedup.containsKey(pkg)) continue;
-            CharSequence labelCs = ri.loadLabel(pm);
-            String label = labelCs == null ? pkg : labelCs.toString();
-            Drawable icon = null;
-            try {
-                icon = ri.loadIcon(pm);
-            } catch (Throwable ignored) {
-            }
-            dedup.put(pkg, new AppEntry(label, pkg, icon));
-        }
-        List<AppEntry> list = new ArrayList<>(dedup.values());
-        list.sort(Comparator.comparing(e -> e.label().toLowerCase(Locale.ROOT)));
-        return list;
-    }
-
-    private void presentAppPickerDialog(List<AppEntry> apps, Consumer<AppEntry> onSelect) {
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(8));
-
-        EditText search =
-                ui.rawInput(
-                        str(R.string.nowbar_search_apps_hint),
-                        "",
-                        60,
-                        false,
-                        InputType.TYPE_CLASS_TEXT,
-                        null);
-        content.addView(search);
-
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout listLayout = new LinearLayout(this);
-        listLayout.setOrientation(LinearLayout.VERTICAL);
-        scroll.addView(listLayout);
-        content.addView(
-                scroll,
-                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(340)));
-
-        AlertDialog dialog =
-                new AlertDialog.Builder(this)
-                        .setTitle(str(R.string.nowbar_choose_app_title))
-                        .setView(content)
-                        .setNegativeButton(str(R.string.common_cancel), null)
-                        .create();
-
-        Runnable populate =
-                () -> {
-                    listLayout.removeAllViews();
-                    String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-                    for (AppEntry app : apps) {
-                        if (!q.isEmpty()
-                                && !app.label().toLowerCase(Locale.ROOT).contains(q)
-                                && !app.packageName().toLowerCase(Locale.ROOT).contains(q)) {
-                            continue;
-                        }
-                        LinearLayout row = new LinearLayout(this);
-                        row.setOrientation(LinearLayout.HORIZONTAL);
-                        row.setGravity(Gravity.CENTER_VERTICAL);
-                        row.setPadding(ui.dp(6), ui.dp(10), ui.dp(6), ui.dp(10));
-                        row.setBackground(ui.listRowRecoil());
-                        row.setClickable(true);
-                        ui.applyRecoil(row, "sesl_recoil_list_selector", 0.99f);
-                        row.setOnClickListener(
-                                v -> {
-                                    dialog.dismiss();
-                                    onSelect.accept(app);
-                                });
-
-                        ImageView iv = new ImageView(this);
-                        if (app.icon() != null) iv.setImageDrawable(app.icon());
-                        row.addView(iv, new LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)));
-
-                        TextView tv = new TextView(this);
-                        tv.setText(app.label());
-                        tv.setTextColor(ui.primaryText);
-                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-                        tv.setSingleLine(true);
-                        tv.setEllipsize(TextUtils.TruncateAt.END);
-                        LinearLayout.LayoutParams tlp =
-                                new LinearLayout.LayoutParams(
-                                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                        tlp.setMarginStart(ui.dp(12));
-                        row.addView(tv, tlp);
-                        listLayout.addView(row);
-                    }
-                };
-        populate.run();
-        search.addTextChangedListener(
-                new TextWatcher() {
-                    @Override
-                    public void beforeTextChanged(
-                            CharSequence s, int start, int count, int after) {}
-
-                    @Override
-                    public void onTextChanged(CharSequence s, int start, int before, int count) {
-                        populate.run();
-                    }
-
-                    @Override
-                    public void afterTextChanged(Editable s) {}
-                });
-        dialog.show();
     }
 
     private static int parseIntSafe(String raw, int fallback) {

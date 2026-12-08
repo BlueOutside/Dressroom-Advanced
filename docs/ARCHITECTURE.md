@@ -45,6 +45,11 @@ attachment, early show path and nested-scroll setup live in
 `editor/NativeWidgetPanelHost`, keeping presentation-host discovery out of the
 settings controls. Panel rendering still completes before native attachment.
 
+`nowbar/StudioActionPicker` owns Studio's app search/list cache and URL dialog.
+`nowbar/NowBarStudioActivity` keeps the shared worker's lifetime, card edits and
+preview/save handling. Async app discovery still returns on the activity's UI
+thread and checks destruction before presenting a picker.
+
 Start at `DressroomModule.onPackageReady` for process dispatch and editor installation.
 `clock/RuntimeClockHooks` owns provider-side hook setup. Follow the feature helper from
 there, then its binding under `compat/shared` or a version adapter. A provider can be
