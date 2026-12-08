@@ -5,7 +5,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Path;
@@ -14,13 +13,11 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderEffect;
 import android.graphics.Shader;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -42,6 +39,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.WeakHashMap;
+
+import static dev.denver.dressroomadvanced.ClockSecondsTarget.shown;
 
 /**
  * Replaces Samsung's full-screen seconds dashboard on digital lockscreen clocks with an inline
@@ -73,8 +72,6 @@ final class ClockInlineSeconds {
                     "com.samsung.android.uniform.widget.clock.CalendarClockView",
                     "com.samsung.android.uniform.widget.clock.TodaysEventClockView",
                     "com.samsung.android.uniform.widget.clock.DigitalVerticalClockView");
-    private static final String VERTICAL_CLOCK =
-            "com.samsung.android.uniform.widget.clock.DigitalVerticalClockView";
     private static final Set<String> CLOSE_BLOCKERS =
             Set.of(
                     "QUICK_PANEL_EXPANDED",
@@ -1114,7 +1111,7 @@ final class ClockInlineSeconds {
                             else pendingTransfers.remove(nextClock);
                             return;
                         }
-                        Target target = resolveTarget(nextClock, binding);
+                        ClockSecondsTarget target = ClockSecondsTarget.resolve(nextClock, binding);
                         if (target == null) {
                             if (++tries < 20) main.postDelayed(this, 25L);
                             else pendingTransfers.remove(nextClock);
@@ -1205,7 +1202,7 @@ final class ClockInlineSeconds {
         if (activePage == null || activeClock == null) return TapOutcome.PROCEED;
 
         Session existing = sessions.get(activeClock);
-        Target target = resolveTarget(activeClock, binding);
+        ClockSecondsTarget target = ClockSecondsTarget.resolve(activeClock, binding);
         Rect nativeRect = nativePage != null ? null : readContentsRect(activePage, binding);
         boolean hitNative = nativePage != null || nativeRect != null && nativeRect.contains(x, y);
         boolean hitExpanded =
@@ -1214,7 +1211,7 @@ final class ClockInlineSeconds {
                         && !existing.ghostActive
                         && existing.containsScreenPoint(x, y);
         boolean hitTimeGroup =
-                target != null && Session.viewContainsScreenPoint(target.timeGroup, x, y);
+                target != null && Session.viewContainsScreenPoint(target.timeGroup(), x, y);
 
         if (!hitNative && !hitExpanded && !hitTimeGroup) {
             if (existing != null
@@ -1326,102 +1323,6 @@ final class ClockInlineSeconds {
         }
     }
 
-    private record Target(
-            ViewGroup stage,
-            ViewGroup timeGroup,
-            TextView refDigit,
-            TextView refColon,
-            View mmAnchor,
-            boolean vertical,
-            boolean stretched) {}
-
-    private static Target resolveTarget(View clock, ClockSecondsBinding binding) {
-        ClockSecondsBinding.Ids ids = binding.ids(clock);
-        if (ids.timeAreaContainer() == 0) return null;
-        View containerView = clock.findViewById(ids.timeAreaContainer());
-        if (!(containerView instanceof ViewGroup container) || !container.isShown()) return null;
-
-        boolean vertical = VERTICAL_CLOCK.equals(clock.getClass().getName());
-        if (vertical) {
-            ViewGroup stage =
-                    container.getChildCount() > 0
-                                    && container.getChildAt(0) instanceof FrameLayout frame
-                            ? frame
-                            : container;
-            ViewGroup stretchGroup = findGroup(stage, ids.stretchTimeArea());
-            if (shown(stretchGroup)) {
-                TextView ref =
-                        firstShownText(
-                                stretchGroup, ids.stretchMinute1st(), ids.stretchMinute10th());
-                if (ref != null && stretchGroup.getWidth() > 0 && stretchGroup.getHeight() > 0) {
-                    return new Target(stage, stretchGroup, ref, null, ref, true, true);
-                }
-            }
-            ViewGroup normalGroup = findGroup(stage, ids.timeArea());
-            if (shown(normalGroup)) {
-                TextView ref =
-                        firstShownText(
-                                normalGroup, ids.minute1st(), ids.minute10th(), ids.minute());
-                if (ref != null && normalGroup.getWidth() > 0 && normalGroup.getHeight() > 0) {
-                    return new Target(stage, normalGroup, ref, null, ref, true, false);
-                }
-            }
-            return null;
-        }
-
-        ViewGroup stage = container;
-        ViewGroup stretchGroup = findGroup(stage, ids.stretchTimeArea());
-        if (shown(stretchGroup)) {
-            TextView ref =
-                    firstShownText(stretchGroup, ids.stretchMinute1st(), ids.stretchMinute10th());
-            TextView colon = firstShownText(stretchGroup, ids.stretchColon(), ids.colon());
-            if (ref != null && stretchGroup.getWidth() > 0 && stretchGroup.getHeight() > 0) {
-                return new Target(stage, stretchGroup, ref, colon, stretchGroup, false, true);
-            }
-        }
-        ViewGroup normalGroup = findGroup(stage, ids.timeArea());
-        if (shown(normalGroup)) {
-            TextView ref =
-                    firstShownText(
-                            normalGroup,
-                            ids.minute1st(),
-                            ids.minute10th(),
-                            ids.minute(),
-                            ids.hourMin());
-            TextView colon = firstShownText(normalGroup, ids.colon());
-            if (ref != null && normalGroup.getWidth() > 0 && normalGroup.getHeight() > 0) {
-                return new Target(stage, normalGroup, ref, colon, normalGroup, false, false);
-            }
-        }
-        ViewGroup hmGroup = findGroup(stage, ids.timeAreaHourMin());
-        if (shown(hmGroup)) {
-            TextView ref = firstShownText(hmGroup, ids.hourMin());
-            if (ref != null && hmGroup.getWidth() > 0 && hmGroup.getHeight() > 0) {
-                return new Target(stage, hmGroup, ref, null, hmGroup, false, false);
-            }
-        }
-        return null;
-    }
-
-    private static ViewGroup findGroup(View root, int id) {
-        if (root == null || id == 0) return null;
-        View v = root.findViewById(id);
-        return v instanceof ViewGroup group ? group : null;
-    }
-
-    private static boolean shown(View v) {
-        return v != null && v.getVisibility() == View.VISIBLE && v.isShown();
-    }
-
-    private static TextView firstShownText(View root, int... ids) {
-        for (int id : ids) {
-            if (id == 0) continue;
-            View v = root.findViewById(id);
-            if (v instanceof TextView tv && tv.getVisibility() == View.VISIBLE) return tv;
-        }
-        return null;
-    }
-
     /**
      * 1x1 footprint host inside the clock's FrameLayout stage so adding ':SS' never changes the
      * clock's measured width or height by even a single pixel.
@@ -1462,9 +1363,10 @@ final class ClockInlineSeconds {
         final View page;
         final View clock;
         final ClockSecondsBinding binding;
+        final ClockSecondsAppearance appearance;
         final Method getClockGravity;
         final Method isShowDateFirst;
-        Target target;
+        ClockSecondsTarget target;
 
         final ZeroFootprintHost host;
         final LinearLayout secRow;
@@ -1497,33 +1399,12 @@ final class ClockInlineSeconds {
         float animatingTarget = Float.NaN;
         ValueAnimator ghostAnimator;
         ValueAnimator mediaFollowAnimator;
-        private record FontSig(
-                Typeface typeface,
-                Object fixedTypeface,
-                int fixedFontType,
-                float textSize,
-                String axes,
-                boolean variableClockFont) {}
-
         ClockSecondsLayout.Plan plan;
-        FontSig lastDigitSig;
-        FontSig lastColonSig;
         String lastTimeGroupSignature;
         boolean hasInitialSecondsText;
         boolean fontPreDrawPending;
         float lastSigmaX;
         float lastSigmaY;
-        ColorStateList lastRefColors;
-        boolean lastRefPathMode;
-        int lastRefPathColor;
-        Shader lastRefShader;
-        boolean lastContrastOverride;
-        boolean colorsInitialized;
-        float lastShadowRadius = Float.NaN;
-        float lastShadowDx;
-        float lastShadowDy;
-        int lastShadowColor;
-        boolean lastShadowContrast;
         float lastPlanHmL = Float.NaN;
         float lastPlanHmT;
         float lastPlanHmR;
@@ -1554,7 +1435,7 @@ final class ClockInlineSeconds {
                 View page,
                 View clock,
                 ClockSecondsBinding binding,
-                Target target,
+                ClockSecondsTarget target,
                 Method getClockGravity,
                 Method isShowDateFirst)
                 throws ReflectiveOperationException {
@@ -1576,10 +1457,12 @@ final class ClockInlineSeconds {
             this.maxSlidePx = 26f * density;
             this.verticalGapPx = 6f * density;
 
-            boolean useGlyphClass = binding.glyphTextClass.isInstance(target.refDigit);
+            boolean useGlyphClass = binding.glyphTextClass.isInstance(target.refDigit());
             this.colonView = createText(ctx, useGlyphClass);
             this.sec10View = createText(ctx, useGlyphClass);
             this.sec1View = createText(ctx, useGlyphClass);
+            this.appearance = new ClockSecondsAppearance(
+                    binding, clock, colonView, sec10View, sec1View);
 
             this.secRow = new LinearLayout(ctx);
             this.secRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -1625,12 +1508,12 @@ final class ClockInlineSeconds {
             return tv;
         }
 
-        boolean matches(Target next) {
-            return target.stage == next.stage
-                    && target.timeGroup == next.timeGroup
-                    && target.vertical == next.vertical
-                    && binding.glyphTextClass.isInstance(target.refDigit)
-                            == binding.glyphTextClass.isInstance(next.refDigit);
+        boolean matches(ClockSecondsTarget next) {
+            return target.stage() == next.stage()
+                    && target.timeGroup() == next.timeGroup()
+                    && target.vertical() == next.vertical()
+                    && binding.glyphTextClass.isInstance(target.refDigit())
+                            == binding.glyphTextClass.isInstance(next.refDigit());
         }
 
         boolean isOpenOrOpening() {
@@ -1663,25 +1546,24 @@ final class ClockInlineSeconds {
         }
 
         void openWithAutoClose(long delayMs) {
-            Target fresh = resolveTarget(clock, binding);
+            ClockSecondsTarget fresh = ClockSecondsTarget.resolve(clock, binding);
             if (fresh == null) return;
             target = fresh;
             if (host.getParent() == null) {
-                relaxAncestorClipping(target.stage, clock.getRootView());
+                relaxAncestorClipping(target.stage(), clock.getRootView());
                 captureBaseline();
-                target.stage.addView(
+                target.stage().addView(
                         host,
                         new FrameLayout.LayoutParams(1, 1, Gravity.TOP | Gravity.LEFT));
-                target.timeGroup.addOnLayoutChangeListener(layoutWatcher);
+                target.timeGroup().addOnLayoutChangeListener(layoutWatcher);
             }
             host.setVisibility(View.VISIBLE);
             hasInitialSecondsText = false;
-            colorsInitialized = false;
-            lastShadowRadius = Float.NaN;
+            appearance.invalidateReference();
             lastPlanHmL = Float.NaN;
             syncStyleAndText(true);
             measureSecondsAndBuildPlan(true);
-            lastTimeGroupSignature = computeTimeGroupSignature(target.timeGroup);
+            lastTimeGroupSignature = computeTimeGroupSignature(target.timeGroup());
 
             targetOpen = true;
             scheduleSecondTicks();
@@ -1773,7 +1655,7 @@ final class ClockInlineSeconds {
             LockscreenFrameBoost.pulse(clock);
             LockscreenFrameBoost.pulse(host);
             if (ensureTarget() == null) return;
-            if (didFontSignatureChange() || !hasInitialSecondsText) {
+            if (appearance.fontChanged(target) || !hasInitialSecondsText) {
                 syncStyleAndText(true);
                 measureSecondsAndBuildPlan(true);
             } else {
@@ -1811,7 +1693,7 @@ final class ClockInlineSeconds {
 
         void onClockBlurModeChanged() {
             if (ghostActive || progress <= 0f || host.getParent() == null) return;
-            colorsInitialized = false;
+            appearance.invalidateColors();
             syncColorsFromRef();
             if (isClockGlassBlurActive()) {
                 updateSecondsSemBlur(ClockSecondsLayout.revealAlpha(progress));
@@ -1826,7 +1708,7 @@ final class ClockInlineSeconds {
             LockscreenFrameBoost.pulse(clock);
             LockscreenFrameBoost.pulse(host);
             if (ensureTarget() == null) return;
-            if (didFontSignatureChange() || !hasInitialSecondsText) {
+            if (appearance.fontChanged(target) || !hasInitialSecondsText) {
                 syncStyleAndText(true);
                 measureSecondsAndBuildPlan(true);
                 applyFrame(progress, false);
@@ -1839,123 +1721,52 @@ final class ClockInlineSeconds {
             }
         }
 
-        private Target ensureTarget() {
+        private ClockSecondsTarget ensureTarget() {
             if (target != null
-                    && target.stage.isAttachedToWindow()
-                    && shown(target.timeGroup)
-                    && target.refDigit.getVisibility() == View.VISIBLE
-                    && target.timeGroup.getWidth() > 0
-                    && target.timeGroup.getHeight() > 0) {
+                    && target.stage().isAttachedToWindow()
+                    && shown(target.timeGroup())
+                    && target.refDigit().getVisibility() == View.VISIBLE
+                    && target.timeGroup().getWidth() > 0
+                    && target.timeGroup().getHeight() > 0) {
                 return target;
             }
-            Target fresh = resolveTarget(clock, binding);
+            ClockSecondsTarget fresh = ClockSecondsTarget.resolve(clock, binding);
             if (fresh != null) updateTargetIfChanged(fresh);
             return fresh;
         }
 
-        private void updateTargetIfChanged(Target fresh) {
-            if (fresh.timeGroup != target.timeGroup) {
+        private void updateTargetIfChanged(ClockSecondsTarget fresh) {
+            if (fresh.timeGroup() != target.timeGroup()) {
                 restoreTimeGroupBaseline();
-                target.timeGroup.removeOnLayoutChangeListener(layoutWatcher);
+                target.timeGroup().removeOnLayoutChangeListener(layoutWatcher);
                 target = fresh;
                 captureBaseline();
-                target.timeGroup.addOnLayoutChangeListener(layoutWatcher);
+                target.timeGroup().addOnLayoutChangeListener(layoutWatcher);
                 lastPlanHmL = Float.NaN;
                 lastTimeGroupSignature = null;
-                colorsInitialized = false;
-                lastShadowRadius = Float.NaN;
-            } else if (fresh.refDigit != target.refDigit || fresh.refColon != target.refColon) {
+                appearance.invalidateReference();
+            } else if (fresh.refDigit() != target.refDigit() || fresh.refColon() != target.refColon()) {
                 target = fresh;
-                colorsInitialized = false;
-                lastShadowRadius = Float.NaN;
+                appearance.invalidateReference();
             } else {
                 target = fresh;
             }
         }
 
-        private boolean didFontSignatureChange() {
-            TextView ref = target.refDigit;
-            if (ref == null) return false;
-            TextView colonRef = target.refColon != null ? target.refColon : ref;
-            return !readFontSig(ref).equals(lastDigitSig)
-                    || !readFontSig(colonRef).equals(lastColonSig);
-        }
-
-        private FontSig readFontSig(TextView tv) {
-            return new FontSig(
-                    tv.getTypeface(),
-                    readFixedTypeface(tv),
-                    readFixedFontType(tv),
-                    tv.getTextSize(),
-                    readRefAxes(tv),
-                    readVariableClockFont(tv));
-        }
-
-        private boolean readVariableClockFont(TextView tv) {
-            try {
-                if (binding.isVariableClockFont != null
-                        && binding.isVariableClockFont.getDeclaringClass().isInstance(tv)) {
-                    return binding.isVariableClockFont.getBoolean(tv);
-                }
-            } catch (IllegalAccessException | RuntimeException ignored) {
-            }
-            return false;
-        }
-
-        private void writeVariableClockFont(TextView tv, boolean enabled) {
-            try {
-                if (binding.setVariableClockFont != null
-                        && binding.setVariableClockFont.getDeclaringClass().isInstance(tv)) {
-                    binding.setVariableClockFont.invoke(tv, enabled);
-                }
-            } catch (ReflectiveOperationException | RuntimeException ignored) {
-            }
-        }
-
-        private Object readFixedTypeface(TextView tv) {
-            try {
-                if (binding.glyphTextClass.isInstance(tv)) {
-                    return binding.glyphFont.fixed().get(tv);
-                }
-            } catch (IllegalAccessException | RuntimeException ignored) {
-            }
-            return null;
-        }
-
-        private int readFixedFontType(TextView tv) {
-            try {
-                if (binding.glyphTextClass.isInstance(tv)) {
-                    return binding.glyphFont.fontType().getInt(tv);
-                }
-            } catch (IllegalAccessException | RuntimeException ignored) {
-            }
-            return 0;
-        }
-
-        private String readRefAxes(TextView ref) {
-            try {
-                if (binding.glyphTextClass.isInstance(ref)) {
-                    return (String) binding.glyphFont.variation().get(ref);
-                }
-            } catch (IllegalAccessException | RuntimeException ignored) {
-            }
-            return Build.VERSION.SDK_INT >= 26 ? ref.getFontVariationSettings() : null;
-        }
-
         void reapplyTransforms() {
             if (plan == null || ghostActive || progress <= 0f) return;
-            target.timeGroup.setPivotX(0f);
-            target.timeGroup.setPivotY(0f);
+            target.timeGroup().setPivotX(0f);
+            target.timeGroup().setPivotY(0f);
             float sx = ClockSecondsLayout.scaleAt(plan, progress);
             float sy = ClockSecondsLayout.scaleYAt(plan, progress);
-            target.timeGroup.setScaleX(baseScaleX * sx);
-            target.timeGroup.setScaleY(baseScaleY * sy);
-            target.timeGroup.setTranslationX(
+            target.timeGroup().setScaleX(baseScaleX * sx);
+            target.timeGroup().setScaleY(baseScaleY * sy);
+            target.timeGroup().setTranslationX(
                     ClockSecondsLayout.timeGroupTx(
-                            plan, progress, target.timeGroup.getLeft(), baseTx));
-            target.timeGroup.setTranslationY(
+                            plan, progress, target.timeGroup().getLeft(), baseTx));
+            target.timeGroup().setTranslationY(
                     ClockSecondsLayout.timeGroupTy(
-                            plan, progress, target.timeGroup.getTop(), baseTy));
+                            plan, progress, target.timeGroup().getTop(), baseTy));
         }
 
         void onClockTimeChanged() {
@@ -1966,7 +1777,7 @@ final class ClockInlineSeconds {
                 schedulePreDrawRefresh();
                 return;
             }
-            String sig = computeTimeGroupSignature(target.timeGroup);
+            String sig = computeTimeGroupSignature(target.timeGroup());
             if (!Objects.equals(sig, lastTimeGroupSignature)) {
                 lastTimeGroupSignature = sig;
                 schedulePreDrawRefresh();
@@ -2025,16 +1836,16 @@ final class ClockInlineSeconds {
                 close(false);
                 return;
             }
-            Target fresh = resolveTarget(clock, binding);
+            ClockSecondsTarget fresh = ClockSecondsTarget.resolve(clock, binding);
             if (fresh == null) {
                 close(false);
                 return;
             }
             updateTargetIfChanged(fresh);
-            primeGroupGlyphs(target.timeGroup);
+            primeGroupGlyphs(target.timeGroup());
             syncStyleAndText(true);
             measureSecondsAndBuildPlan(true);
-            lastTimeGroupSignature = computeTimeGroupSignature(target.timeGroup);
+            lastTimeGroupSignature = computeTimeGroupSignature(target.timeGroup());
             applyFrame(progress, false);
         }
 
@@ -2065,129 +1876,35 @@ final class ClockInlineSeconds {
         }
 
         void syncColorsFromRef() {
-            TextView ref = target.refDigit;
-            if (ref == null) return;
-            ColorStateList refColors = ref.getTextColors();
-            boolean refPathMode = false;
-            int refPathColor = ref.getCurrentTextColor();
-            try {
-                if (binding.pathMode != null
-                        && binding.pathTextColor != null
-                        && binding.pathMode.getDeclaringClass().isInstance(ref)) {
-                    refPathMode = binding.pathMode.getBoolean(ref);
-                    refPathColor = binding.pathTextColor.getInt(ref);
-                }
-            } catch (IllegalAccessException ignored) {
-            }
-            Shader refShader = refPathMode ? null : ref.getPaint().getShader();
-            boolean anyContrast =
-                    MediaClockContrast.overridesDraw(colonView)
-                            || MediaClockContrast.overridesDraw(sec10View)
-                            || MediaClockContrast.overridesDraw(sec1View);
-            if (colorsInitialized
-                    && !anyContrast
-                    && !lastContrastOverride
-                    && refColors == lastRefColors
-                    && refPathMode == lastRefPathMode
-                    && refPathColor == lastRefPathColor
-                    && refShader == lastRefShader) {
-                return;
-            }
-            ColorStateList effectiveColors = refColors;
-            if (refPathMode) {
-                int pathRgb = refPathColor & 0x00ffffff;
-                if (effectiveColors == null
-                        || (effectiveColors.getDefaultColor() & 0x00ffffff) != pathRgb) {
-                    effectiveColors = ColorStateList.valueOf(0xff000000 | pathRgb);
-                }
-            }
-
-            for (TextView dest : new TextView[] {colonView, sec10View, sec1View}) {
-                boolean contrastActive = MediaClockContrast.overridesDraw(dest);
-                try {
-                    if (binding.pathMode != null
-                            && binding.pathTextColor != null
-                            && binding.pathMode.getDeclaringClass().isInstance(dest)) {
-                        if (!contrastActive && effectiveColors != null) {
-                            binding.pathMode.setBoolean(dest, false);
-                            dest.setTextColor(effectiveColors);
-                        }
-                        binding.pathMode.setBoolean(dest, refPathMode);
-                        binding.pathTextColor.setInt(dest, refPathColor);
-                    } else if (!contrastActive && effectiveColors != null) {
-                        dest.setTextColor(effectiveColors);
-                    }
-                } catch (IllegalAccessException ignored) {
-                    if (!contrastActive && effectiveColors != null) {
-                        dest.setTextColor(effectiveColors);
-                    }
-                }
-                if (!contrastActive) {
-                    dest.getPaint().setShader(refShader);
-                }
-                dest.invalidate();
-            }
-            lastRefColors = refColors;
-            lastRefPathMode = refPathMode;
-            lastRefPathColor = refPathColor;
-            lastRefShader = refShader;
-            lastContrastOverride = anyContrast;
-            colorsInitialized = true;
+            appearance.syncColors(target);
         }
 
         void syncShadowsFromRef() {
-            TextView ref = target.refDigit;
-            if (ref == null) return;
-            float radius = ref.getShadowRadius();
-            float dx = ref.getShadowDx();
-            float dy = ref.getShadowDy();
-            int color = ref.getShadowColor();
-            boolean anyContrast =
-                    MediaClockContrast.overridesDraw(colonView)
-                            || MediaClockContrast.overridesDraw(sec10View)
-                            || MediaClockContrast.overridesDraw(sec1View);
-            if (!anyContrast
-                    && !lastShadowContrast
-                    && Float.compare(radius, lastShadowRadius) == 0
-                    && Float.compare(dx, lastShadowDx) == 0
-                    && Float.compare(dy, lastShadowDy) == 0
-                    && color == lastShadowColor) {
-                return;
-            }
-            for (TextView dest : new TextView[] {colonView, sec10View, sec1View}) {
-                if (!MediaClockContrast.overridesDraw(dest)) {
-                    dest.setShadowLayer(radius, dx, dy, color);
-                }
-            }
-            lastShadowRadius = radius;
-            lastShadowDx = dx;
-            lastShadowDy = dy;
-            lastShadowColor = color;
-            lastShadowContrast = anyContrast;
+            appearance.syncShadows(target);
         }
 
         private void captureBaseline() {
             if (Build.VERSION.SDK_INT >= 28) {
-                basePivotSet = target.timeGroup.isPivotSet();
+                basePivotSet = target.timeGroup().isPivotSet();
             }
-            basePivotX = target.timeGroup.getPivotX();
-            basePivotY = target.timeGroup.getPivotY();
-            baseScaleX = target.timeGroup.getScaleX();
-            baseScaleY = target.timeGroup.getScaleY();
-            baseTx = target.timeGroup.getTranslationX();
-            baseTy = target.timeGroup.getTranslationY();
+            basePivotX = target.timeGroup().getPivotX();
+            basePivotY = target.timeGroup().getPivotY();
+            baseScaleX = target.timeGroup().getScaleX();
+            baseScaleY = target.timeGroup().getScaleY();
+            baseTx = target.timeGroup().getTranslationX();
+            baseTy = target.timeGroup().getTranslationY();
         }
 
         private void restoreTimeGroupBaseline() {
-            target.timeGroup.setScaleX(baseScaleX);
-            target.timeGroup.setScaleY(baseScaleY);
-            target.timeGroup.setTranslationX(baseTx);
-            target.timeGroup.setTranslationY(baseTy);
+            target.timeGroup().setScaleX(baseScaleX);
+            target.timeGroup().setScaleY(baseScaleY);
+            target.timeGroup().setTranslationX(baseTx);
+            target.timeGroup().setTranslationY(baseTy);
             if (Build.VERSION.SDK_INT >= 28 && !basePivotSet) {
-                target.timeGroup.resetPivot();
+                target.timeGroup().resetPivot();
             } else {
-                target.timeGroup.setPivotX(basePivotX);
-                target.timeGroup.setPivotY(basePivotY);
+                target.timeGroup().setPivotX(basePivotX);
+                target.timeGroup().setPivotY(basePivotY);
             }
         }
 
@@ -2228,7 +1945,7 @@ final class ClockInlineSeconds {
             secRow.setRenderEffect(null);
             lastSigmaX = 0f;
             lastSigmaY = 0f;
-            target.timeGroup.removeOnLayoutChangeListener(layoutWatcher);
+            target.timeGroup().removeOnLayoutChangeListener(layoutWatcher);
             restoreTimeGroupBaseline();
             if (host.getParent() instanceof ViewGroup parent) {
                 parent.removeView(host);
@@ -2445,8 +2162,8 @@ final class ClockInlineSeconds {
 
         private boolean updateSecondsText(boolean force) {
             String colonStr = ":";
-            if (target.refColon != null) {
-                CharSequence existing = target.refColon.getText();
+            if (target.refColon() != null) {
+                CharSequence existing = target.refColon().getText();
                 if (existing != null && existing.length() > 0) colonStr = existing.toString();
             }
             int sec = Calendar.getInstance().get(Calendar.SECOND);
@@ -2473,26 +2190,25 @@ final class ClockInlineSeconds {
         }
 
         private void syncStyleAndText(boolean syncColorsAndShadows) {
-            TextView ref = target.refDigit;
-            TextView colonRef = target.refColon != null ? target.refColon : ref;
+            TextView ref = target.refDigit();
+            TextView colonRef = target.refColon() != null ? target.refColon() : ref;
             float digitSize =
-                    target.vertical
+                    target.vertical()
                             ? Math.max(22f * density, ref.getTextSize() * 0.44f)
                             : ref.getTextSize();
-            float colonSize = target.vertical ? digitSize : colonRef.getTextSize();
-            int digitBottomPad = target.vertical ? 0 : ref.getPaddingBottom();
-            int colonBottomPad = target.vertical ? 0 : colonRef.getPaddingBottom();
+            float colonSize = target.vertical() ? digitSize : colonRef.getTextSize();
+            int digitBottomPad = target.vertical() ? 0 : ref.getPaddingBottom();
+            int colonBottomPad = target.vertical() ? 0 : colonRef.getPaddingBottom();
 
             boolean colonStyleChanged =
-                    copyGlyphFontAndSize(
-                            colonRef, colonView, colonSize, colonBottomPad, target.vertical);
+                    appearance.copyGlyphFontAndSize(
+                            colonRef, colonView, colonSize, colonBottomPad, target.vertical());
             boolean s10StyleChanged =
-                    copyGlyphFontAndSize(
-                            ref, sec10View, digitSize, digitBottomPad, target.vertical);
+                    appearance.copyGlyphFontAndSize(
+                            ref, sec10View, digitSize, digitBottomPad, target.vertical());
             boolean s1StyleChanged =
-                    copyGlyphFontAndSize(ref, sec1View, digitSize, digitBottomPad, target.vertical);
-            lastDigitSig = readFontSig(ref);
-            lastColonSig = readFontSig(colonRef);
+                    appearance.copyGlyphFontAndSize(ref, sec1View, digitSize, digitBottomPad, target.vertical());
+            appearance.rememberFonts(ref, colonRef);
 
             if (syncColorsAndShadows) {
                 syncColorsFromRef();
@@ -2507,8 +2223,8 @@ final class ClockInlineSeconds {
         private void updateSecondsTextWithStyle(
                 boolean force, boolean colonDirty, boolean s10Dirty, boolean s1Dirty) {
             String colonStr = ":";
-            if (target.refColon != null) {
-                CharSequence existing = target.refColon.getText();
+            if (target.refColon() != null) {
+                CharSequence existing = target.refColon().getText();
                 if (existing != null && existing.length() > 0) colonStr = existing.toString();
             }
             int sec = Calendar.getInstance().get(Calendar.SECOND);
@@ -2526,103 +2242,9 @@ final class ClockInlineSeconds {
             }
         }
 
-        private boolean copyGlyphFontAndSize(
-                TextView source,
-                TextView dest,
-                float textSizePx,
-                int bottomPad,
-                boolean compactVertical) {
-            int padL = source.getPaddingLeft();
-            int padT = source.getPaddingTop();
-            int padR = source.getPaddingRight();
-            boolean padChanged =
-                    dest.getPaddingLeft() != padL
-                            || dest.getPaddingTop() != padT
-                            || dest.getPaddingRight() != padR
-                            || dest.getPaddingBottom() != bottomPad;
-            if (padChanged) {
-                dest.setPadding(padL, padT, padR, bottomPad);
-            }
-            Typeface prevTf = dest.getTypeface();
-            Object prevFixedTf = readFixedTypeface(dest);
-            int prevFixedType = readFixedFontType(dest);
-            String prevAxes = readRefAxes(dest);
-            boolean prevVarFont = readVariableClockFont(dest);
-            float prevSize = dest.getTextSize();
-
-            try {
-                if (binding.glyphTextClass.isInstance(source)
-                        && binding.glyphTextClass.isInstance(dest)) {
-                    int orig = binding.originalFontType.getInt(source);
-                    if (binding.originalFontType.getInt(dest) != orig) {
-                        binding.originalFontType.setInt(dest, orig);
-                    }
-                    Object fixedTypeface = binding.glyphFont.fixed().get(source);
-                    int fixedType = binding.glyphFont.fontType().getInt(source);
-                    String axes = (String) binding.glyphFont.variation().get(source);
-                    boolean srcVarFont = readVariableClockFont(source);
-                    if (fixedTypeface instanceof Typeface srcFixedTf) {
-                        Typeface targetTf =
-                                compactVertical
-                                        ? VariableFonts.compactTypeface(clock, srcFixedTf)
-                                        : srcFixedTf;
-                        if (binding.glyphFont.fixed().get(dest) != targetTf
-                                || dest.getTypeface() != targetTf) {
-                            binding.glyphFont.fixed().set(dest, targetTf);
-                            binding.glyphFont.fontType().setInt(dest, fixedType);
-                            binding.glyphFont.variation().set(dest, null);
-                            binding.glyphFont.update().invoke(dest);
-                        }
-                        if (readVariableClockFont(dest) != srcVarFont) {
-                            writeVariableClockFont(dest, srcVarFont);
-                        }
-                    } else if (fixedType > 0) {
-                        int mappedType =
-                                compactVertical
-                                        ? ClockSecondsLayout.compactVerticalFontType(fixedType)
-                                        : fixedType;
-                        String mappedAxes =
-                                compactVertical ? ClockSecondsLayout.stripStretchAxis(axes) : axes;
-                        binding.glyphFont.fix().invoke(dest, mappedType, mappedAxes);
-                    } else {
-                        if (dest.getTypeface() != source.getTypeface()) {
-                            dest.setTypeface(source.getTypeface());
-                            binding.glyphFont.update().invoke(dest);
-                        }
-                        if (readVariableClockFont(dest) != srcVarFont) {
-                            writeVariableClockFont(dest, srcVarFont);
-                        }
-                    }
-                } else {
-                    if (dest.getTypeface() != source.getTypeface()) {
-                        dest.setTypeface(source.getTypeface());
-                    }
-                    if (Build.VERSION.SDK_INT >= 26) {
-                        String srcVar = source.getFontVariationSettings();
-                        if (!Objects.equals(dest.getFontVariationSettings(), srcVar)) {
-                            dest.setFontVariationSettings(srcVar);
-                        }
-                    }
-                }
-            } catch (ReflectiveOperationException | RuntimeException error) {
-                dest.setTypeface(source.getTypeface());
-            }
-
-            if (Float.compare(dest.getTextSize(), textSizePx) != 0) {
-                dest.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSizePx);
-            }
-            return padChanged
-                    || dest.getTypeface() != prevTf
-                    || readFixedTypeface(dest) != prevFixedTf
-                    || readFixedFontType(dest) != prevFixedType
-                    || !Objects.equals(readRefAxes(dest), prevAxes)
-                    || readVariableClockFont(dest) != prevVarFont
-                    || Float.compare(dest.getTextSize(), prevSize) != 0;
-        }
-
         private void measureSecondsAndBuildPlan(boolean secDirty) {
             int rowVGravity = Gravity.TOP;
-            if (!target.vertical && target.timeGroup instanceof LinearLayout groupLayout) {
+            if (!target.vertical() && target.timeGroup() instanceof LinearLayout groupLayout) {
                 int vg = groupLayout.getGravity() & Gravity.VERTICAL_GRAVITY_MASK;
                 if (vg == Gravity.BOTTOM || vg == Gravity.CENTER_VERTICAL || vg == Gravity.TOP) {
                     rowVGravity = vg;
@@ -2648,10 +2270,10 @@ final class ClockInlineSeconds {
                 measureSecondsAndBuildPlan(true);
                 return true;
             }
-            RectF hmStage = unscaledBoundsInStage(target.timeGroup, target.stage);
-            RectF mmStage = unscaledBoundsInStage(target.mmAnchor, target.stage);
+            RectF hmStage = unscaledBoundsInStage(target.timeGroup(), target.stage());
+            RectF mmStage = unscaledBoundsInStage(target.mmAnchor(), target.stage());
             Matrix stageGlobal = new Matrix();
-            target.stage.transformMatrixToGlobal(stageGlobal);
+            target.stage().transformMatrixToGlobal(stageGlobal);
             float[] pts = {hmStage.left, hmStage.top, hmStage.right, hmStage.bottom};
             stageGlobal.mapPoints(pts);
             float hmWinLeft = Math.min(pts[0], pts[2]);
@@ -2710,10 +2332,10 @@ final class ClockInlineSeconds {
         }
 
         private void rebuildPlanFromCurrentGeometry() {
-            RectF hmStage = unscaledBoundsInStage(target.timeGroup, target.stage);
-            RectF mmStage = unscaledBoundsInStage(target.mmAnchor, target.stage);
+            RectF hmStage = unscaledBoundsInStage(target.timeGroup(), target.stage());
+            RectF mmStage = unscaledBoundsInStage(target.mmAnchor(), target.stage());
             Matrix stageGlobal = new Matrix();
-            target.stage.transformMatrixToGlobal(stageGlobal);
+            target.stage().transformMatrixToGlobal(stageGlobal);
             float[] pts = {hmStage.left, hmStage.top, hmStage.right, hmStage.bottom};
             stageGlobal.mapPoints(pts);
             float hmWinLeft = Math.min(pts[0], pts[2]);
@@ -2743,12 +2365,12 @@ final class ClockInlineSeconds {
                 boolean dateAbove) {
             float secContentW = Math.max(1f, secRow.getMeasuredWidth() - 2f * padX);
             float secContentH = Math.max(1f, secRow.getMeasuredHeight() - 2f * padY);
-            RectF refStage = unscaledBoundsInStage(target.refDigit, target.stage);
+            RectF refStage = unscaledBoundsInStage(target.refDigit(), target.stage());
 
-            float gap = target.vertical ? verticalGapPx : 0f;
+            float gap = target.vertical() ? verticalGapPx : 0f;
             secBaseX = mmStage.right + gap - padX;
-            if (target.vertical) {
-                float refInkBottom = refStage.bottom - target.refDigit.getPaddingBottom();
+            if (target.vertical()) {
+                float refInkBottom = refStage.bottom - target.refDigit().getPaddingBottom();
                 secBaseY = refInkBottom - secContentH - padY;
             } else {
                 int digitTopInRow = sec10View.getMeasuredHeight() > 0 ? sec10View.getTop() : padY;
@@ -2839,21 +2461,21 @@ final class ClockInlineSeconds {
             progress = Math.max(0f, Math.min(1f, nextProgress));
             if (plan == null || ghostActive) return;
 
-            target.timeGroup.setPivotX(0f);
-            target.timeGroup.setPivotY(0f);
+            target.timeGroup().setPivotX(0f);
+            target.timeGroup().setPivotY(0f);
             host.setPivotX(0f);
             host.setPivotY(0f);
 
             float sx = ClockSecondsLayout.scaleAt(plan, progress);
             float sy = ClockSecondsLayout.scaleYAt(plan, progress);
-            target.timeGroup.setScaleX(baseScaleX * sx);
-            target.timeGroup.setScaleY(baseScaleY * sy);
-            target.timeGroup.setTranslationX(
+            target.timeGroup().setScaleX(baseScaleX * sx);
+            target.timeGroup().setScaleY(baseScaleY * sy);
+            target.timeGroup().setTranslationX(
                     ClockSecondsLayout.timeGroupTx(
-                            plan, progress, target.timeGroup.getLeft(), baseTx));
-            target.timeGroup.setTranslationY(
+                            plan, progress, target.timeGroup().getLeft(), baseTx));
+            target.timeGroup().setTranslationY(
                     ClockSecondsLayout.timeGroupTy(
-                            plan, progress, target.timeGroup.getTop(), baseTy));
+                            plan, progress, target.timeGroup().getTop(), baseTy));
 
             host.setScaleX(sx);
             host.setScaleY(sy);
@@ -3088,7 +2710,7 @@ final class ClockInlineSeconds {
         }
 
         boolean containsScreenPoint(int x, int y) {
-            return viewContainsScreenPoint(target.timeGroup, x, y)
+            return viewContainsScreenPoint(target.timeGroup(), x, y)
                     || viewContainsScreenPoint(secRow, x, y);
         }
 

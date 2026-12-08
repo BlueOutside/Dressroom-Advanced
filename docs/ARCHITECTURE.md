@@ -48,6 +48,14 @@ owns diagnostic build gating, trace budgets, delayed checkpoints and read-only v
 inspection. The renderer supplies its snapshot through a narrow callback; the
 diagnostic helper does not receive access to private artwork or host internals.
 
+For inline seconds, `clock/ClockInlineSeconds` owns hook installation, session
+lifetime, ticking and animation/handoff timing. `clock/ClockSecondsTarget` selects
+the active native glyphs and their layout owners in the existing preference order.
+`clock/ClockSecondsAppearance` copies fonts, colors and shadows and owns their
+comparison caches. It receives the session's current target on each sync, so it
+cannot retain an outdated target after Samsung replaces its clock views.
+`clock/ClockSecondsLayout` remains responsible for the geometry calculations.
+
 Extract helpers around one owned responsibility. Keep native callback ordering,
 saved preference keys and hook IDs stable during cleanup. Moving a method is not a
 reason to add another cache, retry loop or animation owner.
