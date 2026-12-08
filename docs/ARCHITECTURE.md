@@ -84,6 +84,20 @@ reason to add another cache, retry loop or animation owner.
 
 ## Updates and the dev build warning
 
+`UpdateActivity` uses the same root-first installation path after downloading and
+after restoring a ready APK across activity recreation. A saved request already
+waiting for Android's installer remains there. Installed-version checks run again
+when queued install work starts, so a preceding activity's completed update does
+not start another installation. Root check/install failures log bounded command
+output before falling back to Android's installer.
+The root shell's streamed APK command places `--` before the `-` stdin path:
+Samsung's package shell otherwise interprets that path as an unknown option.
+
+Post-update process reloads accept official `X.Y.Z` and `X.Y.Z-dev.N` versions
+(positive, non-padded dev counters). Local diagnostic suffixes remain excluded.
+Reloads still deduplicate against the package's last update time and retry failed
+restarts when Studio opens; root installation and host reloads are separate steps.
+
 `UpdatePrompt` shows the in-app update dialog in the editor once the host activity has window
 focus, and an outside tap cannot dismiss it. `DevBuildNotice` reuses that same host with the
 same guards for the dev build warning: one dialog per activity, focus wait, and no dismissal by

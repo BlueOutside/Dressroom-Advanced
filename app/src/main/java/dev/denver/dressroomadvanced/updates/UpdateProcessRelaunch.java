@@ -19,10 +19,10 @@ final class UpdateProcessRelaunch {
 
     private UpdateProcessRelaunch() {}
 
+    /** Official stable/dev updates reload once; local diagnostic previews do not auto-reload. */
     static boolean autoReloadAllowed(String version) {
-        return version != null && version.matches("[0-9]+\\.[0-9]+\\.[0-9]+");
+        return version != null && version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:-dev\\.[1-9][0-9]*)?");
     }
-
 
     static boolean needsReload(long firstInstall, long updated, long reloaded, boolean replacement) {
         return updated > 0 && reloaded != updated && (replacement || updated != firstInstall);

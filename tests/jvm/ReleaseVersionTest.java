@@ -172,9 +172,9 @@ public final class ReleaseVersionTest {
         }
 
         check(
-                "cat '/tmp/release.apk' | cmd package install -r -S 12345 -"
+                "cat '/tmp/release.apk' | cmd package install -r -S 12345 -- -"
                         .equals(RootUpdater.installCommand("/tmp/release.apk", 12345L)),
-                "installCommand format");
+                "installCommand must terminate option parsing before the stdin path");
         for (long badSize : new long[] {0L, -1L}) {
             try {
                 RootUpdater.installCommand("/tmp/release.apk", badSize);
@@ -237,6 +237,16 @@ public final class ReleaseVersionTest {
         check(
                 relaunch.contains("elif kill -0 \"$pid\""),
                 "relaunchCommand must verify pid is still alive before SIGKILL escalation");
+        for (String version : new String[] {"3.0.0", "3.0.0-dev.1", "3.0.0-dev.11", "3.0.1-dev.998"}) {
+            check(UpdateProcessRelaunch.autoReloadAllowed(version),
+                    "Official release skips post-update reload: " + version);
+        }
+        for (String version : new String[] {null, "", "3.0.0-dev.0", "3.0.0-dev.01",
+                "3.0.0-dev", "3.0.0-development.1", "3.0.0-dev.11-preview", "3.0.1-media-wake-trace",
+                "3.0.1-code-cleanup-preview3", "3.0.0-rc.1", "3.0.0-dev.1+local"}) {
+            check(!UpdateProcessRelaunch.autoReloadAllowed(version),
+                    "Diagnostic/nonofficial build restarts scoped processes: " + version);
+        }
         check(UpdateProcessRelaunch.needsReload(1000, 2000, 0, false),
                 "External installation is ignored without an in-app flag");
         check(UpdateProcessRelaunch.needsReload(1000, 2000, 1000, true),

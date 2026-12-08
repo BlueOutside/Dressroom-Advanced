@@ -34,6 +34,9 @@ public final class UpdateActivity extends Activity {
     private File ready;
     private long targetVersionCode = -1L;
     private boolean waiting;
+    private boolean installing;
+    private ProgressBar progress;
+    private TextView percent;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -65,31 +68,13 @@ public final class UpdateActivity extends Activity {
                 else error(ModuleStrings.get(this, R.string.update_file_unavailable));
                 return;
             }
-            if (!waiting) launchSystemInstaller();
+            if (!waiting) {
+                showProgressDialog();
+                installReady();
+            }
             return;
         }
-        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(padding, padding / 2, padding, padding / 2);
-        ProgressBar progress =
-                new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        TextView percent = new TextView(this);
-        percent.setText("0%");
-        content.addView(progress, new LinearLayout.LayoutParams(-1, -2));
-        content.addView(percent);
-        dialog =
-                new AlertDialog.Builder(this)
-                        .setTitle(ModuleStrings.get(this, R.string.update_downloading_title))
-                        .setView(content)
-                        .setNegativeButton(
-                                ModuleStrings.get(this, R.string.common_cancel),
-                                (d, which) -> cancelAndClose())
-                        .setOnCancelListener(
-                                d -> cancelAndClose())
-                        .create();
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.show();
+        showProgressDialog();
         Context appContext = getApplicationContext();
         worker.execute(
                 () -> {
@@ -120,50 +105,8 @@ public final class UpdateActivity extends Activity {
                                     if (cancelled || isDestroyed()) return;
                                     ready = file;
                                     targetVersionCode = targetCode;
-                                    dialog.setTitle(ModuleStrings.get(this, R.string.update_installing_title));
-                                    progress.setIndeterminate(true);
-                                    percent.setText(ModuleStrings.get(this, R.string.update_checking_root));
+                                    installReady();
                                 });
-                        boolean hasRoot = RootUpdater.hasRoot();
-                        if (cancelled || isDestroyed()) return;
-                        if (hasRoot) {
-                            runOnUiThread(
-                                    () -> {
-                                        if (cancelled || isDestroyed()) return;
-                                        dialog.setCancelable(false);
-                                        Button negative =
-                                                dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
-                                        if (negative != null) negative.setEnabled(false);
-                                        percent.setText(ModuleStrings.get(this, R.string.update_installing_root));
-                                    });
-                            RootUpdater.CommandResult installResult = RootUpdater.installApk(file);
-                            if (RootUpdater.isInstallSuccess(installResult)) {
-                                runOnUiThread(
-                                        () -> {
-                                            if (!isDestroyed()) closeHost();
-                                        });
-                            } else {
-                                android.util.Log.w(
-                                        DressroomModule.TAG,
-                                        "Root install failed, falling back to package installer: exit="
-                                                + installResult.exitCode()
-                                                + ", timedOut="
-                                                + installResult.timedOut());
-                                runOnUiThread(
-                                        () -> {
-                                            if (cancelled || isDestroyed()) return;
-                                            dismissDialog();
-                                            launchSystemInstaller();
-                                        });
-                            }
-                        } else {
-                            runOnUiThread(
-                                    () -> {
-                                        if (cancelled || isDestroyed()) return;
-                                        dismissDialog();
-                                        launchSystemInstaller();
-                                    });
-                        }
                     } catch (Exception error) {
                         runOnUiThread(
                                 () -> {
@@ -171,6 +114,106 @@ public final class UpdateActivity extends Activity {
                                 });
                     }
                 });
+    }
+
+    private void showProgressDialog() {
+        int padding = Math.round(24 * getResources().getDisplayMetrics().density);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(padding, padding / 2, padding, padding / 2);
+        progress =
+                new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        percent = new TextView(this);
+        percent.setText("0%");
+        content.addView(progress, new LinearLayout.LayoutParams(-1, -2));
+        content.addView(percent);
+        dialog =
+                new AlertDialog.Builder(this)
+                        .setTitle(ModuleStrings.get(this, R.string.update_downloading_title))
+                        .setView(content)
+                        .setNegativeButton(
+                                ModuleStrings.get(this, R.string.common_cancel),
+                                (d, which) -> cancelAndClose())
+                        .setOnCancelListener(
+                                d -> cancelAndClose())
+                        .create();
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.show();
+    }
+
+    /** Used by both a finished download and a restored updater activity. */
+    private void installReady() {
+        if (cancelled || isFinishing() || isDestroyed() || installing) return;
+        if (targetVersionCode > 0
+                && UpdateRepository.installedVersionCode(this) >= targetVersionCode) {
+            closeHost();
+            return;
+        }
+        if (ready == null || !ready.isFile()) {
+            error(ModuleStrings.get(this, R.string.update_file_unavailable));
+            return;
+        }
+        installing = true;
+        if (dialog != null) {
+            dialog.setTitle(ModuleStrings.get(this, R.string.update_installing_title));
+            progress.setIndeterminate(true);
+            percent.setText(ModuleStrings.get(this, R.string.update_checking_root));
+        }
+        File file = ready;
+        long targetCode = targetVersionCode;
+        Context appContext = getApplicationContext();
+        worker.execute(() -> {
+            try {
+                // A previous activity can finish installing while this request waits on the worker.
+                if (targetCode > 0 && UpdateRepository.installedVersionCode(appContext) >= targetCode) {
+                    runOnUiThread(() -> {
+                        if (!isDestroyed()) closeHost();
+                    });
+                    return;
+                }
+                RootUpdater.CommandResult root = RootUpdater.rootStatus();
+                if (cancelled || isDestroyed()) return;
+                if (!RootUpdater.isRootOutput(root)) {
+                    logRootFallback("Root check", root);
+                    fallbackToSystemInstaller();
+                    return;
+                }
+                runOnUiThread(() -> {
+                    if (cancelled || isDestroyed() || dialog == null) return;
+                    dialog.setCancelable(false);
+                    Button negative = dialog.getButton(DialogInterface.BUTTON_NEGATIVE);
+                    if (negative != null) negative.setEnabled(false);
+                    percent.setText(ModuleStrings.get(this, R.string.update_installing_root));
+                });
+                RootUpdater.CommandResult result = RootUpdater.installApk(file);
+                if (RootUpdater.isInstallSuccess(result)) {
+                    runOnUiThread(() -> {
+                        if (!isDestroyed()) closeHost();
+                    });
+                } else {
+                    logRootFallback("Root install", result);
+                    fallbackToSystemInstaller();
+                }
+            } catch (RuntimeException error) {
+                android.util.Log.w(DressroomModule.TAG, "Root update failed", error);
+                fallbackToSystemInstaller();
+            }
+        });
+    }
+
+    private void fallbackToSystemInstaller() {
+        runOnUiThread(() -> {
+            if (cancelled || isDestroyed()) return;
+            installing = false;
+            dismissDialog();
+            launchSystemInstaller();
+        });
+    }
+
+    private static void logRootFallback(String stage, RootUpdater.CommandResult result) {
+        android.util.Log.w(DressroomModule.TAG, stage + ", falling back to package installer: exit="
+                + result.exitCode() + ", timedOut=" + result.timedOut()
+                + ", output=" + result.output());
     }
 
     private void cancelAndClose() {

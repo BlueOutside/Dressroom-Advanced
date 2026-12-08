@@ -1,5 +1,18 @@
 # Device validation
 
+## Root updater check (2026-12-08)
+
+On the One UI 9.0 / Android 17 KernelSU development phone, the module UID could
+obtain root, but the original streamed install command failed with
+`IllegalArgumentException: Unknown option -`. Adding `--` before the stdin path
+produced exit code 0 and `Success` when installing a code-free disposable test
+APK through `RootUpdater`. The test package and temporary device files were
+removed. This check did not replace the module or restart any hooked processes.
+It verifies the root command and granted UID, not the updater Activity's full
+download/recreation flow or the post-update restart on every supported version.
+
+## Feature coverage
+
 | Device | Software | Coverage |
 | --- | --- | --- |
 | SM-S948B | One UI 9.0, Dressroom 3.0.10.38, AOD 8.9.66.1 | Clock, widget, depth and Now Bar development device |

@@ -40,7 +40,8 @@ final class RootUpdater {
         if (sizeBytes <= 0) {
             throw new IllegalArgumentException("APK size must be positive");
         }
-        return "cat " + shellQuote(apkPath) + " | cmd package install -r -S " + sizeBytes + " -";
+        // Terminate option parsing before the stdin path. Samsung treats a bare '-' as an option.
+        return "cat " + shellQuote(apkPath) + " | cmd package install -r -S " + sizeBytes + " -- -";
     }
 
     /**
@@ -125,8 +126,12 @@ final class RootUpdater {
                 && !result.output().contains("Failure");
     }
 
+    static CommandResult rootStatus() {
+        return runSu("id", 15_000L);
+    }
+
     static boolean hasRoot() {
-        return isRootOutput(runSu("id", 15_000L));
+        return isRootOutput(rootStatus());
     }
 
     static CommandResult installApk(File apk) {
