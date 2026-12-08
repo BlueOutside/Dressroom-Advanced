@@ -1449,11 +1449,11 @@ public final class MediaContractsTest {
                 "Power-save toggle invented a screen-on event");
         check(AodCoordinator.screenOffObservation("android.os.action.POWER_SAVE_MODE_CHANGED",null)==null,
                 "Power-save toggle invented a known display state");
-        check(MediaFullscreenExtras.isWakeTraceBuild("3.0.1-media-wake-trace"),"Diagnostic build gate rejected");
-        check(MediaFullscreenExtras.isWakeTraceBuild("3.0.1-r2-media-wake-trace"),"Revised diagnostic build gate rejected");
+        check(MediaWakeDiagnostics.isTraceBuild("3.0.1-media-wake-trace"),"Diagnostic build gate rejected");
+        check(MediaWakeDiagnostics.isTraceBuild("3.0.1-r2-media-wake-trace"),"Revised diagnostic build gate rejected");
         for(String version:new String[]{null,"3.0.0","3.0.1-media-wake-preview5","3.0.1-media-wake-trace-extra"})
-            check(!MediaFullscreenExtras.isWakeTraceBuild(version),"Normal build enabled wake diagnostics");
-        var log=new MediaFullscreenExtras.WakeLog();
+            check(!MediaWakeDiagnostics.isTraceBuild(version),"Normal build enabled wake diagnostics");
+        var log=new MediaWakeDiagnostics.CaptureWindow();
         check(!log.allow(0,"selected",1),"Unarmed diagnostic emitted an event");
         check(log.begin(100),"First diagnostic phase did not arm");
         check(log.allow(101,"selected",1),"First source event suppressed");
@@ -1464,14 +1464,14 @@ public final class MediaContractsTest {
         check(!log.allow(6101,"late",1),"Diagnostic logging continued after six seconds");
         int generation=log.generation;log.close();
         check(!log.active(105)&&log.generation!=generation,"Detach failed to retire pending checkpoints");
-        var budget=new MediaFullscreenExtras.WakeLog();budget.begin(1);
-        for(int i=0;i<MediaFullscreenExtras.WakeLog.MAX_EVENTS;i++)
+        var budget=new MediaWakeDiagnostics.CaptureWindow();budget.begin(1);
+        for(int i=0;i<MediaWakeDiagnostics.CaptureWindow.MAX_EVENTS;i++)
             check(budget.allow(2,"changed",i),"Event budget was exhausted too early");
         check(!budget.allow(2,"changed",100),"Per-phase event bound was exceeded");
-        var phases=new MediaFullscreenExtras.WakeLog();
-        for(int i=0;i<MediaFullscreenExtras.WakeLog.MAX_PHASES;i++)check(phases.begin(i),"Phase bound exhausted early");
+        var phases=new MediaWakeDiagnostics.CaptureWindow();
+        for(int i=0;i<MediaWakeDiagnostics.CaptureWindow.MAX_PHASES;i++)check(phases.begin(i),"Phase bound exhausted early");
         check(!phases.begin(100),"Diagnostics could rearm without a process-lifetime bound");
-        var relevant=new MediaFullscreenExtras.WakeLog();
+        var relevant=new MediaWakeDiagnostics.CaptureWindow();
         for(int i=0;i<100;i++) {
             if(relevant.beginRelevant(i*2,true,false)||relevant.beginRelevant(i*2+1,false,false))
                 throw new AssertionError("Closed-player cycle consumed the diagnostic budget");
@@ -1480,7 +1480,7 @@ public final class MediaContractsTest {
         check(relevant.beginRelevant(300,true,true),"Expanded-player sleep did not arm tracing");
         check(relevant.beginRelevant(310,false,false),"Native sleep collapse discarded the armed wake trace");
         check(relevant.phases==2,"Expanded-player cycle phase count is wrong");
-        var occlusion=new MediaFullscreenExtras.WakeLog();
+        var occlusion=new MediaWakeDiagnostics.CaptureWindow();
         check(!occlusion.inspectOcclusion(0,"checkpoint"),"Unarmed tree inspection ran");
         occlusion.beginRelevant(100,true,true);
         check(!occlusion.inspectOcclusion(1200,"checkpoint"),"Sleeping tree inspection ran");

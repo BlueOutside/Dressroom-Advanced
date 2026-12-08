@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 328,
+  "sourceFiles": 330,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -2217,6 +2217,24 @@
       "target": "draw"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/diagnostics/MediaWakeDiagnostics.java",
+      "line": 151,
+      "kind": "class",
+      "target": "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/diagnostics/MediaWakeDiagnostics.java",
+      "line": 164,
+      "kind": "declared-method",
+      "target": "semSetBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/diagnostics/MediaWakeDiagnostics.java",
+      "line": 165,
+      "kind": "class",
+      "target": "android.view.SemBlurInfo"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/diagnostics/RuntimeDiagnostics.java",
       "line": 22,
       "kind": "public-method",
@@ -2824,55 +2842,37 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 367,
+      "line": 302,
       "kind": "class",
       "target": "com.android.systemui.shade.NotificationShadeWindowView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 371,
+      "line": 306,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 407,
-      "kind": "class",
-      "target": "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 420,
-      "kind": "declared-method",
-      "target": "semSetBlurInfo"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 421,
-      "kind": "class",
-      "target": "android.view.SemBlurInfo"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2554,
+      "line": 2264,
       "kind": "class",
       "target": "com.samsung.android.uniform.nowbar.MediaMaskingFrameLayout"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2560,
+      "line": 2270,
       "kind": "declared-method",
       "target": "setAnimationProgress"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2561,
+      "line": 2271,
       "kind": "declared-method",
       "target": "setRandomOffset"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaFullscreenExtras.java",
-      "line": 2563,
+      "line": 2273,
       "kind": "declared-method",
       "target": "start"
     },

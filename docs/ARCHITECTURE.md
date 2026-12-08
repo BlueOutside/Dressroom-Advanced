@@ -11,8 +11,13 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `widget/` | Widget layout, placement and compositor handling |
 | `editor/` | Editor panels and Apply/cancel handling |
 | `media/` | Artwork, contrast and media transitions |
+| `lyrics/` | Lyrics sources, timing, vocal layout and presentation |
+| `nowbar/` | Native stack customization, DIY cards and Studio |
+| `credits/` | Contributor data, graph layout and credits presentation |
 | `ambient/` | Shared AOD observations, per-display snapshots and optional named session hooks |
 | `blur/` | Blur controls and draw synchronization |
+| `diagnostics/` | Capability reporting and explicitly enabled development traces |
+| `labs/` | Optional platform feature controls |
 | `updates/` | Release checks, APK download verification, install prompt and dev build warning |
 | `compat/core/` | Reflection/DEX/cache services, dependency access, ABI descriptions and hook rollback |
 | `compat/shared/` | Native role contracts grouped by clock/editor/widget/media/Now Bar/wallpaper/depth/profile |
@@ -21,11 +26,31 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `compat/oneui9/` | AOD and Clock Style 9.0 method mappings |
 | `compat/oneui95/` | Revised editor geometry, beta blur/media ownership and other changed contracts |
 
-These are source folders. Classes still share the Java package
+These are source folders. Most classes still share the Java package
 `dev.denver.dressroomadvanced` so package-private access and existing hook names
-stay intact. Version-specific mappings belong in `compat/`; effect logic stays
+stay intact; lyrics uses its own subpackage. These folders are responsibility
+boundaries, not enforced package isolation. Version-specific mappings belong in `compat/`; effect logic stays
 in its feature folder. See [the current shim architecture](compatibility/SHIM_ARCHITECTURE.md)
 and [the historical shim map](compatibility/SHIMS.md).
+
+## Finding a change's owner
+
+Start at `DressroomModule.onPackageReady` for process dispatch and editor installation.
+`clock/RuntimeClockHooks` owns provider-side hook setup. Follow the feature helper from
+there, then its binding under `compat/shared` or a version adapter. A provider can be
+different from the phone's One UI version, so inspect the resolved ABI before changing
+a version-specific path.
+
+For fullscreen media, `media/MediaFullscreenExtras` owns the host, artwork selection
+and animation lifecycle. `media/MediaViewSuppression` saves and restores native view
+pixels/backgrounds while artwork replaces them. `diagnostics/MediaWakeDiagnostics`
+owns diagnostic build gating, trace budgets, delayed checkpoints and read-only view
+inspection. The renderer supplies its snapshot through a narrow callback; the
+diagnostic helper does not receive access to private artwork or host internals.
+
+Extract helpers around one owned responsibility. Keep native callback ordering,
+saved preference keys and hook IDs stable during cleanup. Moving a method is not a
+reason to add another cache, retry loop or animation owner.
 
 ## Updates and the dev build warning
 
@@ -54,6 +79,12 @@ The native height spring owns animation timing. The module restores committed ma
 
 ## Diagnostics and tests
 
-Production retains installation/capability messages and error reporting. Repeated profile/shadow success logs, the delayed date-state dump and temporary media-return tracing are removed. Diagnostics, APK-derived snapshots and recordings live in the research archive; regression evidence remains in `docs/validation/`.
+Production retains installation/capability messages and error reporting. Repeated
+profile/shadow success logs and the delayed date-state dump are removed. Media wake
+tracing is enabled only for APK versions ending in `-media-wake-trace`; regular
+builds install no diagnostic blur hooks or delayed trace checkpoints. Its bounded
+capture state and inspections live in `diagnostics/MediaWakeDiagnostics`, separate
+from artwork presentation. Raw traces, APK-derived snapshots and recordings stay
+outside public source; regression evidence remains in ignored `docs/validation/`.
 
 Tests compile separately and are never included by the module build. Native APK-dependent integration probes are opt-in, documented fixtures rather than assumed passing checks. Test runner lists are centralized in `tests/suites.json`.
