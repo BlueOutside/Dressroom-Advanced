@@ -68,8 +68,9 @@ public final class DressroomModule extends XposedModule {
     private java.lang.ref.WeakReference<Object> editorActivity =
             new java.lang.ref.WeakReference<>(null);
     private boolean sourceSyncing;
-    private int depthSaveHolds;
-    private boolean nativeSaveActive;
+    private final EditorSaveCoordinator editorSave = new EditorSaveCoordinator(
+            this, () -> this.editorActivity.get(), this::prepareSave, this::cancelSaveSnapshots,
+            this::savePreparationFailed, this::commitSavedSettings, this::record);
     private final android.os.Handler sourceMain =
             new android.os.Handler(android.os.Looper.getMainLooper());
     private final java.util.concurrent.atomic.AtomicBoolean sourceCheckQueued =
@@ -163,7 +164,7 @@ public final class DressroomModule extends XposedModule {
             DepthEffects.sourceKey(
                     state.image ? activeKey : "",
                     current.effectApplied(), current.data(), current.image() && GraphicalDepthScene.source(current.data()).isEmpty());
-            if (depthSaveHolds == 0 && (changed || !state.image)) {
+            if (!editorSave.holdsDepth() && (changed || !state.image)) {
                 if (changed || !state.reset)
                     invalidateDepth(
                             changed
@@ -482,8 +483,7 @@ public final class DressroomModule extends XposedModule {
     private void beginEditor() {
         depthLibrariesDisabled = false;
         sourceSyncing = false;
-        depthSaveHolds = 0;
-        nativeSaveActive = false;
+        editorSave.reset();
         depthSources.clear();
         editorActivity.clear();
         if (depthAuto != null) depthAuto.reset();
@@ -619,7 +619,7 @@ public final class DressroomModule extends XposedModule {
                                     return result;
                                 }));
         deoptimize(destroyed);
-        installFinalSaveCompletion(loader);
+        editorSave.install(loader);
     }
 
     private static Method resolveHierarchyMethod(
@@ -648,66 +648,8 @@ public final class DressroomModule extends XposedModule {
         savingExtras.begin(editorExtras.freeze());
     }
 
-    private void installFinalSaveCompletion(ClassLoader loader)
-            throws ReflectiveOperationException {
-        // Both entry points and every field come from the same checked DEX contract.
-        // A missing or ambiguous role aborts installation instead of guessing an alias.
-        EditorSaveCompletion binding = new EditorSaveCompletion(loader);
-        record(
-                hook(binding.started)
-                        .setId("dressroom-advanced.preflight-apply")
-                        .intercept(
-                                chain -> {
-                                    Object mediator = chain.getThisObject();
-                                    if (!binding.belongsTo(mediator, editorActivity.get()))
-                                        return chain.proceed();
-                                    if (nativeSaveActive) return null;
-                                    try {
-                                        prepareSave();
-                                    } catch (Exception error) {
-                                        saving.cancel();
-                                        savingWidgets.cancel();
-                                        savingExtras.cancel();
-                                        savePreparationFailed(error);
-                                        return null;
-                                    }
-                                    nativeSaveActive = true;
-                                    depthSaveHolds++;
-                                    try {
-                                        Object result = chain.proceed();
-                                        // Native validation can return before it starts the
-                                        // component batch.
-                                        if (nativeSaveActive && !binding.running(mediator))
-                                            releaseSaveHold();
-                                        return result;
-                                    } catch (Throwable error) {
-                                        if (nativeSaveActive) releaseSaveHold();
-                                        throw error;
-                                    }
-                                }));
-        deoptimize(binding.started);
-        record(
-                hook(binding.completed)
-                        .setId("dressroom-advanced.complete-wallpaper-save")
-                        .intercept(
-                                chain -> {
-                                    try {
-                                        if (nativeSaveActive
-                                                && binding.finished(
-                                                        chain.getThisObject(),
-                                                        editorActivity.get()))
-                                            commitSavedSettings();
-                                    } catch (Exception error) {
-                                        report("Final wallpaper save check failed", error);
-                                    }
-                                    return chain.proceed();
-                                }));
-        deoptimize(binding.completed);
-    }
-
     private void commitSavedSettings() {
-        if (!nativeSaveActive) return;
-        nativeSaveActive = false;
+        if (!editorSave.beginCommit()) return;
         try {
             android.os.Bundle snapshot = saving.complete();
             android.os.Bundle widgets = savingWidgets.complete();
@@ -742,7 +684,7 @@ public final class DressroomModule extends XposedModule {
             }
 
         } finally {
-            depthSaveHolds = Math.max(0, depthSaveHolds - 1);
+            editorSave.finishCommit();
         }
     }
 
@@ -763,9 +705,7 @@ public final class DressroomModule extends XposedModule {
                     .show();
     }
 
-    private void releaseSaveHold() {
-        nativeSaveActive = false;
-        depthSaveHolds = Math.max(0, depthSaveHolds - 1);
+    private void cancelSaveSnapshots() {
         saving.cancel();
         savingWidgets.cancel();
         savingExtras.cancel();

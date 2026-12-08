@@ -35,6 +35,13 @@ and [the historical shim map](compatibility/SHIMS.md).
 
 ## Finding a change's owner
 
+`editor/EditorSaveCoordinator` owns native save entry/completion hooks, the active
+save flag and the depth hold. `DressroomModule` prepares the clock/widget/extras
+snapshots and persists them after the native completion acknowledgement. Hook
+handles still register with the module's installation transaction, and snapshot
+commit order remains extras, clock, then widgets. A new editor resets save state
+before clearing its drafts; cancellation keeps the existing snapshot cleanup.
+
 Clock-panel row inflation and slider presentation live in `editor/ClockPanelRows`.
 `clock/NativeClockPanel` keeps draft changes, selection/session guards, font-axis
 commit order and Apply/cancel handling. Row callbacks report start/change/stop;
