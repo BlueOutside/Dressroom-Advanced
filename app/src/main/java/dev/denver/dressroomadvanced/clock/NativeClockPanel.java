@@ -2,12 +2,10 @@ package dev.denver.dressroomadvanced;
 
 import android.app.Dialog;
 import android.content.Context;
-import android.content.res.XmlResourceParser;
 import android.graphics.Rect;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.TypedValue;
-import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.CompoundButton;
@@ -16,12 +14,14 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+
+import static dev.denver.dressroomadvanced.ClockPanelRows.format;
+import static dev.denver.dressroomadvanced.ClockPanelRows.proxy;
 
 final class NativeClockPanel {
     private static final String MARKER = "dressroom.advanced.native.v2";
@@ -54,6 +54,7 @@ final class NativeClockPanel {
     private View stock;
     private ScrollView scroll;
     private LinearLayout content;
+    private ClockPanelRows rows;
     private LinearLayout currentGroup;
     private LinearLayout advanced;
     private PanelTabs pages;
@@ -153,6 +154,7 @@ final class NativeClockPanel {
         scroll.setClipToPadding(false);
         scroll.setVisibility(View.GONE);
         content = new LinearLayout(context);
+        rows = new ClockPanelRows(context, loader, binding, content);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, 0, 0, dp(16));
         scroll.addView(content);
@@ -1625,11 +1627,7 @@ final class NativeClockPanel {
     }
 
     private TextView label(String text, int size, boolean bold) {
-        TextView view = (TextView) nativeView(EditorBinding.Row.LABEL);
-        view.setText(text);
-        PanelRows.text(view, size <= 13);
-        addNativeRow(view);
-        return view;
+        return rows.label(currentGroup == null ? content : currentGroup, text, size);
     }
 
     private String depthSourceExplanation() {
@@ -1785,10 +1783,6 @@ final class NativeClockPanel {
         if (renderer != null) module.setManualRenderer(renderer, false);
     }
 
-    private static String axisValue(float value) {
-        return String.format(java.util.Locale.ROOT, "%.2f", value).replaceAll("\\.?0+$", "");
-    }
-
     private boolean isManualStretchLocked() {
         try {
             Object stretch =
@@ -1911,110 +1905,38 @@ final class NativeClockPanel {
     private View slider(
             String name, float min, float max, float current, boolean percent, int precision,
             boolean nativeGesture, SliderEdit edit) throws Exception {
-        LinearLayout parent = currentGroup;
-        currentGroup = new LinearLayout(context);
-        currentGroup.setOrientation(LinearLayout.VERTICAL);
-        parent.addView(currentGroup, new LinearLayout.LayoutParams(-1, -2));
-        TextView caption =
-                label(
-                        name
-                                + "   "
-                                + (precision > 0 ? axisValue(current) : format(current, percent)),
-                        15,
-                        false);
-        View slider = nativeView(EditorBinding.Row.SLIDER);
-        int steps =
-                precision > 0
-                        ? precision
-                        : Math.max(
-                                1, Math.min(1000, Math.round((max - min) * (percent ? 100 : 1))));
-        Reflect.call(slider, "setMax", steps);
-        int initial = max > min ? Math.round((current - min) * steps / (max - min)) : 0;
-        Reflect.call(slider, "setProgress", Math.max(0, Math.min(steps, initial)));
-        slider.setContentDescription(name);
-        Class<?> listener =
-                Class.forName(
-                        "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener",
-                        false,
-                        loader);
-        Object callback =
-                proxy(
-                        listener,
-                        (method, args) -> {
-                            if (nativeGesture && method.getName().equals("onStartTrackingTouch"))
-                                NativeEdits.changing(controller, true);
-                            else if (method.getName().equals("onProgressChanged")
-                                    && Boolean.TRUE.equals(args[2])) {
-                                float value =
-                                        min + ((Number) args[1]).floatValue() * (max - min) / steps;
-                                caption.setText(
-                                        name
-                                                + "   "
-                                                + (precision > 0
-                                                        ? axisValue(value)
-                                                        : format(value, percent)));
-                                edit.apply(value);
-                            } else if (method.getName().equals("onStopTrackingTouch")) {
-                                commitPendingFontAxis();
-                                flush();
-                                if (nativeGesture) finishNativeEdit();
-                                else if (renderer instanceof View clock) refreshClockSurface(clock);
-                            }
-                            return null;
-                        });
-        Reflect.call(slider, "setOnSeekBarChangeListener", callback);
-        currentGroup.addView(slider);
-        PanelRows.slider(currentGroup, caption, slider);
-        currentGroup = parent;
-        return (View) slider.getParent();
+        return rows.slider(currentGroup, name, min, max, current, percent, precision, nativeGesture,
+                new ClockPanelRows.SliderEvents() {
+                    @Override
+                    public void start() throws Exception {
+                        NativeEdits.changing(controller, true);
+                    }
+
+                    @Override
+                    public void change(float value) throws Exception {
+                        edit.apply(value);
+                    }
+
+                    @Override
+                    public void stop() throws Exception {
+                        commitPendingFontAxis();
+                        flush();
+                        if (nativeGesture) finishNativeEdit();
+                        else if (renderer instanceof View clock) refreshClockSurface(clock);
+                    }
+                });
     }
 
     private int resource(String name, String kind) {
-        return context.getResources()
-                .getIdentifier(name, kind, "com.samsung.android.app.dressroom");
+        return rows.resource(name, kind);
     }
 
     private View nativeView(EditorBinding.Row row) {
-        String tag = binding.rowTag(row);
-        try (XmlResourceParser xml =
-                context.getResources().getLayout(resource("clock_panel_layout", "layout"))) {
-            while (xml.getEventType() != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
-                if (xml.getEventType() == org.xmlpull.v1.XmlPullParser.START_TAG
-                        && tag.equals(
-                                xml.getAttributeValue(
-                                        "http://schemas.android.com/apk/res/android", "tag"))) {
-                    android.util.AttributeSet attributes = android.util.Xml.asAttributeSet(xml);
-                    View view =
-                            LayoutInflater.from(context)
-                                    .createView(context, xml.getName(), null, attributes);
-                    view.setLayoutParams(content.generateLayoutParams(attributes));
-                    view.setId(View.NO_ID);
-                    view.setTag(null);
-                    return view;
-                }
-                xml.next();
-            }
-        } catch (Exception e) {
-            throw new IllegalStateException("Cannot inflate Dressroom row " + tag, e);
-        }
-        throw new IllegalStateException("Dressroom row missing: " + tag);
+        return rows.inflate(row);
     }
 
     private void addNativeRow(View view) {
-        addRowTo(currentGroup == null ? content : currentGroup, view);
-    }
-
-    private void addRowTo(LinearLayout parent, View view) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(view.getLayoutParams());
-        int inset =
-                context.getResources()
-                        .getDimensionPixelSize(
-                                resource(
-                                        "clock_panel_horizontal_clock_list_horizontal_padding_start",
-                                        "dimen"));
-        params.setMarginStart(inset);
-        params.setMarginEnd(inset);
-        parent.addView(view, params);
+        rows.add(currentGroup == null ? content : currentGroup, view);
     }
 
     private TextView action(String title, String summary) {
@@ -2105,30 +2027,6 @@ final class NativeClockPanel {
                 });
     }
 
-    interface Invocation {
-        Object invoke(Method method, Object[] args) throws Exception;
-    }
-
-    static Object proxy(Class<?> type, Invocation target) {
-        return Proxy.newProxyInstance(
-                type.getClassLoader(),
-                new Class<?>[] {type},
-                (self, method, args) -> {
-                    if (method.getDeclaringClass() == Object.class) {
-                        if (method.getName().equals("hashCode"))
-                            return System.identityHashCode(self);
-                        if (method.getName().equals("equals")) return self == args[0];
-                        return "Dressroom Advanced " + type.getSimpleName();
-                    }
-                    try {
-                        return target.invoke(method, args);
-                    } catch (Exception e) {
-                        android.util.Log.e("DressroomAdvanced", "Native callback failed", e);
-                        return null;
-                    }
-                });
-    }
-
     private void setStatus(String message) {
         if (depthCancelControl != null)
             depthCancelControl.setVisibility(DepthEffects.videoPreparing() ? View.VISIBLE : View.GONE);
@@ -2168,10 +2066,6 @@ final class NativeClockPanel {
 
     private static boolean bool(Object object, String getter) throws Exception {
         return Boolean.TRUE.equals(Reflect.call(object, getter));
-    }
-
-    private static String format(float value, boolean percent) {
-        return percent ? Math.round(value * 100) + "%" : String.format(Locale.ROOT, "%.0f", value);
     }
 
     private static String hex(int color) {
