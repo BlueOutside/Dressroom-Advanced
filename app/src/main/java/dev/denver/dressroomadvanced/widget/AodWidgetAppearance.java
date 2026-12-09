@@ -42,9 +42,10 @@ final class AodWidgetAppearance {
             Method darkAmount = NativeContract.method(owner, "setDarkAmount", void.class, float.class);
             Method update = NativeContract.method(owner, "changeBlurBgByDarkAmount", void.class, float.class);
             if (!Modifier.isFinal(refresh.getModifiers())) return;
+            Class<?> preset = null;
             List<Method> found;
             try {
-                Class<?> preset = Class.forName(WIDGETS + "WidgetBlurType", false, loader);
+                preset = Class.forName(WIDGETS + "WidgetBlurType", false, loader);
                 Class<?> curves = Class.forName(WIDGETS + "WidgetBlurTypeKt", false, loader);
                 found = directionalCurves(refresh, curves, preset);
             } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError unavailable) {
@@ -83,6 +84,30 @@ final class AodWidgetAppearance {
                             else submitting.set(previous);
                         }
                     })::unhook);
+            if (preset != null && directional != null && !directional.isEmpty()) {
+                Method presetBlend = optionalPresetBlend(owner, preset);
+                if (presetBlend != null) {
+                    hooks.add(module.hook(presetBlend).setId("dressroom-advanced.aod-widget-preset-blend")
+                            .intercept(chain -> {
+                                View view = (View) chain.getThisObject();
+                                float amount = binding.darkAmount.getFloat(view);
+                                boolean keep = useLockscreenPreset(view, amount, binding);
+                                Frame previous = submitting.get();
+                                submitting.set(new Frame(view, amount, keep));
+                                try {
+                                    return chain.proceed();
+                                } finally {
+                                    if (previous == null) submitting.remove();
+                                    else submitting.set(previous);
+                                }
+                            })::unhook);
+                    module.deoptimize(presetBlend);
+                    try {
+                        module.deoptimize(NativeContract.method(owner, "changeBlurPreset", void.class, preset));
+                    } catch (NoSuchMethodException ignored) {
+                    }
+                }
+            }
             module.deoptimize(refresh);
             module.deoptimize(update);
             module.deoptimize(darkAmount);
@@ -90,6 +115,15 @@ final class AodWidgetAppearance {
             installed.put(owner, binding);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
             module.report("Optional wallpaper AOD widget blur unavailable", unavailable);
+        }
+    }
+
+    static Method optionalPresetBlend(Class<?> owner, Class<?> preset) {
+        if (owner == null || preset == null) return null;
+        try {
+            return NativeContract.method(owner, "startPresetBlend", void.class, preset);
+        } catch (NoSuchMethodException absent) {
+            return null;
         }
     }
 

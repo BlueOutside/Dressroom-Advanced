@@ -13,6 +13,23 @@ final class WidgetLayout {
         return anchor == 0 && custom && vertical && foldable ? 4 : anchor;
     }
 
+    static float customGridOffsetX(
+            int currentGridWidth,
+            int totalGridWidth,
+            int clockGravity,
+            boolean vertical,
+            float cellPitch) {
+        if (vertical
+                || clockGravity != 1
+                || currentGridWidth <= 0
+                || currentGridWidth >= totalGridWidth
+                || !Float.isFinite(cellPitch)
+                || cellPitch <= 0f) {
+            return 0f;
+        }
+        return ((totalGridWidth - currentGridWidth) & 1) != 0 ? cellPitch / 2f : 0f;
+    }
+
     static boolean matchesOrientation(int columns, int rows, boolean vertical) {
         return vertical ? rows > columns : columns >= rows;
     }

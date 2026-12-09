@@ -175,6 +175,23 @@ public final class WidgetLayoutTest {
         }
     }
 
+    @SuppressWarnings("unused")
+    private static final class SizeTableStub {
+        boolean updated;
+
+        void setUpWidgetSizeTable() {
+            updated = true;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class ReduceTransparency95Stub {
+        boolean reduceTransparencyEnabled;
+    }
+
+    @SuppressWarnings("unused")
+    private static final class ReduceTransparencyLegacyStub {}
+
     private static void verifyCrossVersionWidgetContracts() {
         try {
             check(!WidgetEngine.isVertical(null), "Null widgetAlignType must default to horizontal");
@@ -208,6 +225,67 @@ public final class WidgetLayoutTest {
             GridRefreshZeroArgStub zeroArgGrid = new GridRefreshZeroArgStub();
             WidgetEngine.invokeGridRefresh(zeroArgGrid);
             check(zeroArgGrid.refreshed, "0-arg reconfigureGridLayout() overload must still invoke");
+
+            // Custom grid horizontal centering offset math (even and odd total columns).
+            float pitch = 100f;
+            check(WidgetLayout.customGridOffsetX(1, 4, 1, false, pitch) == 50f, "4-col grid with 1-col widget shifts +0.5 cell");
+            check(WidgetLayout.customGridOffsetX(2, 4, 1, false, pitch) == 0f, "4-col grid with 2-col widget needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(3, 4, 1, false, pitch) == 50f, "4-col grid with 3-col widget shifts +0.5 cell");
+            check(WidgetLayout.customGridOffsetX(4, 4, 1, false, pitch) == 0f, "Full-width 4-col row needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(0, 4, 1, false, pitch) == 0f, "Empty row needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(1, 5, 1, false, pitch) == 0f, "5-col odd grid with 1-col widget needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(2, 5, 1, false, pitch) == 50f, "5-col odd grid with 2-col widget shifts +0.5 cell");
+            check(WidgetLayout.customGridOffsetX(3, 5, 1, false, pitch) == 0f, "5-col odd grid with 3-col widget needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(4, 5, 1, false, pitch) == 50f, "5-col odd grid with 4-col widget shifts +0.5 cell");
+            check(WidgetLayout.customGridOffsetX(5, 5, 1, false, pitch) == 0f, "Full 5-col row needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(2, 7, 1, false, pitch) == 50f, "7-col odd grid with 2-col widget shifts +0.5 cell");
+            check(WidgetLayout.customGridOffsetX(3, 7, 1, false, pitch) == 0f, "7-col odd grid with 3-col widget needs 0 shift");
+            check(WidgetLayout.customGridOffsetX(1, 4, 1, true, pitch) == 0f, "Vertical alignment suppresses horizontal offset");
+            check(WidgetLayout.customGridOffsetX(1, 4, 8388611, false, pitch) == 0f, "Start gravity suppresses center offset");
+            check(WidgetLayout.customGridOffsetX(1, 4, 8388613, false, pitch) == 0f, "End gravity suppresses center offset");
+            check(WidgetLayout.customGridOffsetX(1, 4, 1, false, 0f) == 0f, "Zero cell pitch suppresses offset");
+            check(WidgetLayout.customGridOffsetX(1, 4, 1, false, Float.NaN) == 0f, "NaN cell pitch suppresses offset");
+
+            // Optional setUpWidgetSizeTable() invocation.
+            SizeTableStub sizeTableGrid = new SizeTableStub();
+            check(
+                    WidgetEngine.invokeSizeTableRefresh(sizeTableGrid) && sizeTableGrid.updated,
+                    "setUpWidgetSizeTable() must invoke when present");
+            check(
+                    !WidgetEngine.invokeSizeTableRefresh(zeroArgGrid),
+                    "Missing setUpWidgetSizeTable() on 8.0 must return false safely");
+
+            // Thread-scoped unscaling must target only the scoped manager and isolate threads.
+            Object mgrA = new Object();
+            Object mgrB = new Object();
+            WidgetHostSizing.unscaleScope.set(new WidgetHostSizing.UnscaleScope(mgrA, 0.8f));
+            try {
+                check(
+                        Math.abs(WidgetHostSizing.unscaleIfScoped(mgrA, 80f) - 100f) < 0.001f,
+                        "Scoped manager must unscale value by divisor");
+                check(
+                        WidgetHostSizing.unscaleIfScoped(mgrB, 80f) == 80f,
+                        "Unrelated manager must stay unaffected");
+            } finally {
+                WidgetHostSizing.unscaleScope.remove();
+            }
+            check(
+                    WidgetHostSizing.unscaleIfScoped(mgrA, 80f) == 80f,
+                    "Cleared scope must restore native scaling");
+
+            // AodWidgetBackground reduceTransparency guard.
+            check(
+                    AodWidgetBackground.optionalReduceTransparencyField(ReduceTransparency95Stub.class) != null,
+                    "9.0/9.5 reduceTransparencyEnabled field must resolve");
+            check(
+                    AodWidgetBackground.optionalReduceTransparencyField(ReduceTransparencyLegacyStub.class) == null,
+                    "8.0/8.5 container without reduceTransparencyEnabled must return null");
+            check(
+                    AodWidgetBackground.shouldSkipSubstitution(true, true, true, true, false, false, true),
+                    "Reduce transparency enabled must skip AOD blur substitution");
+            check(
+                    !AodWidgetBackground.shouldSkipSubstitution(true, true, true, false, false, false, true),
+                    "Eligible widget blur must proceed with substitution");
 
             ModernGridStub modernGrid = new ModernGridStub();
             OneUi80WidgetRuntime.Grid binding =

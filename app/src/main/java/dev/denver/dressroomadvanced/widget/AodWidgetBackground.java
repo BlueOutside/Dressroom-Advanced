@@ -34,6 +34,7 @@ final class AodWidgetBackground {
             Field surface = NativeContract.field(owner, "blurView", View.class);
             Field dim = NativeContract.field(owner, "previewDimView", View.class);
             Field wallpaper = NativeContract.field(owner, "showWallpaperOnAOD", boolean.class);
+            Field reduceTransparency = optionalReduceTransparencyField(owner);
             Field enabled = NativeContract.field(owner, "enableBlur", boolean.class);
             Field expanded = NativeContract.field(owner, "musicExpandState", boolean.class);
             Field animator = NativeContract.field(owner, "editModeAnimator", Animator.class);
@@ -62,11 +63,14 @@ final class AodWidgetBackground {
                 hooks.add(module.hook(substitute).setId("dressroom-advanced.aod-widget-" + name)
                         .intercept(chain -> {
                             View container = (View) chain.getThisObject();
-                            if (!Boolean.TRUE.equals(aodSubstitution.get())
-                                    || !wallpaper.getBoolean(container) || !enabled.getBoolean(container)
-                                    || expanded.getBoolean(container)
-                                    || animator.get(container) instanceof Animator animation && animation.isRunning()
-                                    || !BlurAppearance.liveWindowBlurAllowed(container.getContext()))
+                            if (shouldSkipSubstitution(
+                                    Boolean.TRUE.equals(aodSubstitution.get()),
+                                    wallpaper.getBoolean(container),
+                                    enabled.getBoolean(container),
+                                    reduceTransparency != null && reduceTransparency.getBoolean(container),
+                                    expanded.getBoolean(container),
+                                    animator.get(container) instanceof Animator animation && animation.isRunning(),
+                                    BlurAppearance.liveWindowBlurAllowed(container.getContext())))
                                 return chain.proceed();
                             var settings = RuntimeExtras.get(container.getContext());
                             if (!settings.getBoolean(AodWidgetAppearance.KEY)
@@ -107,5 +111,30 @@ final class AodWidgetBackground {
                 DressroomModule.note("Seamless AOD widget background refresh", unavailable);
             }
         }
+    }
+
+    static Field optionalReduceTransparencyField(Class<?> owner) {
+        try {
+            return NativeContract.field(owner, "reduceTransparencyEnabled", boolean.class);
+        } catch (NoSuchFieldException absent) {
+            return null;
+        }
+    }
+
+    static boolean shouldSkipSubstitution(
+            boolean substituting,
+            boolean showWallpaperOnAod,
+            boolean enableBlur,
+            boolean reduceTransparencyEnabled,
+            boolean musicExpanded,
+            boolean editModeAnimating,
+            boolean liveWindowBlurAllowed) {
+        return !substituting
+                || !showWallpaperOnAod
+                || !enableBlur
+                || reduceTransparencyEnabled
+                || musicExpanded
+                || editModeAnimating
+                || !liveWindowBlurAllowed;
     }
 }

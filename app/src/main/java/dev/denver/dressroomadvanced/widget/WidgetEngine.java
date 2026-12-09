@@ -15,7 +15,6 @@ final class WidgetEngine {
     static final String SIZE =
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetSizeManager";
     private final DressroomModule module;
-    private int runtimeScreen;
     private final Set<ClassLoader> installed =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private final Set<Object> grids =
@@ -23,11 +22,26 @@ final class WidgetEngine {
     private final ThreadLocal<Boolean> nativeMetrics = ThreadLocal.withInitial(() -> false);
     private final ThreadLocal<Boolean> suppressPaddingRefresh = ThreadLocal.withInitial(() -> false);
     private final ThreadLocal<Object> nativeArrangement = new ThreadLocal<>();
-    private Bundle runtime;
-    private int runtimeOrientation;
-    private int runtimeWallpaper = -1;
+
+    private record RuntimeSnapshot(
+            Bundle settings, int orientation, int screen, int wallpaperId) {}
+
+    private volatile RuntimeSnapshot runtime;
     private Context context;
     private boolean refreshing;
+
+    private static final ClassValue<java.util.Optional<Method>> sizeTableBindings =
+            new ClassValue<>() {
+                @Override
+                protected java.util.Optional<Method> computeValue(Class<?> type) {
+                    try {
+                        return java.util.Optional.of(
+                                NativeContract.method(type, "setUpWidgetSizeTable", void.class));
+                    } catch (NoSuchMethodException absent) {
+                        return java.util.Optional.empty();
+                    }
+                }
+            };
 
     private record GridRefresh(Method method, boolean hasPaddingRefreshArgument) {}
 
@@ -76,13 +90,15 @@ final class WidgetEngine {
         if (module.editorWidgets != null) return module.editorWidgets.settings(c);
         int orientation = LayoutOrientation.current(c);
         int screen = ScreenIdentity.current();
-        if (runtime == null || runtimeOrientation != orientation || runtimeScreen != screen) {
-            runtime = WidgetPreferences.read(c, "");
-            runtimeOrientation = orientation;
-            runtimeScreen = screen;
-            runtimeWallpaper = runtime.getInt("wallpaperId", -1);
+        RuntimeSnapshot snapshot = runtime;
+        if (snapshot == null || snapshot.orientation() != orientation || snapshot.screen() != screen) {
+            Bundle loaded = WidgetPreferences.read(c, "");
+            snapshot =
+                    new RuntimeSnapshot(
+                            loaded, orientation, screen, loaded.getInt("wallpaperId", -1));
+            runtime = snapshot;
         }
-        return runtime;
+        return snapshot.settings();
     }
 
     void invalidate() {
@@ -90,7 +106,10 @@ final class WidgetEngine {
     }
 
     boolean wallpaperChanged(Context c) {
-        if (runtime == null || SettingsBridge.wallpaperId(c) == runtimeWallpaper) return false;
+        RuntimeSnapshot snapshot = runtime;
+        if (snapshot == null || SettingsBridge.wallpaperId(c) == snapshot.wallpaperId()) {
+            return false;
+        }
         invalidate();
         return true;
     }
@@ -231,6 +250,7 @@ final class WidgetEngine {
             module.deoptimize(bind);
             installHostSizing(loader, earlyHost, handle -> hooks.add(handle::unhook));
             hooks.commit();
+            WidgetHostSizing.threadSafeUnscaleLoaders.add(loader);
             scaleInstalled.add(loader);
             if (early) earlyScale.add(loader);
         }
@@ -481,7 +501,7 @@ final class WidgetEngine {
                                                                 "getWidgetSizeManager");
                                                 if (!nativeMetrics.get()
                                                         && main(manager)
-                                                        && config(manager).getBoolean("layout")) {
+                                                        && effectiveAnchor(config(manager)) != 0) {
                                                     resetGridOffset(controller);
                                                     return null;
                                                 }
@@ -500,6 +520,72 @@ final class WidgetEngine {
                                 "sendAppWidgetOptions")
                         .contains(m.getName())) {
                     module.deoptimize(m);
+                }
+            }
+            if (!early) {
+                try {
+                    Class<?> animMgr =
+                            Class.forName(
+                                    "com.samsung.android.app.facewidget.complication.ComplicationAnimationManager",
+                                    false,
+                                    loader);
+                    Method calcOffset =
+                            NativeContract.method(
+                                    animMgr,
+                                    "calculateOffsetX",
+                                    float.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    alignType,
+                                    boolean.class);
+                    hooks.add(
+                            module.hook(calcOffset)
+                                    .setId("dressroom-advanced.widget-grid-centering-offset")
+                                    .intercept(
+                                            chain -> {
+                                                Object manager =
+                                                        NativeDependency.member(
+                                                                chain.getThisObject(),
+                                                                "widgetSizeManager");
+                                                if (!nativeMetrics.get() && main(manager)) {
+                                                    Bundle b = config(manager);
+                                                    if (effectiveAnchor(b) != 0) return 0f;
+                                                    if (b.getBoolean("layout")) {
+                                                        int currentGridWidth =
+                                                                ((Number) chain.getArg(0))
+                                                                        .intValue();
+                                                        int totalGridWidth =
+                                                                ((Number) chain.getArg(1))
+                                                                        .intValue();
+                                                        int clockGravity =
+                                                                ((Number) chain.getArg(2))
+                                                                        .intValue();
+                                                        boolean vertical =
+                                                                isVertical(chain.getArg(3));
+                                                        float cellPitch =
+                                                                ((Number)
+                                                                                Reflect.call(
+                                                                                        manager,
+                                                                                        "getCellWidth"))
+                                                                        .floatValue();
+                                                        return WidgetLayout.customGridOffsetX(
+                                                                currentGridWidth,
+                                                                totalGridWidth,
+                                                                clockGravity,
+                                                                vertical,
+                                                                cellPitch);
+                                                    }
+                                                }
+                                                return chain.proceed();
+                                            })
+                                    ::unhook);
+                    module.deoptimize(calcOffset);
+                    for (Method m : animMgr.getDeclaredMethods()) {
+                        if (m.getName().equals("animateOffset")) module.deoptimize(m);
+                    }
+                } catch (ClassNotFoundException | NoSuchMethodException missing) {
+                    DressroomModule.note("Optional widget centering offset unavailable", missing);
                 }
             }
             if (!early) {
@@ -556,6 +642,7 @@ final class WidgetEngine {
                 }
             }
             hooks.commit();
+            WidgetHostSizing.threadSafeUnscaleLoaders.add(loader);
             installed.add(loader);
             if (early) {
                 earlyScale.add(loader);
@@ -676,36 +763,103 @@ final class WidgetEngine {
     private void installWidgetOptionSizing(ClassLoader loader,
             java.util.function.Consumer<io.github.libxposed.api.XposedInterface.HookHandle> own)
             throws ReflectiveOperationException {
+        Class<?> sizeManager = Class.forName(SIZE, false, loader);
+        Method unitSizeGetter = NativeContract.method(sizeManager, "getUnitSize", float.class);
+        own.accept(
+                module.hook(unitSizeGetter)
+                        .setId("dressroom-advanced.widget-unscale-unit")
+                        .intercept(
+                                chain -> {
+                                    Object result = chain.proceed();
+                                    if (result instanceof Number value) {
+                                        return WidgetHostSizing.unscaleIfScoped(
+                                                chain.getThisObject(), value.floatValue());
+                                    }
+                                    return result;
+                                }));
+        module.deoptimize(unitSizeGetter);
+        Method cellWidthGetter = NativeContract.method(sizeManager, "getCellWidth", float.class);
+        own.accept(
+                module.hook(cellWidthGetter)
+                        .setId("dressroom-advanced.widget-unscale-cell")
+                        .intercept(
+                                chain -> {
+                                    Object result = chain.proceed();
+                                    if (result instanceof Number value) {
+                                        return WidgetHostSizing.unscaleIfScoped(
+                                                chain.getThisObject(), value.floatValue());
+                                    }
+                                    return result;
+                                }));
+        module.deoptimize(cellWidthGetter);
+        for (Method m : sizeManager.getDeclaredMethods()) {
+            if (Set.of(
+                            "unitSize",
+                            "widgetWidth",
+                            "widgetHeight",
+                            "getWidgetSizeSpec",
+                            "calculateWidgetSizeSpec")
+                    .contains(m.getName())) {
+                module.deoptimize(m);
+            }
+        }
         Class<?> grid = Class.forName(GRID, false, loader);
         Method optionsMethod =
                 NativeContract.method(
                         grid, "sendAppWidgetOptions", void.class, int.class, int.class, int.class);
+        Method widthSizePx = null;
+        try {
+            widthSizePx =
+                    NativeContract.method(
+                            grid, "getWidthSizePx", android.util.SizeF.class, int.class, int.class);
+        } catch (NoSuchMethodException ignored) {
+        }
+        Method target = widthSizePx != null ? widthSizePx : optionsMethod;
         var options =
-                module.hook(optionsMethod)
+                module.hook(target)
                         .setId("dressroom-advanced.widget-logical-viewport")
                         .intercept(
                                 chain -> {
+                                    if (WidgetHostSizing.unscaled.get()
+                                            || WidgetHostSizing.unscaleScope.get() != null) {
+                                        return chain.proceed();
+                                    }
                                     Object sizes =
                                             Reflect.call(
                                                     chain.getThisObject(), "getWidgetSizeManager");
                                     float zoom =
-                                            main(sizes) ? config(sizes).getFloat("scale", 1) : 1;
-                                    if (zoom == 1) return chain.proceed();
-                                    float scaled =
-                                            ((Number) Reflect.field(sizes, "_scaleFactor"))
-                                                    .floatValue();
+                                            main(sizes) ? config(sizes).getFloat("scale", 1f) : 1f;
+                                    if (!Float.isFinite(zoom) || zoom <= 0f || zoom == 1f) {
+                                        return chain.proceed();
+                                    }
                                     boolean wasUnscaled = WidgetHostSizing.unscaled.get();
+                                    WidgetHostSizing.UnscaleScope prevScope =
+                                            WidgetHostSizing.unscaleScope.get();
                                     try {
                                         WidgetHostSizing.unscaled.set(true);
-                                        Reflect.set(sizes, "_scaleFactor", scaled / zoom);
+                                        WidgetHostSizing.unscaleScope.set(
+                                                new WidgetHostSizing.UnscaleScope(sizes, zoom));
                                         return chain.proceed();
                                     } finally {
-                                        Reflect.set(sizes, "_scaleFactor", scaled);
+                                        if (prevScope == null) {
+                                            WidgetHostSizing.unscaleScope.remove();
+                                        } else {
+                                            WidgetHostSizing.unscaleScope.set(prevScope);
+                                        }
                                         WidgetHostSizing.unscaled.set(wasUnscaled);
                                     }
                                 });
         own.accept(options);
+        module.deoptimize(target);
         module.deoptimize(optionsMethod);
+        if (widthSizePx != null) {
+            for (Method m : grid.getDeclaredMethods()) {
+                if (m.getName().equals("access$getWidthSizePx")
+                        || m.getName().equals("setUpWidgetSizeTable")) {
+                    module.deoptimize(m);
+                }
+            }
+        }
     }
 
     boolean fits(Object grid, Bundle candidate) throws ReflectiveOperationException {
@@ -741,9 +895,17 @@ final class WidgetEngine {
         }
     }
 
+    private static int effectiveAnchor(Bundle settings) {
+        return WidgetLayout.effectiveAnchor(
+                settings.getInt("anchor"),
+                settings.getBoolean("layout"),
+                settings.getBoolean("vertical"),
+                ScreenIdentity.supported());
+    }
+
     private static void resetGridOffset(Object grid) {
         try {
-            Object containerManager = Reflect.field(grid, "containerManager");
+            Object containerManager = NativeDependency.member(grid, "containerManager");
             Object rootObj =
                     containerManager != null
                             ? Reflect.call(containerManager, "getRootContainer")
@@ -770,6 +932,13 @@ final class WidgetEngine {
         }
     }
 
+    static boolean invokeSizeTableRefresh(Object grid) throws ReflectiveOperationException {
+        var method = sizeTableBindings.get(grid.getClass());
+        if (method.isEmpty()) return false;
+        method.get().invoke(grid);
+        return true;
+    }
+
     void refreshChecked(Object grid) throws ReflectiveOperationException {
         Object manager = Reflect.call(grid, "getWidgetSizeManager");
         if (!main(manager)) return;
@@ -781,7 +950,16 @@ final class WidgetEngine {
         } finally {
             suppressPaddingRefresh.set(wasSuppressed);
         }
-        if (config(manager).getBoolean("layout")) resetGridOffset(grid);
+        Bundle b = config(manager);
+        if (effectiveAnchor(b) != 0) {
+            resetGridOffset(grid);
+        } else if (b.getBoolean("layout")) {
+            try {
+                Reflect.call(grid, "animateOffsetX", false);
+            } catch (ReflectiveOperationException ignored) {
+            }
+        }
+        invokeSizeTableRefresh(grid);
         notifyLegacyProviders(grid);
     }
 

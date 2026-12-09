@@ -920,6 +920,31 @@ public final class OneUi95ContractsTest {
         }
     }
 
+    private enum FakeBlurPreset95 {
+        LIGHT, DARK
+    }
+
+    @SuppressWarnings("unused")
+    private static final class WidgetContainer95Stub {
+        private void startPresetBlend(FakeBlurPreset95 preset) {}
+    }
+
+    @SuppressWarnings("unused")
+    private static final class WidgetContainer90Stub {}
+
+    private static void verifyPresetBlendResolution() throws NoSuchMethodException {
+        Method blend95 =
+                AodWidgetAppearance.optionalPresetBlend(
+                        WidgetContainer95Stub.class, FakeBlurPreset95.class);
+        check(blend95 != null && "startPresetBlend".equals(blend95.getName()),
+                "One UI 9.5 ComplicationWidgetHostViewContainer.startPresetBlend must resolve");
+        check(
+                AodWidgetAppearance.optionalPresetBlend(
+                                WidgetContainer90Stub.class, FakeBlurPreset95.class)
+                        == null,
+                "One UI 9.0 ComplicationWidgetHostViewContainer without startPresetBlend must return null");
+    }
+
     public static void main(String[] args) throws Exception {
         Path tempRoot = Files.createTempDirectory("oneui95-contracts-");
         try {
@@ -931,6 +956,7 @@ public final class OneUi95ContractsTest {
             verifyPreviewScale95Fallback(tempRoot);
             verifyWidgetHostSizingAwait(tempRoot);
             verifyPanelNestedScrollResolution(tempRoot);
+            verifyPresetBlendResolution();
             verifyWallpaperSourceAlias();
             check(!OneUi95BriefFill.hasVisibleBlur(121, 0f), "Keep the fill with invisible GenUI blur");
             check(!OneUi95BriefFill.hasVisibleBlur(null, 1f), "Keep the fill without a blur preset");

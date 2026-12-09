@@ -8,6 +8,7 @@ import android.view.ViewGroup;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 
 final class WidgetHostSizing {
     private WidgetHostSizing() {}
@@ -15,10 +16,28 @@ final class WidgetHostSizing {
     private static final String CONTAINER =
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer";
     static final ThreadLocal<Boolean> unscaled = ThreadLocal.withInitial(() -> false);
+
+    record UnscaleScope(Object manager, float divisor) {}
+
+    static final ThreadLocal<UnscaleScope> unscaleScope = new ThreadLocal<>();
+    static final Set<ClassLoader> threadSafeUnscaleLoaders =
+            Collections.synchronizedSet(Collections.newSetFromMap(new java.util.WeakHashMap<>()));
     private static final Map<AppWidgetHostView, Float> appliedZoom =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final Map<AppWidgetHostView, Integer> savedIds =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    static float unscaleIfScoped(Object manager, float value) {
+        UnscaleScope scope = unscaleScope.get();
+        if (scope != null
+                && scope.manager() == manager
+                && Float.isFinite(scope.divisor())
+                && scope.divisor() > 0f
+                && scope.divisor() != 1f) {
+            return value / scope.divisor();
+        }
+        return value;
+    }
 
     static java.lang.reflect.Method creation(ClassLoader loader)
             throws ReflectiveOperationException {
@@ -206,12 +225,20 @@ final class WidgetHostSizing {
         // A saved custom grid can arrive after 8.5 created the host with stock metrics.
         // Its viewport must be refreshed even when the user's zoom is exactly 100%.
         if (!force && zoom == 1 && !appliedZoom.containsKey(host)) return;
-        float scaled = ((Number) Reflect.field(manager, "_scaleFactor")).floatValue();
+        boolean threadSafe =
+                threadSafeUnscaleLoaders.contains(manager.getClass().getClassLoader());
+        float scaled =
+                threadSafe ? 0f : ((Number) Reflect.field(manager, "_scaleFactor")).floatValue();
         boolean wasUnscaled = unscaled.get();
+        UnscaleScope previousScope = unscaleScope.get();
         Object spec;
         try {
             unscaled.set(true);
-            Reflect.set(manager, "_scaleFactor", scaled / zoom);
+            if (threadSafe) {
+                unscaleScope.set(new UnscaleScope(manager, zoom));
+            } else {
+                Reflect.set(manager, "_scaleFactor", scaled / zoom);
+            }
             if (early) {
                 spec = earlyViewport(host, manager, columns, rows);
             } else try {
@@ -246,7 +273,12 @@ final class WidgetHostSizing {
                             "Native widget size spec is unavailable");
             }
         } finally {
-            Reflect.set(manager, "_scaleFactor", scaled);
+            if (threadSafe) {
+                if (previousScope == null) unscaleScope.remove();
+                else unscaleScope.set(previousScope);
+            } else {
+                Reflect.set(manager, "_scaleFactor", scaled);
+            }
             unscaled.set(wasUnscaled);
         }
         spec =

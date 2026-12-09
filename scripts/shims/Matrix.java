@@ -2,9 +2,11 @@ package dev.denver.dressroomadvanced;
 
 import com.android.tools.smali.dexlib2.iface.ClassDef;
 import com.android.tools.smali.dexlib2.iface.Method;
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference;
 import com.android.tools.smali.dexlib2.iface.reference.MethodReference;
 import com.android.tools.smali.dexlib2.iface.instruction.ReferenceInstruction;
 import java.io.File;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.zip.ZipFile;
 
@@ -113,11 +115,86 @@ public final class Matrix {
                     && methods(body.owner(),null,"V",weatherArgs,false).size()==1)weatherOwners.add(body.owner());
         ContractChecks.unique(new ArrayList<>(weatherOwners),"weather use case instance contract");
         type("Lcom/google/android/material/tabs/TabLayout;");
+        if (!hasResourceName("preview_menu_icon_effect_enable"))
+            throw new AssertionError("Missing preview_menu_icon_effect_enable resource");
+        auditWidgetEditor(abi);
         details.add("controller/save-entry/save-completion unique");
         details.add("weather use-case signature unique");
         details.add("tabs="+(namedLegacy?"validated legacy contract":namedModern?"validated reference contract":"structural early/revised resolver"));
         details.add("modern Object Capture SDK="+classes.containsKey("Lcom/samsung/android/app/sdk/deepsky/objectcapture/ObjectCaptureProvider;"));
         return abi;
+    }
+
+    private void auditWidgetEditor(EditorAbi abi) throws Exception {
+        List<ClassDef> panels=new ArrayList<>();
+        for(var candidate:classes.values()) {
+            if(!methods(candidate.getType(),"setAnchorStateSupported","V",List.of("Z"),false).isEmpty()
+                    && !methods(candidate.getType(),"setInnerFooterView","V",List.of("Landroid/view/View;"),false).isEmpty()) {
+                panels.add(candidate);
+            }
+        }
+        var panel=ContractChecks.unique(panels,"widget editor panel host");
+        var footer=ContractChecks.unique(methods(panel.getType(),"setInnerFooterView","V",List.of("Landroid/view/View;"),false),"panel footer setter");
+        Set<String> footerReads=new LinkedHashSet<>();
+        var footerBody=footer.getImplementation();
+        if(footerBody!=null) {
+            for(var ins:footerBody.getInstructions()) {
+                if(ins instanceof ReferenceInstruction ref && ref.getReference() instanceof FieldReference fr) {
+                    if(fr.getDefiningClass().equals(panel.getType()) && fr.getType().equals("Z"))footerReads.add(fr.getName());
+                }
+            }
+        }
+        if(footerReads.size()!=1)throw new AssertionError("Expected one nested scroll flag read in setInnerFooterView, found "+footerReads);
+        String nestedScrollField=footerReads.iterator().next();
+        Set<String> anchorWrites=new LinkedHashSet<>();
+        for(var body:DexSignatures.read(apk,Set.of("allowNestedScroll: ","allowNestedScroll: false"))) {
+            for(var write:body.writes()) {
+                if(write.field().owner().equals(panel.getType()) && write.field().type().equals("Z"))anchorWrites.add(write.field().name());
+            }
+        }
+        if(anchorWrites.size()!=1 || !anchorWrites.contains(nestedScrollField))
+            throw new AssertionError("Nested scroll write/read mismatch on "+panel.getType()+": writes="+anchorWrites+" reads="+footerReads);
+        details.add("panel nestedScroll="+panel.getType()+"."+nestedScrollField);
+
+        String assist="Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/clock/ClockAssistData;";
+        String alignType="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetAlignType;";
+        one(methods(assist,"getWidgetAlignType",alignType,List.of(),false).size(),"clock assist widgetAlignType");
+        int alignValueCount=methods(assist,"getWidgetAlignTypeValue",alignType,List.of(),false).size();
+        if(abi==EditorAbi.EARLY || abi==EditorAbi.LEGACY) {
+            if(alignValueCount>1)throw new AssertionError("Unexpected getWidgetAlignTypeValue overloads: "+alignValueCount);
+        } else {
+            one(alignValueCount,"clock assist widgetAlignTypeValue");
+        }
+        details.add("widgetAlignValue="+(alignValueCount==1));
+
+        String widgetSize="Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/widget/WidgetSizeData;";
+        for(String setter:List.of("setContainerWidth","setContainerHeight","setDisableHeight","setWidgetUnitSize","setWidgetSideMargin"))
+            one(methods(widgetSize,setter,"V",List.of("I"),false).size(),"widget size "+setter);
+
+        String widgetData="Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/widget/WidgetData;";
+        if(abi==EditorAbi.EARLY || abi==EditorAbi.LEGACY)
+            one(methods(widgetData,"isEditableAlign","Z",List.of(),false).size(),"widget data isEditableAlign");
+        else
+            one(methods(widgetData,"setEditableAlign","V",List.of("Z"),false).size(),"widget data setEditableAlign");
+        details.add("widget editor icon/panel/size contracts verified");
+    }
+
+    private boolean hasResourceName(String name) throws Exception {
+        byte[] needle=name.getBytes(StandardCharsets.UTF_8);
+        try(var zip=new ZipFile(apk)) {
+            for(var entry:Collections.list(zip.entries()))
+                if(entry.getName().contains(name))return true;
+            var arsc=zip.getEntry("resources.arsc");
+            if(arsc==null)return false;
+            byte[] data;
+            try(var input=zip.getInputStream(arsc)){data=input.readAllBytes();}
+            outer:
+            for(int i=0;i<=data.length-needle.length;i++) {
+                for(int j=0;j<needle.length;j++)if(data[i+j]!=needle[j])continue outer;
+                return true;
+            }
+            return false;
+        }
     }
     private ClockAbi provider() throws Exception {
         var setter=ContractChecks.unique(methods(CLOCK,"setFontType","V",List.of(FONT),false),"font setter");
@@ -170,6 +247,7 @@ public final class Matrix {
                 && methods(controller,"applyWidgetLayout","Ljava/lang/Object;",List.of("Lcom/samsung/android/app/facewidget/complication/WidgetIdList;","Z","Lkotlin/coroutines/Continuation;"),false).size()==1
                 && methods(controller,"applyComplicationRefresh","Ljava/lang/Object;",List.of("Lkotlin/coroutines/Continuation;"),false).size()==1;
         details.add("suspend widget layout="+suspend);
+        auditWidgetProvider(abi);
         String plugin="Lcom/samsung/android/app/aodservice/plugin/PluginAODImpl;";
         if(classes.containsKey(plugin)) {
             boolean ambient=methods(plugin,"onDreamingStarted","Z",List.of("Landroid/view/ViewGroup;","Lcom/android/systemui/plugins/aod/PluginAODSystemUIConfiguration;"),false).size()==1
@@ -197,6 +275,103 @@ public final class Matrix {
         }else details.add("compact artwork=no matching native binder (optional)");
         return abi;
     }
+    private void auditWidgetProvider(ClockAbi abi) {
+        String comp="Lcom/samsung/android/app/facewidget/complication/";
+        String sizeMgr=comp+"ComplicationWidgetSizeManager;";
+        String display="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetDisplayType;";
+        String align="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetAlignType;";
+        if(!hasField(sizeMgr,"_scaleFactor","F"))throw new AssertionError("Missing _scaleFactor on "+sizeMgr);
+        one(methods(sizeMgr,"getColumn","I",List.of(),false).size(),"size getColumn");
+        one(methods(sizeMgr,"getRow","I",List.of(),false).size(),"size getRow");
+        one(methods(sizeMgr,"isBiggerSize","Z",List.of(),false).size(),"size isBiggerSize");
+        one(methods(sizeMgr,"getPadding","F",List.of(),false).size(),"size getPadding");
+        one(methods(sizeMgr,"getUnitSize","F",List.of(),false).size(),"size getUnitSize");
+        one(methods(sizeMgr,"getCellWidth","F",List.of(),false).size(),"size getCellWidth");
+        one(methods(sizeMgr,"init","V",List.of(display),false).size(),"size init");
+
+        String grid=comp+"ComplicationGridUIController;";
+        int reconf0=methods(grid,"reconfigureGridLayout","V",List.of(),false).size();
+        int reconf1=methods(grid,"reconfigureGridLayout","V",List.of("Z"),false).size();
+        one(reconf0+reconf1,"grid reconfigureGridLayout");
+        one(methods(grid,"isLargeScreenWidget","Z",List.of(),false).size(),"grid isLargeScreenWidget");
+        one(methods(grid,"sendAppWidgetOptions","V",List.of("I","I","I"),false).size(),"grid sendAppWidgetOptions");
+        one(methods(grid,"forEachWidgetView","V",List.of("Ljava/util/function/Consumer;"),false).size(),"grid forEachWidgetView");
+        one(methods(grid,"animateOffsetX","V",List.of("Z"),false).size(),"grid animateOffsetX");
+
+        boolean createAwait=false;
+        if(abi!=ClockAbi.NATIVE_HEIGHTS) {
+            one(methods(grid,"getWidthSizePx","Landroid/util/SizeF;",List.of("I","I"),false).size(),"grid getWidthSizePx");
+            one(methods(grid,"setUpWidgetSizeTable","V",List.of(),false).size(),"grid setUpWidgetSizeTable");
+
+            String anim=comp+"ComplicationAnimationManager;";
+            if(!hasField(anim,"widgetSizeManager",sizeMgr))throw new AssertionError("Missing widgetSizeManager on "+anim);
+            one(methods(anim,"calculateOffsetX","F",List.of("I","I","I",align,"Z"),false).size(),"anim calculateOffsetX");
+            one(methods(anim,"animateOffset","V",List.of("Landroid/view/View;","I","I","I",align,"Z","Z"),false).size(),"anim animateOffset");
+
+            String factory=comp+"ComplicationWidgetFactory;";
+            String resType=comp+"ComplicationWidgetFactory$WidgetCreationResult;";
+            String modInfo="Lcom/samsung/android/clockpack/plugins/clock/module/ModuleInfo;";
+            String bgInfo="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetBackgroundInfo;";
+            String facade="Lcom/samsung/android/clockpack/plugins/appwidget/IAppWidgetFacade;";
+            if(!hasField(factory,"widgetSizeManager",sizeMgr))throw new AssertionError("Missing widgetSizeManager on "+factory);
+            one(methods(resType,"getDbWidgetId","I",List.of(),false).size(),"result getDbWidgetId");
+            one(methods(resType,"getWidgetView","Landroid/view/View;",List.of(),false).size(),"result getWidgetView");
+            int cw4=methods(factory,"createWidget",resType,List.of(modInfo,display,bgInfo,facade),false).size();
+            int cw5=methods(factory,"createWidget",resType,List.of("Landroid/content/Context;",modInfo,display,bgInfo,facade),false).size();
+            one(cw4+cw5,"factory createWidget");
+            int awaitCount=0;
+            for(var m:type(factory).getMethods()) {
+                if((m.getAccessFlags()&0x40)==0 && m.getName().equals("createWidgetAwait") && m.getReturnType().equals("Ljava/lang/Object;")) {
+                    var params=m.getParameterTypes();
+                    if((params.size()==5 || params.size()==6) && params.get(params.size()-1).equals("Lkotlin/coroutines/Continuation;"))
+                        awaitCount++;
+                }
+            }
+            if(awaitCount>1)throw new AssertionError("Ambiguous createWidgetAwait overloads: "+awaitCount);
+            createAwait=awaitCount==1;
+        }
+
+        String host=comp+"ComplicationWidgetHostViewContainer;";
+        for(String req:List.of("blurView:Landroid/view/View;","dimView:"+comp+"ComplicationDimView;","previewDimView:Landroid/view/View;",
+                "darkAmount:F","radius:F","showWallpaperOnAOD:Z","enableBlur:Z","musicExpandState:Z")) {
+            int sep=req.indexOf(':');
+            if(!hasField(host,req.substring(0,sep),req.substring(sep+1)))
+                throw new AssertionError("Missing field "+req+" on "+host);
+        }
+        one(methods(host,"initConfigurationValues","V",List.of(),false).size(),"host initConfigurationValues");
+        one(methods(host,"setCellRoundLayoutParams","V",List.of("Landroid/view/View;"),false).size(),"host setCellRoundLayoutParams");
+        one(methods(host,"refreshBlur","V",List.of("F"),false).size(),"host refreshBlur");
+        one(methods(host,"setPreviewBGVisible","V",List.of(),false).size(),"host setPreviewBGVisible");
+        one(methods(host,"updatePreviewBGColor","V",List.of("I"),false).size(),"host updatePreviewBGColor");
+        one(methods(host,"removePreviewDimBG","V",List.of("Z"),false).size(),"host removePreviewDimBG");
+        boolean redTrans=hasField(host,"reduceTransparencyEnabled","Z");
+        int blendCount=methods(host,"startPresetBlend","V",List.of(comp+"WidgetBlurType;"),false).size();
+        if(blendCount>1)throw new AssertionError("Ambiguous startPresetBlend: "+blendCount);
+
+        String bg=comp+"ComplicationWidgetBackgroundDecorator;";
+        one(methods(bg,"getAODDimColor","Ljava/lang/Integer;",List.of("Ljava/lang/String;"),false).size(),"bg getAODDimColor");
+        int noBlur=methods(bg,"notSupportBlurBg","Z",List.of("Lcom/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo;"),false).size();
+        if(abi==ClockAbi.NATIVE_HEIGHTS) {
+            if(noBlur>1)throw new AssertionError("Unexpected notSupportBlurBg count: "+noBlur);
+        } else {
+            one(noBlur,"bg notSupportBlurBg");
+        }
+
+        String padOwner=comp+"ComplicationPaddingMetricsFlowOwner;";
+        boolean hasPadRefresh=false;
+        if(classes.containsKey(padOwner)) {
+            one(methods(padOwner,"refresh","V",List.of(),false).size(),"padding owner refresh");
+            hasPadRefresh=true;
+        }
+        details.add("widgets(reconfArg="+(reconf1==1)+",createWidgetAwait="+createAwait+",reduceTransparency="+redTrans+",presetBlend="+(blendCount==1)+",noBlurBg="+(noBlur==1)+",paddingRefresh="+hasPadRefresh+")");
+    }
+
+    private boolean hasField(String owner,String name,String fieldType) {
+        for(var field:type(owner).getInstanceFields())
+            if(field.getName().equals(name) && field.getType().equals(fieldType))return true;
+        return false;
+    }
+
     private static void one(long count,String role){if(count!=1)throw new AssertionError("Expected one "+role+", found "+count);}
     private boolean has(String owner,String name,String result,List<String> args) {
         return classes.containsKey(owner) && methods(owner,name,result,args,false).size()==1;

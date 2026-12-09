@@ -771,7 +771,10 @@ final class EditorWidgets {
                                             return chain.proceed();
                                         })::unhook);
                 module.deoptimize(trimmed);
-            } catch (ClassNotFoundException missingTrimmedPolicy) {
+            } catch (ReflectiveOperationException missingTrimmedPolicy) {
+                DressroomModule.note(
+                        "Optional GetTrimmedWidgetAlignTypeUseCase unavailable; falling back to portraitPolicy",
+                        missingTrimmedPolicy);
                 Method portrait = OneUi9WidgetEditor.portraitPolicy(loader);
                 hooks.add(
                         module.hook(portrait)
