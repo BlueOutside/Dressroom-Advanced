@@ -35,6 +35,8 @@ final class RuntimeWidgetHooks {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Map<Class<?>, Field> alignFields =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Set<RuntimeWidgetHooks> instances =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
 
     private static final class State {
         WeakReference<ViewGroup> root = new WeakReference<>(null);
@@ -51,6 +53,7 @@ final class RuntimeWidgetHooks {
 
     RuntimeWidgetHooks(DressroomModule module) {
         this.module = module;
+        instances.add(this);
         ScreenIdentity.observe(() -> main.post(() -> refreshAll(true)));
     }
 
@@ -458,6 +461,37 @@ final class RuntimeWidgetHooks {
         refreshAll(true);
     }
 
+    static void rebuildAllWidgets() {
+        List<RuntimeWidgetHooks> snapshot;
+        synchronized (instances) {
+            snapshot = new ArrayList<>(instances);
+        }
+        for (RuntimeWidgetHooks hooks : snapshot) hooks.rebuildWidgets();
+    }
+
+    private void rebuildWidgets() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            main.post(this::rebuildWidgets);
+            return;
+        }
+        module.widgetEngine.invalidate();
+        List<Object> current;
+        synchronized (controllers) {
+            current = new ArrayList<>(controllers.keySet());
+        }
+        for (Object controller : current) {
+            if (legacyControllers.contains(controller.getClass())) continue;
+            State state = controllers.get(controller);
+            if (state == null || state.root.get() == null) continue;
+            try {
+                Reflect.call(controller, "refreshComplicationGridAndWidgets");
+            } catch (NoSuchMethodException ignored) {
+            } catch (ReflectiveOperationException | RuntimeException error) {
+                DressroomModule.note("Optional widget rebuild unavailable", error);
+            }
+        }
+    }
+
     private void refreshAll(boolean force) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             main.post(() -> refreshAll(force));
@@ -528,16 +562,23 @@ final class RuntimeWidgetHooks {
         }
     }
 
+    static boolean nextAodRequested(boolean dozing, boolean requested) {
+        return requested && dozing;
+    }
+
     private void trackAodState(Object controller, String method, Object arg) {
         if (controller == null) return;
         State state = controllers.computeIfAbsent(controller, ignored -> new State());
         boolean changed = false;
         if (method.equals("setDozing") && arg instanceof Boolean value) {
-            changed = state.dozing != value;
+            boolean nextRequested = value && state.aodRequested;
+            changed = state.dozing != value || state.aodRequested != nextRequested;
             state.dozing = value;
+            state.aodRequested = nextRequested;
         } else if (method.equals("requestAODState") && arg instanceof Boolean value) {
-            changed = state.aodRequested != value;
-            state.aodRequested = value;
+            boolean nextRequested = nextAodRequested(state.dozing, value);
+            changed = state.aodRequested != nextRequested;
+            state.aodRequested = nextRequested;
         } else if (method.equals("onFinishedWakingUp")) {
             changed = state.dozing || state.aodRequested;
             state.dozing = false;
@@ -659,7 +700,7 @@ final class RuntimeWidgetHooks {
                     Object align =
                             nativeAlignment(nativeData, nativeData.getClass().getClassLoader());
                     Object grid = nativeGrid;
-                    if (!widgets.getBoolean("layout"))
+                    if (!widgets.getBoolean("layout") && !supportsNativeVertical(grid))
                         align = WidgetEngine.enumValue(align.getClass(), "Default");
                     if (align != Reflect.field(grid, "widgetAlignType")) {
                         Reflect.call(grid, "changeAlignType", align);
@@ -758,6 +799,8 @@ final class RuntimeWidgetHooks {
                 DepthEffects.setDozing(previous, false);
                 WidgetMediaOcclusion.forget(previous);
                 DepthEffects.applyWidgetRoot(previous, false, null);
+                DepthEffects.bindVideoTrack(previous, null);
+                GraphicalDepthClient.bind(previous, null, false);
                 WidgetDepthBlur.blur(previous, false);
                 WidgetPlacement.clear(previous);
             }
@@ -814,6 +857,11 @@ final class RuntimeWidgetHooks {
                 if (align != target) {
                     Reflect.call(grid, "changeAlignType", target);
                     alignChanged = true;
+                    try {
+                        module.widgetEngine.reflow(grid);
+                    } catch (Exception e) {
+                        module.report("Widget reflow skipped", e);
+                    }
                 }
             }
             String layout = WidgetPreferences.layoutKey(settings);
@@ -962,6 +1010,14 @@ final class RuntimeWidgetHooks {
         }
         alignFields.put(type, match);
         return matchValue;
+    }
+
+    private static boolean supportsNativeVertical(Object grid) {
+        try {
+            return Boolean.TRUE.equals(Reflect.call(grid, "isLargeScreenWidget"));
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
     }
 
     private static Bundle graphicalProfile(Bundle widgets, Bundle clock) {

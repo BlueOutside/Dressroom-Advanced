@@ -636,6 +636,69 @@ public final class Mod9ExtrasContractsTest {
                     targets8.gridItemDispatchTouch() == null,
                     "8.0 fixture without GridItemView.dispatchTouchEvent must leave gridItemDispatchTouch null");
         }
+
+        Map<String, String> hostSrc = new LinkedHashMap<>();
+        hostSrc.put(
+                "host/BaseHost.java",
+                "package host;\n"
+                        + "import android.appwidget.AppWidgetHostView;\n"
+                        + "import android.content.Context;\n"
+                        + "import android.view.MotionEvent;\n"
+                        + "public class BaseHost extends AppWidgetHostView {\n"
+                        + "    public BaseHost(Context c) { super(c); }\n"
+                        + "    @Override public boolean dispatchTouchEvent(MotionEvent ev) { return false; }\n"
+                        + "}\n");
+        hostSrc.put(
+                "host/SubHost.java",
+                "package host;\n"
+                        + "import android.content.Context;\n"
+                        + "public class SubHost extends BaseHost {\n"
+                        + "    public SubHost(Context c) { super(c); }\n"
+                        + "}\n");
+        hostSrc.put(
+                "host/InterceptOnlyHost.java",
+                "package host;\n"
+                        + "import android.appwidget.AppWidgetHostView;\n"
+                        + "import android.content.Context;\n"
+                        + "import android.view.MotionEvent;\n"
+                        + "public class InterceptOnlyHost extends AppWidgetHostView {\n"
+                        + "    public InterceptOnlyHost(Context c) { super(c); }\n"
+                        + "    @Override public boolean onInterceptTouchEvent(MotionEvent ev) { return false; }\n"
+                        + "}\n");
+        hostSrc.put(
+                "host/PlainHost.java",
+                "package host;\n"
+                        + "import android.appwidget.AppWidgetHostView;\n"
+                        + "import android.content.Context;\n"
+                        + "public class PlainHost extends AppWidgetHostView {\n"
+                        + "    public PlainHost(Context c) { super(c); }\n"
+                        + "}\n");
+        try (URLClassLoader hostLoader = compileFixture(tempRoot.resolve("wcb_hosts"), hostSrc)) {
+            Class<?> baseHost = hostLoader.loadClass("host.BaseHost");
+            Class<?> subHost = hostLoader.loadClass("host.SubHost");
+            Class<?> interceptOnlyHost = hostLoader.loadClass("host.InterceptOnlyHost");
+            Class<?> plainHost = hostLoader.loadClass("host.PlainHost");
+            Method subDispatch = WidgetClickBlock.findHostTouchMethod(subHost, "dispatchTouchEvent");
+            check(
+                    subDispatch != null && subDispatch.getDeclaringClass() == baseHost,
+                    "SubHost must resolve inherited BaseHost.dispatchTouchEvent");
+            check(
+                    WidgetClickBlock.findHostTouchMethod(interceptOnlyHost, "dispatchTouchEvent")
+                            == null,
+                    "InterceptOnlyHost dispatchTouchEvent must not walk into ViewGroup");
+            Method intercept =
+                    WidgetClickBlock.findHostTouchMethod(
+                            interceptOnlyHost, "onInterceptTouchEvent");
+            check(
+                    intercept != null && intercept.getDeclaringClass() == interceptOnlyHost,
+                    "InterceptOnlyHost onInterceptTouchEvent must resolve");
+            check(
+                    WidgetClickBlock.findHostTouchMethod(plainHost, "dispatchTouchEvent") == null
+                            && WidgetClickBlock.findHostTouchMethod(
+                                            plainHost, "onInterceptTouchEvent")
+                                    == null,
+                    "PlainHost must not hook ViewGroup touch methods");
+        }
     }
 
     private static void verifyDigitAlignmentAndLabsContracts(Path tempRoot) throws Exception {
@@ -964,11 +1027,88 @@ public final class Mod9ExtrasContractsTest {
             verifyNotificationBlurPolicyResolver(tempRoot);
             verifyNowBriefStyleBoxBlurContract(tempRoot);
             verifyWidgetClickBlockContracts(tempRoot);
+            verifyMediaWidgetFadeContracts();
+            verifyWidgetBackgroundOptionsContracts(tempRoot);
             verifyDigitAlignmentAndLabsContracts(tempRoot);
             verifyLiveWallpaperBlurContracts(tempRoot);
             System.out.println("Mod9 extras contracts: " + checks + " checks passed");
         } finally {
             deleteTree(tempRoot);
+        }
+    }
+
+    private static void verifyMediaWidgetFadeContracts() {
+        check(
+                MediaWidgetFade.normalizeAlpha(255.0f) == 1.0f,
+                "Samsung's 255.0f alpha bug must clamp to 1.0f");
+        check(MediaWidgetFade.normalizeAlpha(1.0f) == 1.0f, "Alpha 1.0f must stay 1.0f");
+        check(MediaWidgetFade.normalizeAlpha(0.5f) == 0.5f, "Mid alpha must stay preserved");
+        check(MediaWidgetFade.normalizeAlpha(0.0f) == 0.0f, "Zero alpha must stay 0.0f");
+        check(MediaWidgetFade.normalizeAlpha(-5.0f) == 0.0f, "Negative alpha must clamp to 0.0f");
+        check(MediaWidgetFade.normalizeAlpha(Float.NaN) == 0.0f, "NaN alpha must clamp to 0.0f");
+        check(
+                MediaWidgetFade.normalizeAlpha(Float.POSITIVE_INFINITY) == 0.0f,
+                "Infinite alpha must clamp to 0.0f");
+    }
+
+    private static void verifyWidgetBackgroundOptionsContracts(Path tempRoot) throws Exception {
+        Map<String, String> srcModern = new LinkedHashMap<>();
+        srcModern.put(
+                "com/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo.java",
+                "package com.samsung.android.clockpack.plugins.appwidget;\n"
+                        + "public class SharedWidgetInfo {\n"
+                        + "    public String getComponentName() { return \"\"; }\n"
+                        + "}\n");
+        srcModern.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetBackgroundDecorator.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.content.Context;\n"
+                        + "import com.samsung.android.clockpack.plugins.appwidget.SharedWidgetInfo;\n"
+                        + "public class ComplicationWidgetBackgroundDecorator {\n"
+                        + "    private Context context;\n"
+                        + "    private boolean notSupportBlurBg(SharedWidgetInfo info) { return false; }\n"
+                        + "    private Integer getAODDimColor(String component) { return null; }\n"
+                        + "}\n");
+        try (URLClassLoader loaderModern = compileFixture(tempRoot.resolve("wbo_modern"), srcModern)) {
+            WidgetBackgroundOptions.Targets modern =
+                    WidgetBackgroundOptions.resolveTargets(loaderModern);
+            check(
+                    modern.excluded() != null && modern.component() != null && modern.dim() != null,
+                    "Modern decorator must resolve both notSupportBlurBg and getAODDimColor");
+        }
+
+        Map<String, String> src80 = new LinkedHashMap<>();
+        src80.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetBackgroundDecorator.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.content.Context;\n"
+                        + "public class ComplicationWidgetBackgroundDecorator {\n"
+                        + "    private Context context;\n"
+                        + "    private Integer getAODDimColor(String component) { return null; }\n"
+                        + "}\n");
+        try (URLClassLoader loader80 = compileFixture(tempRoot.resolve("wbo_80"), src80)) {
+            WidgetBackgroundOptions.Targets targets80 =
+                    WidgetBackgroundOptions.resolveTargets(loader80);
+            check(
+                    targets80.excluded() == null
+                            && targets80.component() == null
+                            && targets80.dim() != null,
+                    "One UI 8.0 decorator must still resolve getAODDimColor without notSupportBlurBg");
+        }
+
+        Map<String, String> srcEmpty = new LinkedHashMap<>();
+        srcEmpty.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetBackgroundDecorator.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.content.Context;\n"
+                        + "public class ComplicationWidgetBackgroundDecorator {\n"
+                        + "    private Context context;\n"
+                        + "}\n");
+        try (URLClassLoader loaderEmpty = compileFixture(tempRoot.resolve("wbo_empty"), srcEmpty)) {
+            fails(
+                    () -> WidgetBackgroundOptions.resolveTargets(loaderEmpty),
+                    NoSuchMethodException.class,
+                    "Decorator missing both hooks must fail resolution");
         }
     }
 

@@ -22,7 +22,12 @@ final class MediaWidgetFade {
 
     private MediaWidgetFade() {}
 
-    private record Fade(View surface, int alpha, ValueAnimator animator) {}
+    private record Fade(View surface, int alpha, float initialAlpha, ValueAnimator animator) {}
+
+    static float normalizeAlpha(float alpha) {
+        if (!Float.isFinite(alpha) || alpha <= 0f) return 0f;
+        return Math.min(1f, alpha);
+    }
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (module.inEditorProcess()) return;
@@ -91,8 +96,10 @@ final class MediaWidgetFade {
             hooks.add(module.hook(hostAlpha).setId("dressroom-advanced.media-widget-opening-fade")
                     .intercept(chain -> {
                         View widget = (View) chain.getThisObject();
-                        if (fades.containsKey(widget) && ((Number) chain.getArg(0)).floatValue() == 0f)
-                            return null;
+                        float requested = ((Number) chain.getArg(0)).floatValue();
+                        if (fades.containsKey(widget) && requested == 0f) return null;
+                        float normalized = normalizeAlpha(requested);
+                        if (normalized != requested) return chain.proceed(new Object[] {normalized});
                         return chain.proceed();
                     })::unhook);
             module.deoptimize(expand);
@@ -110,9 +117,10 @@ final class MediaWidgetFade {
     }
 
     private static void start(View widget, View surface, int alpha) {
-        float initial = widget.getAlpha();
+        float initial = normalizeAlpha(widget.getAlpha());
+        if (initial <= 0f) return;
         ValueAnimator animation = ValueAnimator.ofFloat(1f, 0f);
-        Fade fade = new Fade(surface, alpha, animation);
+        Fade fade = new Fade(surface, alpha, initial, animation);
         fades.put(widget, fade);
         animation.setDuration(150);
         animation.addUpdateListener(frame -> {
@@ -125,6 +133,7 @@ final class MediaWidgetFade {
         animation.addListener(new AnimatorListenerAdapter() {
             @Override public void onAnimationEnd(Animator ignored) {
                 if (!fades.remove(widget, fade)) return;
+                widget.setAlpha(0f);
                 try {
                     Reflect.call(surface, "semSetBlurInfo", (Object) null);
                 } catch (ReflectiveOperationException | RuntimeException error) {
@@ -139,6 +148,7 @@ final class MediaWidgetFade {
         Fade old = fades.remove(widget);
         if (old == null) return;
         old.animator.cancel();
+        widget.setAlpha(old.initialAlpha);
         if (BlurAppearance.hasWindowDrawable(old.surface))
             old.surface.getBackground().setAlpha(old.alpha);
     }

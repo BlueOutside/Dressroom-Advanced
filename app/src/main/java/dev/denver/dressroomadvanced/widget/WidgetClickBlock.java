@@ -478,7 +478,7 @@ final class WidgetClickBlock {
         }
     }
 
-    private static Method findHostTouchMethod(Class<?> hostClass, String name) {
+    static Method findHostTouchMethod(Class<?> hostClass, String name) {
         // Walk up to AppWidgetHostView inclusive; never hook generic FrameLayout/ViewGroup/View.
         for (Class<?> cursor = hostClass;
                 cursor != null && AppWidgetHostView.class.isAssignableFrom(cursor);

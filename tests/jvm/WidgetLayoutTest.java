@@ -157,6 +157,24 @@ public final class WidgetLayoutTest {
         }
     }
 
+    @SuppressWarnings("unused")
+    private static final class GridRefreshArgStub {
+        Boolean passedArg;
+
+        void reconfigureGridLayout(boolean triggerPaddingRefresh) {
+            passedArg = triggerPaddingRefresh;
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class GridRefreshZeroArgStub {
+        boolean refreshed;
+
+        void reconfigureGridLayout() {
+            refreshed = true;
+        }
+    }
+
     private static void verifyCrossVersionWidgetContracts() {
         try {
             check(!WidgetEngine.isVertical(null), "Null widgetAlignType must default to horizontal");
@@ -169,6 +187,27 @@ public final class WidgetLayoutTest {
             check(
                     !Boolean.TRUE.equals(WidgetHostSizing.unscaled.get()),
                     "WidgetHostSizing.unscaled must default to false");
+            check(
+                    !RuntimeWidgetHooks.nextAodRequested(false, true),
+                    "requestAODState(true) while awake must stay false");
+            check(
+                    RuntimeWidgetHooks.nextAodRequested(true, true),
+                    "requestAODState(true) while dozing must be true");
+            check(
+                    !RuntimeWidgetHooks.nextAodRequested(true, false),
+                    "requestAODState(false) while dozing must be false");
+            check(
+                    !RuntimeWidgetHooks.nextAodRequested(false, false),
+                    "requestAODState(false) while awake must be false");
+
+            GridRefreshArgStub argGrid = new GridRefreshArgStub();
+            WidgetEngine.invokeGridRefresh(argGrid);
+            check(
+                    Boolean.FALSE.equals(argGrid.passedArg),
+                    "reconfigureGridLayout(boolean) must be called with false to avoid rebuilding widgets from DB");
+            GridRefreshZeroArgStub zeroArgGrid = new GridRefreshZeroArgStub();
+            WidgetEngine.invokeGridRefresh(zeroArgGrid);
+            check(zeroArgGrid.refreshed, "0-arg reconfigureGridLayout() overload must still invoke");
 
             ModernGridStub modernGrid = new ModernGridStub();
             OneUi80WidgetRuntime.Grid binding =

@@ -28,7 +28,7 @@ final class WidgetEngine {
     private Context context;
     private boolean refreshing;
 
-    private record GridRefresh(Method method, boolean forceArgument) {}
+    private record GridRefresh(Method method, boolean hasPaddingRefreshArgument) {}
 
     private static final ClassValue<GridRefresh> refreshBindings =
             new ClassValue<>() {
@@ -592,53 +592,63 @@ final class WidgetEngine {
             java.util.function.Consumer<io.github.libxposed.api.XposedInterface.HookHandle> own)
             throws ReflectiveOperationException {
         Method create = WidgetHostSizing.creation(loader);
+        Class<?> resultType = WidgetHostSizing.creationResultClass(loader);
         var created =
                 module.hook(create)
                         .setId("dressroom-advanced.widget-host-identity")
                         .intercept(
                                 chain -> {
                                     Object result = chain.proceed();
-                                    try {
-                                        WidgetHostSizing.created(result);
-                                        if (result != null) {
-                                            Object manager =
-                                                    Reflect.field(
-                                                            chain.getThisObject(),
-                                                            "widgetSizeManager");
-                                            if (main(manager)) {
-                                                Object info = Reflect.call(result, "getWidgetInfo");
-                                                var hosts =
-                                                        WidgetHostSizing.inView(
-                                                                (View)
-                                                                        Reflect.call(
-                                                                                result,
-                                                                                "getWidgetView"));
-                                                for (var host :
-                                                        new java.util.HashSet<>(hosts.values()))
-                                                    WidgetHostSizing.refresh(
-                                                            host,
-                                                            ((Number)
-                                                                            Reflect.call(
-                                                                                    info,
-                                                                                    "getWidth"))
-                                                                    .intValue(),
-                                                            ((Number)
-                                                                            Reflect.call(
-                                                                                    info,
-                                                                                    "getHeight"))
-                                                                    .intValue(),
-                                                            manager,
-                                                            config(manager).getFloat("scale", 1),
-                                                            config(manager).getBoolean("layout"));
-                                            }
-                                        }
-                                    } catch (Exception error) {
-                                        module.report("Widget host scaling unavailable", error);
-                                    }
+                                    handleWidgetCreation(chain.getThisObject(), result, resultType);
                                     return result;
                                 });
         own.accept(created);
         module.deoptimize(create);
+        Method createAwait = WidgetHostSizing.creationAwait(loader);
+        if (createAwait != null) {
+            var createdAwait =
+                    module.hook(createAwait)
+                            .setId("dressroom-advanced.widget-host-identity-await")
+                            .intercept(
+                                    chain -> {
+                                        Object result = chain.proceed();
+                                        handleWidgetCreation(
+                                                chain.getThisObject(), result, resultType);
+                                        return result;
+                                    });
+            own.accept(createdAwait);
+            module.deoptimize(createAwait);
+            Class<?> grid = Class.forName(GRID, false, loader);
+            for (Method method : grid.getDeclaredMethods()) {
+                if (method.getName().equals("addModuleInfoAwait")) {
+                    module.deoptimize(method);
+                }
+            }
+        }
+    }
+
+    private void handleWidgetCreation(Object factory, Object result, Class<?> resultType) {
+        if (result == null || !resultType.isInstance(result)) return;
+        try {
+            WidgetHostSizing.created(result);
+            Object manager = Reflect.field(factory, "widgetSizeManager");
+            if (main(manager)) {
+                Object info = Reflect.call(result, "getWidgetInfo");
+                var hosts =
+                        WidgetHostSizing.inView(
+                                (View) Reflect.call(result, "getWidgetView"));
+                for (var host : new java.util.HashSet<>(hosts.values()))
+                    WidgetHostSizing.refresh(
+                            host,
+                            ((Number) Reflect.call(info, "getWidth")).intValue(),
+                            ((Number) Reflect.call(info, "getHeight")).intValue(),
+                            manager,
+                            config(manager).getFloat("scale", 1),
+                            config(manager).getBoolean("layout"));
+            }
+        } catch (Exception error) {
+            module.report("Widget host scaling unavailable", error);
+        }
     }
 
     private void installWidgetOptionSizing(ClassLoader loader,
@@ -729,16 +739,20 @@ final class WidgetEngine {
         }
     }
 
+    static void invokeGridRefresh(Object grid) throws ReflectiveOperationException {
+        GridRefresh refresh = refreshBindings.get(grid.getClass());
+        if (refresh.hasPaddingRefreshArgument()) {
+            refresh.method().invoke(grid, false);
+        } else {
+            refresh.method().invoke(grid);
+        }
+    }
+
     void refreshChecked(Object grid) throws ReflectiveOperationException {
         Object manager = Reflect.call(grid, "getWidgetSizeManager");
         if (!main(manager)) return;
         Reflect.call(manager, "init", Reflect.call(manager, "getWidgetDisplayType"));
-        GridRefresh refresh = refreshBindings.get(grid.getClass());
-        if (refresh.forceArgument()) {
-            refresh.method().invoke(grid, true);
-        } else {
-            refresh.method().invoke(grid);
-        }
+        invokeGridRefresh(grid);
         if (config(manager).getBoolean("layout")) resetGridOffset(grid);
         notifyLegacyProviders(grid);
     }

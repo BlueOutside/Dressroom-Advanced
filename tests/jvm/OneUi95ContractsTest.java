@@ -778,6 +778,87 @@ public final class OneUi95ContractsTest {
                 "A reused working path cannot hide a gallery image replacement");
     }
 
+    private static void verifyWidgetHostSizingAwait(Path tempRoot) throws Exception {
+        Map<String, String> common = new LinkedHashMap<>();
+        common.put(
+                "com/samsung/android/clockpack/plugins/clock/module/ModuleInfo.java",
+                "package com.samsung.android.clockpack.plugins.clock.module;\n"
+                        + "public class ModuleInfo {}\n");
+        common.put(
+                "com/samsung/android/clockpack/plugins/briefwidget/WidgetDisplayType.java",
+                "package com.samsung.android.clockpack.plugins.briefwidget;\n"
+                        + "public class WidgetDisplayType {}\n");
+        common.put(
+                "com/samsung/android/clockpack/plugins/briefwidget/WidgetBackgroundInfo.java",
+                "package com.samsung.android.clockpack.plugins.briefwidget;\n"
+                        + "public class WidgetBackgroundInfo {}\n");
+        common.put(
+                "com/samsung/android/clockpack/plugins/appwidget/IAppWidgetFacade.java",
+                "package com.samsung.android.clockpack.plugins.appwidget;\n"
+                        + "public interface IAppWidgetFacade {}\n");
+        common.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetFactory$WidgetCreationResult.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.view.View;\n"
+                        + "public class ComplicationWidgetFactory$WidgetCreationResult {\n"
+                        + "    public int getDbWidgetId() { return 0; }\n"
+                        + "    public View getWidgetView() { return null; }\n"
+                        + "}\n");
+        common.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetSizeManager.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "public class ComplicationWidgetSizeManager {}\n");
+        common.put(
+                "kotlin/coroutines/Continuation.java",
+                "package kotlin.coroutines;\n"
+                        + "public interface Continuation<T> {}\n");
+
+        Map<String, String> src95 = new LinkedHashMap<>(common);
+        src95.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetFactory.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.content.Context;\n"
+                        + "import com.samsung.android.clockpack.plugins.appwidget.IAppWidgetFacade;\n"
+                        + "import com.samsung.android.clockpack.plugins.briefwidget.WidgetBackgroundInfo;\n"
+                        + "import com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType;\n"
+                        + "import com.samsung.android.clockpack.plugins.clock.module.ModuleInfo;\n"
+                        + "import kotlin.coroutines.Continuation;\n"
+                        + "public class ComplicationWidgetFactory {\n"
+                        + "    public ComplicationWidgetSizeManager widgetSizeManager;\n"
+                        + "    public ComplicationWidgetFactory$WidgetCreationResult createWidget(Context c, ModuleInfo m, WidgetDisplayType d, WidgetBackgroundInfo b, IAppWidgetFacade f) { return null; }\n"
+                        + "    public Object createWidgetAwait(Context c, ModuleInfo m, WidgetDisplayType d, WidgetBackgroundInfo b, IAppWidgetFacade f, Continuation cont) { return null; }\n"
+                        + "}\n");
+
+        Map<String, String> src90 = new LinkedHashMap<>(common);
+        src90.put(
+                "com/samsung/android/app/facewidget/complication/ComplicationWidgetFactory.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import android.content.Context;\n"
+                        + "import com.samsung.android.clockpack.plugins.appwidget.IAppWidgetFacade;\n"
+                        + "import com.samsung.android.clockpack.plugins.briefwidget.WidgetBackgroundInfo;\n"
+                        + "import com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType;\n"
+                        + "import com.samsung.android.clockpack.plugins.clock.module.ModuleInfo;\n"
+                        + "public class ComplicationWidgetFactory {\n"
+                        + "    public ComplicationWidgetSizeManager widgetSizeManager;\n"
+                        + "    public ComplicationWidgetFactory$WidgetCreationResult createWidget(Context c, ModuleInfo m, WidgetDisplayType d, WidgetBackgroundInfo b, IAppWidgetFacade f) { return null; }\n"
+                        + "}\n");
+
+        try (URLClassLoader loader95 = compileFixture(tempRoot.resolve("whs_95"), src95);
+                URLClassLoader loader90 = compileFixture(tempRoot.resolve("whs_90"), src90)) {
+            Method createAwait = WidgetHostSizing.creationAwait(loader95);
+            check(
+                    createAwait != null && "createWidgetAwait".equals(createAwait.getName()),
+                    "9.5 ComplicationWidgetFactory.createWidgetAwait must resolve");
+            Class<?> result95 = WidgetHostSizing.creationResultClass(loader95);
+            check(
+                    result95.getName().endsWith("ComplicationWidgetFactory$WidgetCreationResult"),
+                    "WidgetCreationResult class must resolve");
+            check(
+                    WidgetHostSizing.creationAwait(loader90) == null,
+                    "9.0 ComplicationWidgetFactory without createWidgetAwait must return null");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path tempRoot = Files.createTempDirectory("oneui95-contracts-");
         try {
@@ -787,6 +868,7 @@ public final class OneUi95ContractsTest {
             verifyRuntimeWidgetProviderUnwrap();
             verifyDozeDeadlineCallback(tempRoot);
             verifyPreviewScale95Fallback(tempRoot);
+            verifyWidgetHostSizingAwait(tempRoot);
             verifyWallpaperSourceAlias();
             check(!OneUi95BriefFill.hasVisibleBlur(121, 0f), "Keep the fill with invisible GenUI blur");
             check(!OneUi95BriefFill.hasVisibleBlur(null, 1f), "Keep the fill without a blur preset");

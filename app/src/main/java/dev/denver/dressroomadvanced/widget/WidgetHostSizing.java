@@ -65,6 +65,63 @@ final class WidgetHostSizing {
         }
     }
 
+    static Class<?> creationResultClass(ClassLoader loader) throws ClassNotFoundException {
+        return Class.forName(
+                "com.samsung.android.app.facewidget.complication.ComplicationWidgetFactory$WidgetCreationResult",
+                false,
+                loader);
+    }
+
+    static java.lang.reflect.Method creationAwait(ClassLoader loader)
+            throws ReflectiveOperationException {
+        String base = "com.samsung.android.app.facewidget.complication.ComplicationWidgetFactory";
+        Class<?> factory = Class.forName(base, false, loader);
+        Class<?> info =
+                Class.forName(
+                        "com.samsung.android.clockpack.plugins.clock.module.ModuleInfo",
+                        false,
+                        loader);
+        Class<?> display =
+                Class.forName(
+                        "com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType",
+                        false,
+                        loader);
+        Class<?> background =
+                Class.forName(
+                        "com.samsung.android.clockpack.plugins.briefwidget.WidgetBackgroundInfo",
+                        false,
+                        loader);
+        Class<?> facade =
+                Class.forName(
+                        "com.samsung.android.clockpack.plugins.appwidget.IAppWidgetFacade",
+                        false,
+                        loader);
+        for (java.lang.reflect.Method candidate : factory.getDeclaredMethods()) {
+            if (candidate.isBridge()
+                    || !candidate.getName().equals("createWidgetAwait")
+                    || candidate.getReturnType() != Object.class) continue;
+            Class<?>[] params = candidate.getParameterTypes();
+            if (params.length == 6
+                    && params[0] == android.content.Context.class
+                    && params[1] == info
+                    && params[2] == display
+                    && params[3] == background
+                    && params[4] == facade
+                    && params[5].isInterface()) {
+                return candidate;
+            }
+            if (params.length == 5
+                    && params[0] == info
+                    && params[1] == display
+                    && params[2] == background
+                    && params[3] == facade
+                    && params[4].isInterface()) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
     static void created(Object result) throws ReflectiveOperationException {
         if (result == null) return;
         int savedId = ((Number) Reflect.call(result, "getDbWidgetId")).intValue();
@@ -232,12 +289,27 @@ final class WidgetHostSizing {
         }
         int padding = ((Number) Reflect.field(container, "padding")).intValue();
         container.setPadding(padding, padding, padding, padding);
+        float radius = ((Number) Reflect.field(container, "radius")).floatValue();
         for (String name : new String[] {"blurView", "dimView", "previewDimView"}) {
             Object child = Reflect.field(container, name);
             if (!(child instanceof View view)) continue;
-            Reflect.call(container, "setCellRoundLayoutParams", view);
+            if (!"dimView".equals(name)) {
+                Reflect.call(container, "setCellRoundLayoutParams", view);
+            }
             if (view.getBackground() instanceof GradientDrawable shape)
-                shape.setCornerRadius(((Number) Reflect.field(container, "radius")).floatValue());
+                shape.setCornerRadius(radius);
+        }
+        boolean musicExpanded = false;
+        try {
+            musicExpanded = Boolean.TRUE.equals(Reflect.field(container, "musicExpandState"));
+        } catch (ReflectiveOperationException ignored) {
+        }
+        if (!musicExpanded) {
+            try {
+                float darkAmount = ((Number) Reflect.field(container, "darkAmount")).floatValue();
+                Reflect.call(container, "refreshBlur", darkAmount);
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
     }
 
