@@ -685,8 +685,11 @@ final class WidgetEngine {
                             Object info = chain.getArg(0);
                             int columns = ((Number) Reflect.call(info, "getWidth")).intValue();
                             int rows = ((Number) Reflect.call(info, "getHeight")).intValue();
-                            for (var host : Set.copyOf(WidgetHostSizing.inView((View) chain.getArg(1)).values()))
+                            var hosts = Set.copyOf(WidgetHostSizing.inView((View) chain.getArg(1)).values());
+                            for (var host : hosts)
                                 WidgetHostSizing.refresh(host, columns, rows, manager, zoom, false, true);
+                            if (hosts.isEmpty())
+                                WidgetHostSizing.refreshInternalView((View) chain.getArg(1), manager, zoom, false);
                         } catch (ReflectiveOperationException | RuntimeException error) {
                             module.report("8.0 widget host scaling unavailable", error);
                         }
@@ -743,17 +746,21 @@ final class WidgetEngine {
             Object manager = Reflect.field(factory, "widgetSizeManager");
             if (main(manager)) {
                 Object info = Reflect.call(result, "getWidgetInfo");
-                var hosts =
-                        WidgetHostSizing.inView(
-                                (View) Reflect.call(result, "getWidgetView"));
+                View rootView = (View) Reflect.call(result, "getWidgetView");
+                float zoom = config(manager).getFloat("scale", 1);
+                boolean customLayout = config(manager).getBoolean("layout");
+                var hosts = WidgetHostSizing.inView(rootView);
                 for (var host : new java.util.HashSet<>(hosts.values()))
                     WidgetHostSizing.refresh(
                             host,
                             ((Number) Reflect.call(info, "getWidth")).intValue(),
                             ((Number) Reflect.call(info, "getHeight")).intValue(),
                             manager,
-                            config(manager).getFloat("scale", 1),
-                            config(manager).getBoolean("layout"));
+                            zoom,
+                            customLayout);
+                if (hosts.isEmpty()) {
+                    WidgetHostSizing.refreshInternalView(rootView, manager, zoom, customLayout);
+                }
             }
         } catch (Exception error) {
             module.report("Widget host scaling unavailable", error);
@@ -999,6 +1006,12 @@ final class WidgetEngine {
                     config(manager).getBoolean("layout"),
                     early);
             Reflect.call(grid, "sendAppWidgetOptions", id, columns, rows);
+        }
+        Object manager = Reflect.call(grid, "getWidgetSizeManager");
+        if (main(manager)) {
+            Bundle settings = config(manager);
+            WidgetHostSizing.refreshInternalContainers(
+                    grid, manager, settings.getFloat("scale", 1), settings.getBoolean("layout"));
         }
     }
 

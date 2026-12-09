@@ -28,8 +28,22 @@ final class EditorWidgets {
             java.util.Collections.synchronizedMap(new java.util.HashMap<>());
     private final java.util.Set<String> dirtyLayouts =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final class PickerScope {
+        final boolean lockScreen;
+        final boolean largeGrid;
+        final boolean internalWidgets;
+        boolean twoRowAllowed;
+        int subGridCalls;
+
+        PickerScope(boolean lockScreen, boolean largeGrid, boolean internalWidgets) {
+            this.lockScreen = lockScreen;
+            this.largeGrid = largeGrid;
+            this.internalWidgets = internalWidgets;
+        }
+    }
+
     private final ThreadLocal<Boolean> nativePreview = ThreadLocal.withInitial(() -> false);
-    private final ThreadLocal<Boolean> largePicker = ThreadLocal.withInitial(() -> false);
+    private final ThreadLocal<PickerScope> pickerScopeState = new ThreadLocal<>();
     private final ThreadLocal<Boolean> nativeLifecycle = ThreadLocal.withInitial(() -> false);
     private Bundle dragStart;
     private android.view.MotionEvent dragDown;
@@ -1293,21 +1307,28 @@ final class EditorWidgets {
         return draft != null && draft.getBoolean("layout") && draft.getInt("rows") >= 2;
     }
 
+    private boolean internalAodWidgetsEnabled() {
+        Context c = host.get();
+        return c != null && RuntimeExtras.enabled(c, InternalAodWidgets.KEY);
+    }
+
     private void installEarlyCatalog(Class<?> preview, HookTransaction hooks)
             throws ReflectiveOperationException {
         OneUi80WidgetPanel.Catalog catalog = OneUi80WidgetPanel.catalog(preview);
-        var pickerSizes = new java.util.WeakHashMap<Object, Boolean>();
+        var pickerStates = new java.util.WeakHashMap<Object, Integer>();
         hooks.add(module.hook(catalog.open())
                 .setId("dressroom-advanced.80-widget-catalog-refresh")
                 .intercept(chain -> {
                     Object item = chain.getThisObject();
                     if (item != owner.get() || !legacyGridReady) return chain.proceed();
-                    boolean large = largeWidgetGrid();
-                    Boolean previous = pickerSizes.get(item);
-                    if (previous == null || previous != large)
+                    int state =
+                            (largeWidgetGrid() ? 1 : 0)
+                                    | (internalAodWidgetsEnabled() ? 2 : 0);
+                    Integer previous = pickerStates.get(item);
+                    if (previous == null || previous != state)
                         catalog.loaded().setBoolean(item, false);
                     Object result = chain.proceed();
-                    pickerSizes.put(item, large);
+                    pickerStates.put(item, state);
                     return result;
                 })::unhook);
         module.deoptimize(catalog.open());
@@ -1315,34 +1336,12 @@ final class EditorWidgets {
 
     private void installLegacyPicker(HookTransaction hooks)
             throws ReflectiveOperationException {
-        Method eligible = legacyLayout.picker;
-        Method tablet = legacyLayout.tablet;
-        var tabletHook =
-                module.hook(tablet)
-                        .setId("dressroom-advanced.85-grid-picker-tablet")
-                        .intercept(chain -> largePicker.get() ? true : chain.proceed());
-        hooks.add(tabletHook::unhook);
-        module.deoptimize(tablet);
-        var scope =
-                module.hook(eligible)
-                        .setId("dressroom-advanced.85-grid-picker")
-                        .intercept(
-                                chain -> {
-                                    boolean old = largePicker.get();
-                                    largePicker.set(
-                                            largeWidgetGrid()
-                                                    && Boolean.TRUE.equals(
-                                                            Reflect.call(
-                                                                    chain.getArg(0),
-                                                                    "isLockScreen")));
-                                    try {
-                                        return chain.proceed();
-                                    } finally {
-                                        largePicker.set(old);
-                                    }
-                                });
-        hooks.add(scope::unhook);
-        module.deoptimize(eligible);
+        installPickerInternalHooks(
+                legacyLayout.tablet.getDeclaringClass().getClassLoader(),
+                legacyLayout.tablet,
+                legacyLayout.picker,
+                "dressroom-advanced.85-grid-picker",
+                hooks);
     }
 
     private void placeLegacy(Object model, Object assist, Object screen)
@@ -1903,33 +1902,105 @@ final class EditorWidgets {
                                 false,
                                 loader)
                         .getDeclaredMethod("isTablet");
-        hooks.add(
-                module.hook(tablet)
-                        .setId("dressroom-advanced.two-row-widget-eligibility")
-                        .intercept(chain -> largePicker.get() ? true : chain.proceed())::unhook);
-        module.deoptimize(tablet);
         Method pickerScope = OneUi9WidgetEditor.pickerScope(loader);
+        installPickerInternalHooks(
+                loader, tablet, pickerScope, "dressroom-advanced.widget-picker", hooks);
+    }
+
+    private void installPickerInternalHooks(
+            ClassLoader loader,
+            Method tabletMethod,
+            Method scopeMethod,
+            String idPrefix,
+            HookTransaction hooks) {
         hooks.add(
-                module.hook(pickerScope)
-                        .setId("dressroom-advanced.widget-picker-size-scope")
+                module.hook(tabletMethod)
+                        .setId(idPrefix + "-tablet")
                         .intercept(
                                 chain -> {
-                                    boolean old = largePicker.get();
-                                    largePicker.set(
-                                            draft != null
-                                                    && draft.getBoolean("layout")
-                                                    && draft.getInt("rows") >= 2
-                                                    && (Boolean)
-                                                            Reflect.call(
-                                                                    chain.getArg(0),
-                                                                    "isLockScreen"));
+                                    PickerScope scope = pickerScopeState.get();
+                                    if (scope != null && scope.largeGrid) {
+                                        scope.twoRowAllowed = true;
+                                        return true;
+                                    }
+                                    Object result = chain.proceed();
+                                    if (scope != null && Boolean.TRUE.equals(result)) {
+                                        scope.twoRowAllowed = true;
+                                    }
+                                    return result;
+                                })
+                        ::unhook);
+        module.deoptimize(tabletMethod);
+
+        try {
+            Method multiFoldMain = tabletMethod.getDeclaringClass().getDeclaredMethod("isMultiFoldMain");
+            hooks.add(
+                    module.hook(multiFoldMain)
+                            .setId(idPrefix + "-multifold")
+                            .intercept(
+                                    chain -> {
+                                        Object result = chain.proceed();
+                                        PickerScope scope = pickerScopeState.get();
+                                        if (scope != null && Boolean.TRUE.equals(result)) {
+                                            scope.twoRowAllowed = true;
+                                        }
+                                        return result;
+                                    })
+                            ::unhook);
+            module.deoptimize(multiFoldMain);
+        } catch (NoSuchMethodException ignored) {
+        }
+
+        if (scopeMethod.getParameterCount() > 0) {
+            try {
+                Class<?> uiMode = scopeMethod.getParameterTypes()[0];
+                Method subGrid = uiMode.getDeclaredMethod("isSubGridModule");
+                hooks.add(
+                        module.hook(subGrid)
+                                .setId(idPrefix + "-subgrid")
+                                .intercept(
+                                        chain -> {
+                                            PickerScope scope = pickerScopeState.get();
+                                            if (scope != null && scope.internalWidgets) {
+                                                int index = scope.subGridCalls++;
+                                                if (InternalAodWidgets.allowSubGridModule(
+                                                        scope.lockScreen,
+                                                        true,
+                                                        scope.twoRowAllowed,
+                                                        index)) {
+                                                    return true;
+                                                }
+                                            }
+                                            return chain.proceed();
+                                        })
+                                ::unhook);
+                module.deoptimize(subGrid);
+            } catch (NoSuchMethodException ignored) {
+            }
+        }
+
+        hooks.add(
+                module.hook(scopeMethod)
+                        .setId(idPrefix + "-scope")
+                        .intercept(
+                                chain -> {
+                                    PickerScope previous = pickerScopeState.get();
+                                    boolean lockScreen =
+                                            Boolean.TRUE.equals(
+                                                    Reflect.call(chain.getArg(0), "isLockScreen"));
+                                    boolean large = lockScreen && largeWidgetGrid();
+                                    boolean internal = lockScreen && internalAodWidgetsEnabled();
+                                    pickerScopeState.set(
+                                            new PickerScope(lockScreen, large, internal));
                                     try {
                                         return chain.proceed();
                                     } finally {
-                                        largePicker.set(old);
+                                        if (previous == null) pickerScopeState.remove();
+                                        else pickerScopeState.set(previous);
                                     }
-                                })::unhook);
-        module.deoptimize(pickerScope);
+                                })
+                        ::unhook);
+        module.deoptimize(scopeMethod);
     }
 
     private void addMenu(Object toolbar, Class<?> rendererOwner) throws Exception {

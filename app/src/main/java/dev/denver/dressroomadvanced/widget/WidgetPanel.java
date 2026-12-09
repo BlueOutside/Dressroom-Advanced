@@ -636,6 +636,8 @@ final class WidgetPanel {
                     str(R.string.extras_remove_picture_frame_dimming),
                     WidgetBackgroundOptions.PICTURE_FRAME);
         }
+        extraToggle(b, str(R.string.extras_internal_aod_widgets), InternalAodWidgets.KEY);
+        note(str(R.string.extras_internal_aod_widgets_note));
 
         // Tab 3: AOD & StandBy Nightstand
         if (showAodTab) {

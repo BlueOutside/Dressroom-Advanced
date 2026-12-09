@@ -131,6 +131,7 @@ final class RuntimeWidgetHooks {
             if (early) earlyControllers.add(type);
             installed.add(loader);
             WidgetClickBlock.install(module, loader);
+            InternalAodWidgets.install(module, loader);
         }
     }
 
@@ -267,6 +268,7 @@ final class RuntimeWidgetHooks {
             hooks.commit();
             installed.add(loader);
             WidgetClickBlock.install(module, loader);
+            InternalAodWidgets.install(module, loader);
             android.util.Log.i(
                     DressroomModule.TAG, "Native complication controller owns runtime widgets");
         } catch (Exception | LinkageError error) {
@@ -385,9 +387,7 @@ final class RuntimeWidgetHooks {
                                     .intercept(
                                             chain -> {
                                                 Object manager = chain.getThisObject();
-                                                ViewGroup container =
-                                                        (ViewGroup)
-                                                                Reflect.field(manager, "container");
+                                                ViewGroup container = resolveActiveContainer(manager);
                                                 if (container != null
                                                         && WidgetPlacement.isCustomPlacement(
                                                                 container)) {
@@ -407,6 +407,134 @@ final class RuntimeWidgetHooks {
         } catch (Exception | LinkageError e) {
             module.report("ComplicationManager transition hook unavailable", e);
         }
+        try (HookTransaction optional = new HookTransaction()) {
+            Class<?> observerClass =
+                    Class.forName(
+                            "com.samsung.android.app.facewidget.complication.KeyguardComplicationObserver",
+                            false,
+                            loader);
+            for (Method m : observerClass.getDeclaredMethods()) {
+                if (m.isBridge()) continue;
+                String name = m.getName();
+                if (name.equals("bind") && m.getParameterCount() == 1) {
+                    optional.add(
+                            module.hook(m)
+                                    .setId("dressroom-advanced.vertical-container-bind")
+                                    .intercept(
+                                            chain -> {
+                                                Object result = chain.proceed();
+                                                onVerticalObserverBound(chain.getThisObject(), true);
+                                                return result;
+                                            })
+                                    ::unhook);
+                    module.deoptimize(m);
+                } else if (name.equals("unbind") && m.getParameterCount() == 0) {
+                    optional.add(
+                            module.hook(m)
+                                    .setId("dressroom-advanced.vertical-container-unbind")
+                                    .intercept(
+                                            chain -> {
+                                                onVerticalObserverUnbound(chain.getThisObject());
+                                                return chain.proceed();
+                                            })
+                                    ::unhook);
+                    module.deoptimize(m);
+                } else if (name.equals("onChanged") && m.getParameterCount() == 1) {
+                    optional.add(
+                            module.hook(m)
+                                    .setId("dressroom-advanced.vertical-container-changed")
+                                    .intercept(
+                                            chain -> {
+                                                Object result = chain.proceed();
+                                                onVerticalObserverBound(chain.getThisObject(), false);
+                                                return result;
+                                            })
+                                    ::unhook);
+                    module.deoptimize(m);
+                }
+            }
+            optional.commitTo(hooks);
+        } catch (Exception | LinkageError e) {
+            module.report("KeyguardComplicationObserver hook unavailable", e);
+        }
+    }
+
+    private void onVerticalObserverBound(Object observer, boolean bind) {
+        if (observer == null) return;
+        ViewGroup obsContainer = optionalViewGroup(observer, "container");
+        Object controller = optionalMember(observer, "complicationWidgetPluginController");
+        ViewGroup ctrlContainer = optionalViewGroup(controller, "container");
+        if (bind) {
+            registerVerticalContainer(obsContainer);
+            if (ctrlContainer != obsContainer) registerVerticalContainer(ctrlContainer);
+            if (controller != null) schedule(controller, true);
+            return;
+        }
+        if (obsContainer != null && obsContainer.getVisibility() == View.VISIBLE) {
+            WidgetClickBlock.registerLockscreenContainer(obsContainer);
+            WidgetPlacement.disableAncestorClipping(obsContainer);
+            if (controller != null) schedule(controller, false);
+        }
+    }
+
+    private static void onVerticalObserverUnbound(Object observer) {
+        if (observer == null) return;
+        ViewGroup obsContainer = optionalViewGroup(observer, "container");
+        Object controller = optionalMember(observer, "complicationWidgetPluginController");
+        ViewGroup ctrlContainer = optionalViewGroup(controller, "container");
+        unregisterVerticalContainer(obsContainer);
+        if (ctrlContainer != obsContainer) unregisterVerticalContainer(ctrlContainer);
+    }
+
+    private static void registerVerticalContainer(ViewGroup container) {
+        if (container == null) return;
+        WidgetClickBlock.registerLockscreenContainer(container);
+        WidgetMediaOcclusion.register(container);
+        WidgetPlacement.disableAncestorClipping(container);
+    }
+
+    private static void unregisterVerticalContainer(ViewGroup container) {
+        if (container == null) return;
+        WidgetClickBlock.unregisterLockscreenContainer(container);
+        WidgetMediaOcclusion.forget(container);
+        WidgetPlacement.clear(container);
+    }
+
+    private static ViewGroup resolveActiveContainer(Object manager) {
+        if (manager == null) return null;
+        ViewGroup fallback = null;
+        Object observer = optionalMember(manager, "keyguardComplicationObserver");
+        ViewGroup obsContainer = optionalViewGroup(observer, "container");
+        if (isContainerActive(obsContainer)) return obsContainer;
+        if (obsContainer != null) fallback = obsContainer;
+
+        Object controller = optionalMember(manager, "complicationWidgetPluginController");
+        ViewGroup ctrlContainer = optionalViewGroup(controller, "container");
+        if (isContainerActive(ctrlContainer)) return ctrlContainer;
+        if (fallback == null) fallback = ctrlContainer;
+
+        ViewGroup ownContainer = optionalViewGroup(manager, "container");
+        if (isContainerActive(ownContainer)) return ownContainer;
+        return fallback != null ? fallback : ownContainer;
+    }
+
+    private static boolean isContainerActive(ViewGroup container) {
+        return container != null
+                && (container.isAttachedToWindow() || container.getVisibility() == View.VISIBLE);
+    }
+
+    private static Object optionalMember(Object owner, String field) {
+        if (owner == null) return null;
+        try {
+            return Reflect.field(owner, field);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private static ViewGroup optionalViewGroup(Object owner, String field) {
+        Object value = optionalMember(owner, field);
+        return value instanceof ViewGroup group ? group : null;
     }
 
     private static void syncParentHeight(Object controller, ViewGroup root, Object grid) {
@@ -605,6 +733,7 @@ final class RuntimeWidgetHooks {
         ViewGroup root = state == null ? null : state.root.get();
         if (root != null) {
             DepthEffects.setDozing(root, false);
+            WidgetClickBlock.unregisterLockscreenContainer(root);
             WidgetMediaOcclusion.forget(root);
             DepthEffects.applyWidgetRoot(root, false, null);
             DepthEffects.bindVideoTrack(root, null);
@@ -644,6 +773,7 @@ final class RuntimeWidgetHooks {
                 return;
             }
             WidgetClickBlock.observeRoot(module, root);
+            WidgetClickBlock.registerLockscreenContainer(root);
             State state = controllers.computeIfAbsent(controller, ignored -> new State());
             int orientation = LayoutOrientation.current(root.getContext());
             int screen = ScreenIdentity.current();
@@ -656,6 +786,7 @@ final class RuntimeWidgetHooks {
                 ViewGroup previous = state.root.get();
                 if (previous != null) {
                     DepthEffects.setDozing(previous, false);
+                    WidgetClickBlock.unregisterLockscreenContainer(previous);
                     WidgetMediaOcclusion.forget(previous);
                     DepthEffects.applyWidgetRoot(previous, false, null);
                     DepthEffects.bindVideoTrack(previous, null);
@@ -785,6 +916,7 @@ final class RuntimeWidgetHooks {
             return;
         }
         WidgetClickBlock.observeRoot(module, root);
+        WidgetClickBlock.registerLockscreenContainer(root);
         State state = controllers.computeIfAbsent(controller, ignored -> new State());
         int orientation = LayoutOrientation.current(root.getContext());
         int screen = ScreenIdentity.current();
@@ -797,6 +929,7 @@ final class RuntimeWidgetHooks {
             View previous = state.root.get();
             if (previous != null) {
                 DepthEffects.setDozing(previous, false);
+                WidgetClickBlock.unregisterLockscreenContainer(previous);
                 WidgetMediaOcclusion.forget(previous);
                 DepthEffects.applyWidgetRoot(previous, false, null);
                 DepthEffects.bindVideoTrack(previous, null);

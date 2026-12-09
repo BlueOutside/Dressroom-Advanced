@@ -677,6 +677,33 @@ final class WidgetEditorBinding {
         return (cells - 1) * padding * 2 + cells * unit;
     }
 
+    static int[] resolveMetricsDimensions(
+            int gridColumns, int gridRows, int managerColumns, int managerRows) {
+        if (gridColumns > 0
+                && gridRows > 0
+                && managerColumns > 0
+                && managerRows > 0
+                && gridColumns != gridRows
+                && gridColumns == managerRows
+                && gridRows == managerColumns) {
+            return new int[] {gridColumns, gridRows};
+        }
+        return new int[] {
+            managerColumns > 0 ? managerColumns : gridColumns,
+            managerRows > 0 ? managerRows : gridRows
+        };
+    }
+
+    private static int optionalGridDimension(Object grid, String getter)
+            throws ReflectiveOperationException {
+        try {
+            Object raw = Reflect.call(grid, getter);
+            return raw instanceof Number value ? value.intValue() : 0;
+        } catch (NoSuchMethodException ignored) {
+            return 0;
+        }
+    }
+
     static void metrics(Object size, Object grid, Object manager)
             throws ReflectiveOperationException {
         metrics(size, grid, manager, false);
@@ -684,13 +711,19 @@ final class WidgetEditorBinding {
 
     static void metrics(Object size, Object grid, Object manager, boolean syncDisableHeight)
             throws ReflectiveOperationException {
-        int columns = ((Number) Reflect.call(manager, "getColumn")).intValue();
-        int rows = ((Number) Reflect.call(manager, "getRow")).intValue();
+        int managerColumns = ((Number) Reflect.call(manager, "getColumn")).intValue();
+        int managerRows = ((Number) Reflect.call(manager, "getRow")).intValue();
+        int gridColumns = optionalGridDimension(grid, "getCol");
+        int gridRows = optionalGridDimension(grid, "getRow");
+        int[] resolved =
+                resolveMetricsDimensions(gridColumns, gridRows, managerColumns, managerRows);
+        int columns = resolved[0];
+        int rows = resolved[1];
         int unit = (int) Math.ceil(((Number) Reflect.call(manager, "getUnitSize")).floatValue());
         int padding = ((Number) Reflect.call(manager, "getPadding")).intValue();
         float scale = ((Number) Reflect.call(manager, "getScaleFactor")).floatValue();
-        Reflect.call(grid, "setCol", columns);
-        Reflect.call(grid, "setRow", rows);
+        if (gridColumns <= 0 || gridColumns != columns) Reflect.call(grid, "setCol", columns);
+        if (gridRows <= 0 || gridRows != rows) Reflect.call(grid, "setRow", rows);
         Reflect.call(size, "setWidgetUnitSize", unit);
         Reflect.call(size, "setWidgetInnerSizePadding", padding);
         Reflect.call(size, "setWidgetSideMargin", padding);

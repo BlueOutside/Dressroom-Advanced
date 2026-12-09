@@ -24,6 +24,8 @@ final class WidgetHostSizing {
             Collections.synchronizedSet(Collections.newSetFromMap(new java.util.WeakHashMap<>()));
     private static final Map<AppWidgetHostView, Float> appliedZoom =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
+    private static final Map<View, Float> appliedInternalZoom =
+            Collections.synchronizedMap(new java.util.WeakHashMap<>());
     private static final Map<AppWidgetHostView, Integer> savedIds =
             Collections.synchronizedMap(new java.util.WeakHashMap<>());
 
@@ -306,8 +308,17 @@ final class WidgetHostSizing {
         }
         if (zoom == 1) appliedZoom.remove(host);
         else appliedZoom.put(host, zoom);
-        if (!(host.getParent() instanceof ViewGroup container)
-                || !container.getClass().getName().equals(CONTAINER)) return;
+        if (!(host.getParent() instanceof ViewGroup container)) return;
+        refreshContainer(container, manager);
+    }
+
+    static void refreshContainer(ViewGroup container, Object manager)
+            throws ReflectiveOperationException {
+        if (container == null
+                || manager == null
+                || !container.getClass().getName().equals(CONTAINER)) {
+            return;
+        }
         Object backgroundManager = Reflect.field(container, "widgetSizeManager");
         syncSizeManager(backgroundManager, manager);
         Reflect.call(container, "initConfigurationValues");
@@ -342,6 +353,74 @@ final class WidgetHostSizing {
                 Reflect.call(container, "refreshBlur", darkAmount);
             } catch (ReflectiveOperationException ignored) {
             }
+        }
+    }
+
+    static void refreshInternalView(View root, Object manager, float zoom, boolean force)
+            throws ReflectiveOperationException {
+        if (root == null || manager == null) return;
+        java.util.List<ViewGroup> containers = new java.util.ArrayList<>();
+        findInternalContainers(root, containers);
+        for (ViewGroup container : containers) {
+            if (!force && zoom == 1f && !appliedInternalZoom.containsKey(container)) continue;
+            refreshContainer(container, manager);
+            Object blurView = optionalField(container, "blurView");
+            Object dimView = optionalField(container, "dimView");
+            Object previewDimView = optionalField(container, "previewDimView");
+            for (int i = 0; i < container.getChildCount(); i++) {
+                View child = container.getChildAt(i);
+                if (child == null
+                        || child == blurView
+                        || child == dimView
+                        || child == previewDimView) {
+                    continue;
+                }
+                child.resetPivot();
+                child.setScaleX(zoom);
+                child.setScaleY(zoom);
+            }
+            if (zoom == 1f) appliedInternalZoom.remove(container);
+            else appliedInternalZoom.put(container, zoom);
+        }
+    }
+
+    static void refreshInternalContainers(
+            Object grid, Object manager, float zoom, boolean force)
+            throws ReflectiveOperationException {
+        if (grid == null || manager == null) return;
+        java.util.List<View> views = new java.util.ArrayList<>();
+        java.util.function.Consumer<View> collector = views::add;
+        Reflect.call(grid, "forEachWidgetView", collector);
+        for (View view : views) refreshInternalView(view, manager, zoom, force);
+    }
+
+    private static void findInternalContainers(View view, java.util.List<ViewGroup> out) {
+        if (view == null) return;
+        if (CONTAINER.equals(view.getClass().getName()) && view instanceof ViewGroup group) {
+            if (!containsAppWidgetHost(group)) out.add(group);
+            return;
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                findInternalContainers(group.getChildAt(i), out);
+            }
+        }
+    }
+
+    private static boolean containsAppWidgetHost(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof AppWidgetHostView) return true;
+            if (child instanceof ViewGroup nested && containsAppWidgetHost(nested)) return true;
+        }
+        return false;
+    }
+
+    private static Object optionalField(Object owner, String name) {
+        try {
+            return Reflect.field(owner, name);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
         }
     }
 

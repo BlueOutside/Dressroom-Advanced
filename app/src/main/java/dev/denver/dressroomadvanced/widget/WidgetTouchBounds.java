@@ -2,6 +2,9 @@ package dev.denver.dressroomadvanced;
 
 import android.appwidget.AppWidgetHostView;
 import android.graphics.Matrix;
+import android.graphics.RectF;
+import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,6 +15,8 @@ import java.util.WeakHashMap;
 
 /** A drawn child can extend beyond Samsung's original parent hit rectangle after free placement. */
 final class WidgetTouchBounds {
+    private static final String HOST_CONTAINER =
+            "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer";
     private static final Map<View, WeakReference<View>> gestures =
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Boolean> adjusted =
@@ -125,7 +130,7 @@ final class WidgetTouchBounds {
         else adjusted.remove(root);
     }
 
-    private static boolean active(View root) {
+    static boolean active(View root) {
         if (WidgetPlacement.isCustomPlacement(root)) return true;
         synchronized (adjusted) {
             if (adjusted.isEmpty()) return false;
@@ -143,6 +148,166 @@ final class WidgetTouchBounds {
     static boolean contains(View root, float globalX, float globalY) {
         return root != null && active(root)
                 && find(root, globalX, globalY, new Matrix(), new float[2]) != null;
+    }
+
+    static RectF globalBounds(View root) {
+        RectF out = new RectF();
+        if (root == null || root.getVisibility() != View.VISIBLE || root.getAlpha() <= 0f) {
+            return out;
+        }
+        collectGlobalBounds(root, new Matrix(), new RectF(), out);
+        return out;
+    }
+
+    static boolean containsOrInBounds(View root, float globalX, float globalY) {
+        if (root == null || !active(root)) return false;
+        if (find(root, globalX, globalY, new Matrix(), new float[2]) != null) return true;
+        RectF bounds = globalBounds(root);
+        return !bounds.isEmpty() && bounds.contains(globalX, globalY);
+    }
+
+    static boolean dispatchTspTap(View root, int touchX, int touchY, Runnable wakeUp) {
+        if (root == null || !active(root)) return false;
+        Matrix matrix = new Matrix();
+        float[] point = new float[2];
+        View target = find(root, touchX, touchY, matrix, point);
+        if (target == null) {
+            target = findHostContainer(root, touchX, touchY, matrix, point);
+        }
+        if (target == null) return false;
+        matrix.reset();
+        target.transformMatrixToGlobal(matrix);
+        if (!matrix.invert(matrix)) return false;
+        point[0] = touchX;
+        point[1] = touchY;
+        matrix.mapPoints(point);
+        if (wakeUp != null) wakeUp.run();
+        long now = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, point[0], point[1], 0);
+        MotionEvent up = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP, point[0], point[1], 0);
+        try {
+            if (down != null) {
+                down.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                target.dispatchTouchEvent(down);
+            }
+            if (up != null) {
+                up.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+                target.dispatchTouchEvent(up);
+            }
+            return true;
+        } finally {
+            if (down != null) down.recycle();
+            if (up != null) up.recycle();
+        }
+    }
+
+    private static void collectGlobalBounds(View view, Matrix matrix, RectF temp, RectF out) {
+        if (view == null || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0f) return;
+        if (HOST_CONTAINER.equals(view.getClass().getName())) {
+            if (isHostContainerOccluded(view)) return;
+            int width = view.getWidth();
+            int height = view.getHeight();
+            if (width <= 0 || height <= 0) return;
+            float l = view.getPaddingLeft();
+            float t = view.getPaddingTop();
+            float r = width - view.getPaddingRight();
+            float b = height - view.getPaddingBottom();
+            if (r <= l || b <= t) {
+                l = 0f;
+                t = 0f;
+                r = width;
+                b = height;
+            }
+            matrix.reset();
+            view.transformMatrixToGlobal(matrix);
+            temp.set(l, t, r, b);
+            matrix.mapRect(temp);
+            out.union(temp);
+            return;
+        }
+        if (view instanceof AppWidgetHostView) {
+            if (WidgetMediaOcclusion.active(view)) return;
+            if (view.getWidth() > 0 && view.getHeight() > 0) {
+                matrix.reset();
+                view.transformMatrixToGlobal(matrix);
+                temp.set(0f, 0f, view.getWidth(), view.getHeight());
+                matrix.mapRect(temp);
+                out.union(temp);
+            }
+            return;
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectGlobalBounds(group.getChildAt(i), matrix, temp, out);
+            }
+        }
+    }
+
+    private static boolean isHostContainerOccluded(View container) {
+        if (WidgetMediaOcclusion.active(container)) return true;
+        if (container instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child instanceof AppWidgetHostView && WidgetMediaOcclusion.active(child)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static View findHostContainer(
+            View view, float x, float y, Matrix inverse, float[] point) {
+        if (view == null
+                || view.getVisibility() != View.VISIBLE
+                || view.getAlpha() <= 0f
+                || !view.isEnabled()) {
+            return null;
+        }
+        if (HOST_CONTAINER.equals(view.getClass().getName())) {
+            if (isHostContainerOccluded(view)) return null;
+            int width = view.getWidth();
+            int height = view.getHeight();
+            if (width <= 0 || height <= 0) return null;
+            inverse.reset();
+            view.transformMatrixToGlobal(inverse);
+            if (!inverse.invert(inverse)) return null;
+            point[0] = x;
+            point[1] = y;
+            inverse.mapPoints(point);
+            float l = view.getPaddingLeft();
+            float t = view.getPaddingTop();
+            float r = width - view.getPaddingRight();
+            float b = height - view.getPaddingBottom();
+            if (r <= l || b <= t) {
+                l = 0f;
+                t = 0f;
+                r = width;
+                b = height;
+            }
+            return point[0] >= l && point[1] >= t && point[0] < r && point[1] < b ? view : null;
+        }
+        if (view instanceof ViewGroup group) {
+            if (group.getClipChildren()) {
+                inverse.reset();
+                view.transformMatrixToGlobal(inverse);
+                if (!inverse.invert(inverse)) return null;
+                point[0] = x;
+                point[1] = y;
+                inverse.mapPoints(point);
+                if (point[0] < 0
+                        || point[1] < 0
+                        || point[0] >= view.getWidth()
+                        || point[1] >= view.getHeight()) {
+                    return null;
+                }
+            }
+            for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                View found = findHostContainer(group.getChildAt(i), x, y, inverse, point);
+                if (found != null) return found;
+            }
+        }
+        return null;
     }
 
     static Boolean continueGesture(View root, MotionEvent event) {

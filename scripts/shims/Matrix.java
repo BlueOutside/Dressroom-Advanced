@@ -176,7 +176,19 @@ public final class Matrix {
             one(methods(widgetData,"isEditableAlign","Z",List.of(),false).size(),"widget data isEditableAlign");
         else
             one(methods(widgetData,"setEditableAlign","V",List.of("Z"),false).size(),"widget data setEditableAlign");
-        details.add("widget editor icon/panel/size contracts verified");
+        String gridData="Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/widget/WidgetGridData;";
+        one(methods(gridData,"getCol","I",List.of(),false).size(),"widget grid getCol");
+        one(methods(gridData,"getRow","I",List.of(),false).size(),"widget grid getRow");
+        one(methods(gridData,"setCol","V",List.of("I"),false).size(),"widget grid setCol");
+        one(methods(gridData,"setRow","V",List.of("I"),false).size(),"widget grid setRow");
+        String deviceType="Lcom/samsung/android/lockscreen/editor/item/domain/entity/system/DeviceType;";
+        one(methods(deviceType,"isTablet","Z",List.of(),false).size(),"deviceType isTablet");
+        int multiFold=methods(deviceType,"isMultiFoldMain","Z",List.of(),false).size();
+        if(multiFold>1)throw new AssertionError("Unexpected DeviceType.isMultiFoldMain overloads: "+multiFold);
+        String uiMode="Lcom/samsung/android/lockscreen/editor/item/domain/entity/preview/UIMode;";
+        one(methods(uiMode,"isLockScreen","Z",List.of(),false).size(),"uiMode isLockScreen");
+        one(methods(uiMode,"isSubGridModule","Z",List.of(),false).size(),"uiMode isSubGridModule");
+        details.add("widget editor icon/panel/size/grid/picker contracts verified (multiFold="+(multiFold==1)+")");
     }
 
     private boolean hasResourceName(String name) throws Exception {
@@ -275,7 +287,7 @@ public final class Matrix {
         }else details.add("compact artwork=no matching native binder (optional)");
         return abi;
     }
-    private void auditWidgetProvider(ClockAbi abi) {
+    private void auditWidgetProvider(ClockAbi abi) throws Exception {
         String comp="Lcom/samsung/android/app/facewidget/complication/";
         String sizeMgr=comp+"ComplicationWidgetSizeManager;";
         String display="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetDisplayType;";
@@ -356,6 +368,76 @@ public final class Matrix {
         } else {
             one(noBlur,"bg notSupportBlurBg");
         }
+        String swInfo="Lcom/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo;";
+        String bgInfo="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetBackgroundInfo;";
+        int apply3=methods(bg,"applyBackground","Landroid/view/View;",List.of("Landroid/view/View;",swInfo,bgInfo),false).size();
+        int apply4=methods(bg,"applyBackground","Landroid/view/View;",List.of("Landroid/view/View;",swInfo,bgInfo,display),false).size();
+        one(apply3+apply4,"bg applyBackground");
+        int update2=methods(bg,"updateBackground","V",List.of(host,bgInfo),false).size();
+        int update3=methods(bg,"updateBackground","V",List.of(host,bgInfo,display),false).size();
+        one(update2+update3,"bg updateBackground");
+
+        String compMgr=comp+"ComplicationManager;";
+        one(methods(compMgr,"isInContentBounds","Z",List.of("F","F"),false).size(),"compMgr isInContentBounds");
+        String observer=comp+"KeyguardComplicationObserver;";
+        String ctrl=comp+"ComplicationWidgetPluginController;";
+        if(!hasField(compMgr,"container","Landroid/view/ViewGroup;")
+                || !hasField(compMgr,"keyguardComplicationObserver",observer)
+                || !hasField(compMgr,"complicationWidgetPluginController",ctrl))
+            throw new AssertionError("Missing ComplicationManager container/observer/controller fields");
+
+        long obsBind=0, obsChanged=0;
+        for(var m:type(observer).getMethods()) {
+            if((m.getAccessFlags()&0x48)!=0 || m.getParameterTypes().size()!=1 || !m.getReturnType().equals("V"))continue;
+            if(m.getName().equals("bind"))obsBind++;
+            else if(m.getName().equals("onChanged"))obsChanged++;
+        }
+        one(obsBind,"observer bind");
+        one(methods(observer,"unbind","V",List.of(),false).size(),"observer unbind");
+        one(obsChanged,"observer onChanged");
+        if(!hasField(observer,"container","Landroid/view/ViewGroup;")
+                || !hasField(observer,"complicationWidgetPluginController",ctrl))
+            throw new AssertionError("Missing KeyguardComplicationObserver fields");
+
+        String kgContainer=comp+"KeyguardComplicationWidgetContainer;";
+        one(methods(kgContainer,"getVisibleRect","Landroid/graphics/RectF;",List.of(),false).size(),"kgContainer getVisibleRect");
+        one(methods(kgContainer,"getTouchableRect","Landroid/graphics/Rect;",List.of(),false).size(),"kgContainer getTouchableRect");
+        one(methods(kgContainer,"containsTouchableRect","Z",List.of("I","I"),false).size(),"kgContainer containsTouchableRect");
+        one(methods(kgContainer,"dispatchTouchEvent","Z",List.of("Landroid/view/MotionEvent;"),false).size(),"kgContainer dispatchTouchEvent");
+
+        String compContainer=comp+"ComplicationContainer;";
+        one(methods(compContainer,"getTouchableRect","Landroid/graphics/Rect;",List.of(),false).size(),"compContainer getTouchableRect");
+        one(methods(compContainer,"containsTouchableRect","Z",List.of("I","I"),false).size(),"compContainer containsTouchableRect");
+
+        String vm=comp+"KeyguardComplicationViewModel;";
+        one(methods(vm,"getVisibleRect","Landroid/graphics/RectF;",List.of(),false).size(),"vm getVisibleRect");
+        one(methods(vm,"isInContentsArea","Z",List.of("I","I"),false).size(),"vm isInContentsArea");
+        if(!hasField(vm,"complicationWidgetPluginController",ctrl))
+            throw new AssertionError("Missing KeyguardComplicationViewModel controller field");
+
+        one(methods(ctrl,"dispatchTspEventToWidget","V",List.of("Landroid/view/View;","I","I"),false).size(),"ctrl dispatchTspEventToWidget");
+        one(methods(ctrl,"getWakeUpReason","I",List.of(),false).size(),"ctrl getWakeUpReason");
+        if(!hasField(ctrl,"container","Landroid/view/ViewGroup;")
+                || (!hasField(ctrl,"powerManager","Landroid/os/PowerManager;")
+                    && !hasField(ctrl,"powerManagerLazy","Ldagger/Lazy;")))
+            throw new AssertionError("Missing ComplicationWidgetPluginController container or PowerManager field");
+
+        var tileBodies=DexSignatures.read(apk,Set.of("SharedAppWidgetFacade","LockscreenInternalTileContentController"));
+        Set<String> sharedFacades=new LinkedHashSet<>();
+        Set<String> tileCtrls=new LinkedHashSet<>();
+        for(var body:tileBodies) {
+            if(body.anchors().containsKey("SharedAppWidgetFacade")
+                    && type(body.owner()).getInterfaces().contains("Lcom/samsung/android/clockpack/plugins/appwidget/IAppWidgetFacade;"))
+                sharedFacades.add(body.owner());
+            if(body.anchors().containsKey("LockscreenInternalTileContentController")
+                    && (type(body.owner()).getAccessFlags()&0x600)==0)
+                tileCtrls.add(body.owner());
+        }
+        one(sharedFacades.size(),"SharedAppWidgetFacade");
+        one(tileCtrls.size(),"LockscreenInternalTileContentController");
+        String tileCtrlOwner=tileCtrls.iterator().next();
+        one(methods(tileCtrlOwner,"<init>","V",List.of("Landroid/content/Context;"),false).size(),"tileController ctor");
+        one(methods(tileCtrlOwner,null,"Landroid/view/ViewGroup;",List.of("Ljava/lang/String;"),false).size(),"tileController factory");
 
         String padOwner=comp+"ComplicationPaddingMetricsFlowOwner;";
         boolean hasPadRefresh=false;
@@ -363,7 +445,7 @@ public final class Matrix {
             one(methods(padOwner,"refresh","V",List.of(),false).size(),"padding owner refresh");
             hasPadRefresh=true;
         }
-        details.add("widgets(reconfArg="+(reconf1==1)+",createWidgetAwait="+createAwait+",reduceTransparency="+redTrans+",presetBlend="+(blendCount==1)+",noBlurBg="+(noBlur==1)+",paddingRefresh="+hasPadRefresh+")");
+        details.add("widgets(reconfArg="+(reconf1==1)+",createWidgetAwait="+createAwait+",reduceTransparency="+redTrans+",presetBlend="+(blendCount==1)+",noBlurBg="+(noBlur==1)+",paddingRefresh="+hasPadRefresh+",internalTiles=true)");
     }
 
     private boolean hasField(String owner,String name,String fieldType) {

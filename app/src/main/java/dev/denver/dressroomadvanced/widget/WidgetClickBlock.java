@@ -1,6 +1,10 @@
 package dev.denver.dressroomadvanced;
 
 import android.appwidget.AppWidgetHostView;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,6 +31,10 @@ final class WidgetClickBlock {
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController";
     private static final String COMPLICATION_MANAGER =
             "com.samsung.android.app.facewidget.complication.ComplicationManager";
+    private static final String VIEW_MODEL =
+            "com.samsung.android.app.facewidget.complication.KeyguardComplicationViewModel";
+    private static final String VERTICAL_OBSERVER =
+            "com.samsung.android.app.facewidget.complication.KeyguardComplicationObserver";
     private static final String GRID_ITEM_VIEW =
             "com.samsung.android.app.aodservice.common.grid.view.GridItemView";
     private static final String PROVIDER_VIEW = "com.samsung.android.app.facewidget.SecKeyguardStatusView";
@@ -43,6 +51,8 @@ final class WidgetClickBlock {
 
     private static final Set<ClassLoader> installed =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<View> registeredContainers =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Class<?>> observedHostViews =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Method> hookedHostMethods =
@@ -51,12 +61,22 @@ final class WidgetClickBlock {
     record Targets(
             Method keyguardDispatchTouch,
             Method keyguardContainsTouchable,
+            Method keyguardGetVisibleRect,
+            Method keyguardGetTouchableRect,
             List<Method> keyguardOnTsp,
             Method complicationContainsTouchable,
+            Method complicationGetTouchableRect,
             List<Method> complicationOnTsp,
             Method controllerDispatchTsp,
             Method managerInContentBounds,
             Field managerContainer,
+            Field managerObserver,
+            Field managerController,
+            Field observerContainer,
+            Field controllerContainer,
+            Method viewModelGetVisibleRect,
+            Method viewModelIsInContentsArea,
+            Field viewModelController,
             Method gridItemDispatchTouch) {}
 
     private WidgetClickBlock() {}
@@ -69,11 +89,22 @@ final class WidgetClickBlock {
         return KEYGUARD_CONTAINER.equals(className) || COMPLICATION_CONTAINER.equals(className);
     }
 
+    static void registerLockscreenContainer(View view) {
+        if (view != null) registeredContainers.add(view);
+    }
+
+    static void unregisterLockscreenContainer(View view) {
+        if (view != null) registeredContainers.remove(view);
+    }
+
     static boolean isInLockscreenComplication(View view) {
         for (View current = view;
                 current != null;
                 current = current.getParent() instanceof View parent ? parent : null) {
-            if (isLockscreenContainerName(current.getClass().getName())) return true;
+            if (isLockscreenContainerName(current.getClass().getName())
+                    || registeredContainers.contains(current)) {
+                return true;
+            }
         }
         return false;
     }
@@ -90,9 +121,12 @@ final class WidgetClickBlock {
                         boolean.class,
                         int.class,
                         int.class);
+        Method keyguardGetVisibleRect = optionalMethod(keyguardContainer, "getVisibleRect", RectF.class);
+        Method keyguardGetTouchableRect = optionalMethod(keyguardContainer, "getTouchableRect", Rect.class);
         List<Method> keyguardOnTsp = onTspMethods(keyguardContainer);
 
         Method complicationContainsTouchable = null;
+        Method complicationGetTouchableRect = null;
         List<Method> complicationOnTsp = List.of();
         try {
             Class<?> complicationContainer = Class.forName(COMPLICATION_CONTAINER, false, loader);
@@ -103,11 +137,14 @@ final class WidgetClickBlock {
                             boolean.class,
                             int.class,
                             int.class);
+            complicationGetTouchableRect =
+                    optionalMethod(complicationContainer, "getTouchableRect", Rect.class);
             complicationOnTsp = onTspMethods(complicationContainer);
         } catch (ClassNotFoundException | NoSuchMethodException ignored) {
         }
 
         Method controllerDispatchTsp = null;
+        Field controllerContainer = null;
         try {
             Class<?> pluginController = Class.forName(PLUGIN_CONTROLLER, false, loader);
             controllerDispatchTsp =
@@ -118,11 +155,14 @@ final class WidgetClickBlock {
                             View.class,
                             int.class,
                             int.class);
+            controllerContainer = optionalField(pluginController, "container", ViewGroup.class);
         } catch (ClassNotFoundException | NoSuchMethodException ignored) {
         }
 
         Method managerInContentBounds = null;
         Field managerContainer = null;
+        Field managerObserver = null;
+        Field managerController = null;
         try {
             Class<?> complicationManager = Class.forName(COMPLICATION_MANAGER, false, loader);
             managerInContentBounds =
@@ -134,7 +174,29 @@ final class WidgetClickBlock {
                             float.class);
             managerContainer =
                     NativeContract.assignableField(complicationManager, "container", ViewGroup.class);
+            managerObserver = optionalField(complicationManager, "keyguardComplicationObserver", null);
+            managerController =
+                    optionalField(complicationManager, "complicationWidgetPluginController", null);
         } catch (ClassNotFoundException | NoSuchMethodException | NoSuchFieldException ignored) {
+        }
+
+        Field observerContainer = null;
+        try {
+            Class<?> observer = Class.forName(VERTICAL_OBSERVER, false, loader);
+            observerContainer = optionalField(observer, "container", ViewGroup.class);
+        } catch (ClassNotFoundException ignored) {
+        }
+
+        Method viewModelGetVisibleRect = null;
+        Method viewModelIsInContentsArea = null;
+        Field viewModelController = null;
+        try {
+            Class<?> viewModel = Class.forName(VIEW_MODEL, false, loader);
+            viewModelGetVisibleRect = optionalMethod(viewModel, "getVisibleRect", RectF.class);
+            viewModelIsInContentsArea =
+                    optionalMethod(viewModel, "isInContentsArea", boolean.class, int.class, int.class);
+            viewModelController = optionalField(viewModel, "complicationWidgetPluginController", null);
+        } catch (ClassNotFoundException ignored) {
         }
 
         Method gridItemDispatchTouch = null;
@@ -149,13 +211,40 @@ final class WidgetClickBlock {
         return new Targets(
                 keyguardDispatchTouch,
                 keyguardContainsTouchable,
+                keyguardGetVisibleRect,
+                keyguardGetTouchableRect,
                 keyguardOnTsp,
                 complicationContainsTouchable,
+                complicationGetTouchableRect,
                 complicationOnTsp,
                 controllerDispatchTsp,
                 managerInContentBounds,
                 managerContainer,
+                managerObserver,
+                managerController,
+                observerContainer,
+                controllerContainer,
+                viewModelGetVisibleRect,
+                viewModelIsInContentsArea,
+                viewModelController,
                 gridItemDispatchTouch);
+    }
+
+    private static Method optionalMethod(
+            Class<?> owner, String name, Class<?> returnType, Class<?>... parameterTypes) {
+        try {
+            return NativeContract.method(owner, name, returnType, parameterTypes);
+        } catch (NoSuchMethodException ignored) {
+            return null;
+        }
+    }
+
+    private static Field optionalField(Class<?> owner, String name, Class<?> type) {
+        try {
+            return NativeContract.assignableField(owner, name, type == null ? Object.class : type);
+        } catch (NoSuchFieldException ignored) {
+            return null;
+        }
     }
 
     private static List<Method> onTspMethods(Class<?> type) {
@@ -245,21 +334,46 @@ final class WidgetClickBlock {
                     "dressroom-advanced.widget-click-block-tsp-hit",
                     targets.keyguardContainsTouchable(),
                     targets.keyguardOnTsp());
+            hookVisibleRect(
+                    module,
+                    hooks,
+                    "dressroom-advanced.widget-visible-rect",
+                    targets.keyguardGetVisibleRect());
+            hookTouchableRect(
+                    module,
+                    hooks,
+                    "dressroom-advanced.widget-touchable-rect",
+                    targets.keyguardGetTouchableRect());
             hookContainsTouchable(
                     module,
                     hooks,
                     "dressroom-advanced.widget-click-block-container-tsp-hit",
                     targets.complicationContainsTouchable(),
                     targets.complicationOnTsp());
+            hookTouchableRect(
+                    module,
+                    hooks,
+                    "dressroom-advanced.widget-container-touchable-rect",
+                    targets.complicationGetTouchableRect());
             if (targets.controllerDispatchTsp() != null) {
                 hooks.add(
                         module.hook(targets.controllerDispatchTsp())
                                 .setId("dressroom-advanced.widget-click-block-tsp-dispatch")
                                 .intercept(
                                         chain -> {
-                                            if (chain.getArg(0) instanceof View view
-                                                    && enabled(view)) {
-                                                return null;
+                                            if (chain.getArg(0) instanceof View view) {
+                                                if (enabled(view)) return null;
+                                                if (WidgetTouchBounds.active(view)) {
+                                                    int x = ((Number) chain.getArg(1)).intValue();
+                                                    int y = ((Number) chain.getArg(2)).intValue();
+                                                    if (WidgetTouchBounds.dispatchTspTap(
+                                                            view,
+                                                            x,
+                                                            y,
+                                                            () -> wakeUpForTsp(chain.getThisObject()))) {
+                                                        return null;
+                                                    }
+                                                }
                                             }
                                             return chain.proceed();
                                         })
@@ -267,28 +381,84 @@ final class WidgetClickBlock {
                 module.deoptimize(targets.controllerDispatchTsp());
             }
             if (targets.managerInContentBounds() != null && targets.managerContainer() != null) {
-                Field containerField = targets.managerContainer();
                 hooks.add(
                         module.hook(targets.managerInContentBounds())
                                 .setId("dressroom-advanced.widget-click-block-bounds")
                                 .intercept(
                                         chain -> {
-                                            View container = null;
-                                            try {
-                                                Object raw = containerField.get(chain.getThisObject());
-                                                if (raw instanceof View view) container = view;
-                                            } catch (IllegalAccessException | RuntimeException ignored) {
-                                            }
+                                            View container =
+                                                    resolveManagerContainer(
+                                                            chain.getThisObject(), targets);
                                             if (container != null && enabled(container)) return false;
+                                            float x = ((Number) chain.getArg(0)).floatValue();
+                                            float y = ((Number) chain.getArg(1)).floatValue();
+                                            if (container != null
+                                                    && WidgetPlacement.isCustomPlacement(container)) {
+                                                return WidgetTouchBounds.containsOrInBounds(
+                                                        container, x, y);
+                                            }
                                             Object result = chain.proceed();
-                                            return Boolean.FALSE.equals(result) && container != null
-                                                    && WidgetTouchBounds.contains(container,
-                                                            ((Number) chain.getArg(0)).floatValue(),
-                                                            ((Number) chain.getArg(1)).floatValue())
-                                                    ? true : result;
+                                            return Boolean.FALSE.equals(result)
+                                                            && container != null
+                                                            && WidgetTouchBounds.containsOrInBounds(
+                                                                    container, x, y)
+                                                    ? true
+                                                    : result;
                                         })
                                 ::unhook);
                 module.deoptimize(targets.managerInContentBounds());
+            }
+            if (targets.viewModelGetVisibleRect() != null
+                    && targets.viewModelController() != null
+                    && targets.controllerContainer() != null) {
+                hooks.add(
+                        module.hook(targets.viewModelGetVisibleRect())
+                                .setId("dressroom-advanced.widget-vm-visible-rect")
+                                .intercept(
+                                        chain -> {
+                                            View container =
+                                                    resolveViewModelContainer(
+                                                            chain.getThisObject(), targets);
+                                            if (container != null
+                                                    && WidgetTouchBounds.active(container)) {
+                                                RectF bounds =
+                                                        WidgetTouchBounds.globalBounds(container);
+                                                if (!bounds.isEmpty()) return bounds;
+                                            }
+                                            return chain.proceed();
+                                        })
+                                ::unhook);
+                module.deoptimize(targets.viewModelGetVisibleRect());
+            }
+            if (targets.viewModelIsInContentsArea() != null
+                    && targets.viewModelController() != null
+                    && targets.controllerContainer() != null) {
+                hooks.add(
+                        module.hook(targets.viewModelIsInContentsArea())
+                                .setId("dressroom-advanced.widget-vm-in-contents")
+                                .intercept(
+                                        chain -> {
+                                            View container =
+                                                    resolveViewModelContainer(
+                                                            chain.getThisObject(), targets);
+                                            if (container != null && enabled(container)) return false;
+                                            int x = ((Number) chain.getArg(0)).intValue();
+                                            int y = ((Number) chain.getArg(1)).intValue();
+                                            if (container != null
+                                                    && WidgetPlacement.isCustomPlacement(container)) {
+                                                return WidgetTouchBounds.containsOrInBounds(
+                                                        container, x, y);
+                                            }
+                                            Object result = chain.proceed();
+                                            return Boolean.FALSE.equals(result)
+                                                            && container != null
+                                                            && WidgetTouchBounds.containsOrInBounds(
+                                                                    container, x, y)
+                                                    ? true
+                                                    : result;
+                                        })
+                                ::unhook);
+                module.deoptimize(targets.viewModelIsInContentsArea());
             }
             hookDispatchSuppress(
                     module,
@@ -352,6 +522,50 @@ final class WidgetClickBlock {
         module.deoptimize(method);
     }
 
+    private static void hookVisibleRect(
+            DressroomModule module, HookTransaction hooks, String id, Method method) {
+        if (method == null) return;
+        hooks.add(
+                module.hook(method)
+                        .setId(id)
+                        .intercept(
+                                chain -> {
+                                    if (chain.getThisObject() instanceof View view
+                                            && WidgetTouchBounds.active(view)) {
+                                        RectF bounds = WidgetTouchBounds.globalBounds(view);
+                                        if (!bounds.isEmpty()) return bounds;
+                                    }
+                                    return chain.proceed();
+                                })
+                        ::unhook);
+        module.deoptimize(method);
+    }
+
+    private static void hookTouchableRect(
+            DressroomModule module, HookTransaction hooks, String id, Method method) {
+        if (method == null) return;
+        hooks.add(
+                module.hook(method)
+                        .setId(id)
+                        .intercept(
+                                chain -> {
+                                    if (chain.getThisObject() instanceof View view) {
+                                        if (enabled(view)) return null;
+                                        if (WidgetTouchBounds.active(view)) {
+                                            RectF bounds = WidgetTouchBounds.globalBounds(view);
+                                            if (!bounds.isEmpty()) {
+                                                Rect out = new Rect();
+                                                bounds.roundOut(out);
+                                                return out;
+                                            }
+                                        }
+                                    }
+                                    return chain.proceed();
+                                })
+                        ::unhook);
+        module.deoptimize(method);
+    }
+
     private static void hookContainsTouchable(
             DressroomModule module,
             HookTransaction hooks,
@@ -364,8 +578,19 @@ final class WidgetClickBlock {
                         .setId(id)
                         .intercept(
                                 chain -> {
-                                    if (enabled((View) chain.getThisObject())) {
-                                        return false;
+                                    if (chain.getThisObject() instanceof View view) {
+                                        if (enabled(view)) return false;
+                                        int x = ((Number) chain.getArg(0)).intValue();
+                                        int y = ((Number) chain.getArg(1)).intValue();
+                                        if (WidgetPlacement.isCustomPlacement(view)) {
+                                            return WidgetTouchBounds.containsOrInBounds(view, x, y);
+                                        }
+                                        Object result = chain.proceed();
+                                        return Boolean.FALSE.equals(result)
+                                                        && WidgetTouchBounds.containsOrInBounds(
+                                                                view, x, y)
+                                                ? true
+                                                : result;
                                     }
                                     return chain.proceed();
                                 })
@@ -373,6 +598,89 @@ final class WidgetClickBlock {
         module.deoptimize(containsTouchable);
         for (Method method : onTsp) {
             module.deoptimize(method);
+        }
+    }
+
+    private static View resolveManagerContainer(Object manager, Targets targets) {
+        if (manager == null) return null;
+        View fallback = null;
+        try {
+            if (targets.managerObserver() != null && targets.observerContainer() != null) {
+                Object observer = targets.managerObserver().get(manager);
+                if (observer != null
+                        && targets.observerContainer().get(observer) instanceof View view) {
+                    if (view.isAttachedToWindow() || view.getVisibility() == View.VISIBLE) {
+                        return view;
+                    }
+                    fallback = view;
+                }
+            }
+        } catch (IllegalAccessException | RuntimeException ignored) {
+        }
+        try {
+            if (targets.managerController() != null && targets.controllerContainer() != null) {
+                Object controller = targets.managerController().get(manager);
+                if (controller != null
+                        && targets.controllerContainer().get(controller) instanceof View view) {
+                    if (view.isAttachedToWindow() || view.getVisibility() == View.VISIBLE) {
+                        return view;
+                    }
+                    if (fallback == null) fallback = view;
+                }
+            }
+        } catch (IllegalAccessException | RuntimeException ignored) {
+        }
+        try {
+            if (targets.managerContainer() != null
+                    && targets.managerContainer().get(manager) instanceof View view) {
+                if (view.isAttachedToWindow() || view.getVisibility() == View.VISIBLE) {
+                    return view;
+                }
+                if (fallback == null) fallback = view;
+            }
+        } catch (IllegalAccessException | RuntimeException ignored) {
+        }
+        return fallback;
+    }
+
+    private static View resolveViewModelContainer(Object viewModel, Targets targets) {
+        if (viewModel == null || targets.viewModelController() == null || targets.controllerContainer() == null) {
+            return null;
+        }
+        try {
+            Object raw = targets.viewModelController().get(viewModel);
+            if (raw != null && NativeDependency.isZeroArgSupplier(targets.viewModelController().getType())) {
+                raw = Reflect.call(raw, "get");
+            }
+            if (raw != null && targets.controllerContainer().get(raw) instanceof View view) {
+                return view;
+            }
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        }
+        return null;
+    }
+
+    private static void wakeUpForTsp(Object controller) {
+        if (controller == null) return;
+        try {
+            Object pm;
+            try {
+                pm = NativeDependency.member(controller, "powerManager", "powerManagerProvider");
+            } catch (NoSuchFieldException ignored) {
+                pm = NativeDependency.unwrapSupplier(controller, "powerManagerLazy", PowerManager.class);
+            }
+            if (!(pm instanceof PowerManager)) return;
+            int wakeReason = 1;
+            try {
+                if (Reflect.call(controller, "getWakeUpReason") instanceof Number reason) {
+                    wakeReason = reason.intValue();
+                }
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
+            }
+            PowerManager.class
+                    .getMethod("semWakeUp", long.class, int.class, String.class)
+                    .invoke(pm, SystemClock.uptimeMillis(), wakeReason, "wakeUpByComplicationWidget");
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
         }
     }
 

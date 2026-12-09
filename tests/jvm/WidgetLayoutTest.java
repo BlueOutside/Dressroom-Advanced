@@ -98,6 +98,7 @@ public final class WidgetLayoutTest {
         verifyMod5WidgetContracts();
         verifyWidgetWiper();
         verifyCrossVersionWidgetContracts();
+        verifySection4Contracts();
         System.out.println("Widget layout contracts: " + checks + " checks passed");
     }
 
@@ -710,5 +711,135 @@ public final class WidgetLayoutTest {
         } catch (ReflectiveOperationException error) {
             throw new AssertionError("WidgetWiper contract failure", error);
         }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class RotatedGridDataStub {
+        int col = 2;
+        int row = 6;
+
+        int getCol() { return col; }
+        int getRow() { return row; }
+        void setCol(int c) { col = c; }
+        void setRow(int r) { row = r; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class RotatedManagerMetricsStub {
+        int getColumn() { return 6; }
+        int getRow() { return 2; }
+        float getUnitSize() { return 100f; }
+        float getPadding() { return 10f; }
+        float getScaleFactor() { return 0.5f; }
+        float radius(int type) { return 24f; }
+    }
+
+    private static void verifySection4Contracts() {
+        int[] rotPortrait = WidgetEditorBinding.resolveMetricsDimensions(2, 6, 6, 2);
+        check(rotPortrait[0] == 2 && rotPortrait[1] == 6,
+                "Live rotation swap (2,6 vs 6,2) must preserve grid target dimensions");
+        int[] rotLandscape = WidgetEditorBinding.resolveMetricsDimensions(6, 2, 2, 6);
+        check(rotLandscape[0] == 6 && rotLandscape[1] == 2,
+                "Live rotation swap (6,2 vs 2,6) must preserve grid target dimensions");
+        int[] sliderChanged = WidgetEditorBinding.resolveMetricsDimensions(4, 1, 6, 2);
+        check(sliderChanged[0] == 6 && sliderChanged[1] == 2,
+                "Non-swap slider change must follow manager dimensions");
+        int[] square = WidgetEditorBinding.resolveMetricsDimensions(4, 4, 4, 4);
+        check(square[0] == 4 && square[1] == 4, "Square grid must resolve unchanged");
+        int[] uninitialized = WidgetEditorBinding.resolveMetricsDimensions(0, 0, 4, 2);
+        check(uninitialized[0] == 4 && uninitialized[1] == 2,
+                "Uninitialized grid must adopt manager dimensions");
+
+        try {
+            SizeDataMetricsStub rotatedSize = new SizeDataMetricsStub();
+            RotatedGridDataStub rotatedGrid = new RotatedGridDataStub();
+            RotatedManagerMetricsStub rotatedManager = new RotatedManagerMetricsStub();
+            WidgetEditorBinding.metrics(rotatedSize, rotatedGrid, rotatedManager, false);
+            check(
+                    rotatedGrid.col == 2
+                            && rotatedGrid.row == 6
+                            && rotatedSize.containerWidth == 220
+                            && rotatedSize.containerHeight == 700,
+                    "WidgetEditorBinding.metrics must keep rotated target grid dimensions over stale manager");
+        } catch (ReflectiveOperationException error) {
+            throw new AssertionError("WidgetEditorBinding rotation metrics contract failure", error);
+        }
+
+        String[] internalTiles = {
+            "com.samsung.android.app.aodservice/InformativeDate1x1Tile",
+            "com.samsung.android.app.aodservice/InformativeDate2x1Tile",
+            "com.samsung.android.app.aodservice/InformativeNoti1x1Tile",
+            "com.samsung.android.app.aodservice/InformativeNoti2x1Tile",
+            "com.samsung.android.app.aodservice/InformativeAnalogTime2x2Tile",
+            "com.samsung.android.app.aodservice/InformativeDigitalTime2x1Tile",
+            "com.samsung.android.app.aodservice/InformativeTimeDate2x1Tile",
+            "com.samsung.android.app.aodservice/InformativeBattery1x1Tile",
+            "com.samsung.android.app.aodservice/InformativeDualTime2x1Tile",
+            "com.samsung.android.app.aodservice/InformativeDualTime2x2Tile"
+        };
+        for (String component : internalTiles) {
+            check(
+                    InternalAodWidgets.isInternalTile(component),
+                    "Known internal AOD tile must match: " + component);
+        }
+        check(
+                !InternalAodWidgets.isInternalTile(null)
+                        && !InternalAodWidgets.isInternalTile("")
+                        && !InternalAodWidgets.isInternalTile("com.example/com.example.WidgetProvider")
+                        && !InternalAodWidgets.isInternalTile(
+                                "com.samsung.android.app.aodservice/InformativeUnknownTile"),
+                "Non-internal tiles and typos must not match");
+        check(
+                InternalAodWidgets.shouldSkipWidgetId(Integer.MIN_VALUE)
+                        && !InternalAodWidgets.shouldSkipWidgetId(0)
+                        && !InternalAodWidgets.shouldSkipWidgetId(42),
+                "shouldSkipWidgetId must match only Integer.MIN_VALUE");
+
+        check(
+                !InternalAodWidgets.allowSubGridModule(false, true, true, 0)
+                        && !InternalAodWidgets.allowSubGridModule(false, true, false, 1)
+                        && !InternalAodWidgets.allowSubGridModule(true, false, true, 0)
+                        && !InternalAodWidgets.allowSubGridModule(true, false, false, 1),
+                "allowSubGridModule must stay false when not lockscreen or toggle disabled");
+        check(
+                InternalAodWidgets.allowSubGridModule(true, true, true, 0)
+                        && InternalAodWidgets.allowSubGridModule(true, true, true, 1),
+                "allowSubGridModule with twoRowAllowed must return true from call 0");
+        check(
+                !InternalAodWidgets.allowSubGridModule(true, true, false, 0)
+                        && InternalAodWidgets.allowSubGridModule(true, true, false, 1),
+                "allowSubGridModule without twoRowAllowed must preserve 1-row filter at call 0 and unlock at call 1");
+
+        check(
+                InternalAodWidgets.isWhiteWallpaperValue(Boolean.TRUE)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(Boolean.FALSE)
+                        && InternalAodWidgets.isWhiteWallpaperValue(1)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(0)
+                        && InternalAodWidgets.isWhiteWallpaperValue(0.8f)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(0.2f)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(null),
+                "isWhiteWallpaperValue must normalize boolean, int, float, and null brightness values");
+
+        check(
+                java.util.Arrays.asList(ExtrasPreferences.FLAGS).contains(InternalAodWidgets.KEY),
+                "ExtrasPreferences.FLAGS must include InternalAodWidgets.KEY");
+        check(
+                !java.util.Arrays.asList(ExtrasPreferences.DEFAULT_TRUE_FLAGS)
+                        .contains(InternalAodWidgets.KEY),
+                "internalAodWidgets must default to false (not in DEFAULT_TRUE_FLAGS)");
+
+        check(
+                WidgetClickBlock.isLockscreenContainerName(WidgetClickBlock.KEYGUARD_CONTAINER)
+                        && WidgetClickBlock.isLockscreenContainerName(
+                                WidgetClickBlock.COMPLICATION_CONTAINER)
+                        && !WidgetClickBlock.isLockscreenContainerName("android.widget.FrameLayout"),
+                "WidgetClickBlock lockscreen container matcher check");
+        check(
+                WidgetClickBlock.shouldSuppressTouch(true, android.view.MotionEvent.ACTION_DOWN)
+                        && !WidgetClickBlock.shouldSuppressTouch(
+                                true, android.view.MotionEvent.ACTION_CANCEL)
+                        && !WidgetClickBlock.shouldSuppressTouch(
+                                false, android.view.MotionEvent.ACTION_DOWN),
+                "WidgetClickBlock.shouldSuppressTouch check");
     }
 }
