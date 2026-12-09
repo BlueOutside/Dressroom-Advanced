@@ -89,7 +89,7 @@ final class OneUi85WidgetLayout {
                         "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockAssistData",
                         false,
                         loader);
-        alignValue = early ? null : NativeContract.method(assist, "getWidgetAlignTypeValue", align);
+        alignValue = optionalAlignValue(assist, align, early);
         Class<?> device =
                 Class.forName(
                         "com.samsung.android.lockscreen.editor.item.domain.entity.system.DeviceType",
@@ -111,6 +111,15 @@ final class OneUi85WidgetLayout {
                 NativeContract.findMethod(
                         eligibility, "a", java.util.List.class, mode, device, boolean.class);
         tablet = NativeContract.method(device, "isTablet", boolean.class);
+    }
+
+    static Method optionalAlignValue(Class<?> assist, Class<?> align, boolean early) {
+        if (early) return null;
+        try {
+            return NativeContract.method(assist, "getWidgetAlignTypeValue", align);
+        } catch (NoSuchMethodException missingOnEarly85) {
+            return null;
+        }
     }
 
     Object rotation(Object owner) throws IllegalAccessException {

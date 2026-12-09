@@ -53,6 +53,28 @@ final class EditorWidgets {
         return !earlyClockEditor() || legacyScaleReady;
     }
 
+    void clearRotationGuide() {
+        rotationGuide.clear();
+    }
+
+    private static Object findDeviceTypeArg(List<?> args) {
+        if (args == null) return null;
+        for (Object arg : args) {
+            if (arg != null && arg.getClass().getName().endsWith(".DeviceType")) return arg;
+        }
+        return null;
+    }
+
+    private boolean updateDeviceCapabilities(Object device) throws ReflectiveOperationException {
+        if (device == null) return false;
+        boolean tablet = Boolean.TRUE.equals(Reflect.call(device, "isTablet"));
+        boolean foldMain = Boolean.TRUE.equals(Reflect.call(device, "isFoldMain"));
+        boolean multiFoldMain =
+                Boolean.TRUE.equals(optionalDeviceRole(device, "isMultiFoldMain"));
+        nativeRotationCapability = tablet || foldMain || multiFoldMain;
+        return tablet || multiFoldMain;
+    }
+
     private static Object optionalDeviceRole(Object device, String role)
             throws ReflectiveOperationException {
         try {
@@ -171,6 +193,8 @@ final class EditorWidgets {
         owner.clear();
         ui.clear();
         host.clear();
+        storeRepo.clear();
+        profileData.clear();
         draft = clock = null;
         scene = null;
         dirty = false;
@@ -283,6 +307,22 @@ final class EditorWidgets {
                 Bundle layout = new Bundle(value);
                 overlayDepthPolicy(layout);
                 layouts.add(layout);
+            }
+        }
+        int currentOrientation = b.getInt(LayoutOrientation.FIELD);
+        int siblingOrientation = currentOrientation == 1 ? 2 : currentOrientation == 2 ? 1 : 0;
+        if (siblingOrientation != 0 && host.get() != null) {
+            String siblingKey = scene + ":" + siblingOrientation + ":" + ScreenIdentity.value(b);
+            if (!layoutDrafts.containsKey(siblingKey)) {
+                Bundle sibling =
+                        WidgetPreferences.readSaved(host.get(), module.scene(), siblingOrientation);
+                if (sibling != null) {
+                    sibling = DepthEffects.freezeMask(WidgetPreferences.clean(sibling));
+                    DepthEffects.requireSaveReady(sibling);
+                    sibling.putString("scene", module.scene());
+                    overlayDepthPolicy(sibling);
+                    layouts.add(sibling);
+                }
             }
         }
         Bundle batch = new Bundle();
@@ -577,10 +617,6 @@ final class EditorWidgets {
                             root,
                             clock != null && clock.getBoolean("depthEnabled"),
                             clock == null ? null : clock.getByteArray("depthMask"));
-                    DepthEffects.applyWidgetRoot(
-                            root,
-                            WidgetPreferences.depth(draft, clock),
-                            WidgetPreferences.mask(draft, clock));
                     GraphicalDepthClient.bind(root, clock != null ? clock : draft, WidgetPreferences.depth(draft, clock));
                 }
                 return;
@@ -982,20 +1018,11 @@ final class EditorWidgets {
                             .setId("dressroom-advanced.85-widget-metrics")
                             .intercept(
                                     chain -> {
+                                        boolean syncDisableHeight = false;
                                         if (Boolean.TRUE.equals(
                                                 Reflect.call(chain.getArg(10), "isLockScreen"))) {
-                                            Object device = chain.getArg(8);
-                                            nativeRotationCapability =
-                                                    Boolean.TRUE.equals(
-                                                                    Reflect.call(
-                                                                            device, "isTablet"))
-                                                            || Boolean.TRUE.equals(
-                                                                    Reflect.call(
-                                                                            device, "isFoldMain"))
-                                                            || Boolean.TRUE.equals(
-                                                                    optionalDeviceRole(
-                                                                            device,
-                                                                            "isMultiFoldMain"));
+                                            syncDisableHeight =
+                                                    updateDeviceCapabilities(chain.getArg(8));
                                         }
                                         Object result = chain.proceed();
                                         if (owner.get() != null
@@ -1010,7 +1037,10 @@ final class EditorWidgets {
                                                     WidgetEditorBinding.widgetSizeManager(
                                                             chain.getThisObject(), loader);
                                             WidgetEditorBinding.metrics(
-                                                    chain.getArg(1), chain.getArg(0), manager);
+                                                    chain.getArg(1),
+                                                    chain.getArg(0),
+                                                    manager,
+                                                    syncDisableHeight);
                                         }
                                         return result;
                                     });
@@ -1022,10 +1052,18 @@ final class EditorWidgets {
                             .intercept(
                                     chain -> {
                                         Object result = chain.proceed();
+                                        boolean resized =
+                                                draft != null
+                                                        && ((legacyGridReady
+                                                                        && draft.getBoolean(
+                                                                                "layout"))
+                                                                || (legacyScaleReady
+                                                                        && draft.getFloat(
+                                                                                        "scale", 1f)
+                                                                                != 1f));
                                         if (owner.get() == null
                                                 || draft == null
-                                                || (!(legacyGridReady && draft.getBoolean("layout"))
-                                                        && draft.getInt("anchor") == 0)
+                                                || (!resized && draft.getInt("anchor") == 0)
                                                 || !Boolean.TRUE.equals(
                                                         Reflect.call(
                                                                 chain.getArg(3), "isLockScreen")))
@@ -1309,10 +1347,19 @@ final class EditorWidgets {
         Rect clockRect = (Rect) Reflect.call(assist, "getClockPositionRect");
         float width = ((Number) Reflect.call(model, "getWidth")).floatValue();
         float height = ((Number) Reflect.call(model, "getHeight")).floatValue();
-        if (legacyGridReady && draft.getBoolean("layout")) {
+        boolean resized =
+                (legacyGridReady && draft.getBoolean("layout"))
+                        || (legacyScaleReady && draft.getFloat("scale", 1f) != 1f);
+        if (resized) {
             Object size = Reflect.call(model, "getWidgetSizeData");
             width = ((Number) Reflect.call(size, "getContainerWidth")).floatValue();
-            height = ((Number) Reflect.call(size, "getContainerHeight")).floatValue();
+            boolean enabled = Boolean.TRUE.equals(Reflect.call(model, "getEnable"));
+            height =
+                    ((Number)
+                                    Reflect.call(
+                                            size,
+                                            enabled ? "getContainerHeight" : "getDisableHeight"))
+                            .floatValue();
             Reflect.call(model, "setWidth", Math.round(width));
             Reflect.call(model, "setHeight", Math.round(height));
         }
@@ -1458,18 +1505,27 @@ final class EditorWidgets {
                         .setId("dressroom-advanced.widget-editor-cell-metrics")
                         .intercept(
                                 chain -> {
+                                    boolean lockScreen =
+                                            Boolean.TRUE.equals(
+                                                    Reflect.call(
+                                                            chain.getArg(7), "isLockScreen"));
+                                    boolean syncDisableHeight =
+                                            lockScreen
+                                                    && updateDeviceCapabilities(
+                                                            findDeviceTypeArg(chain.getArgs()));
                                     Object result = chain.proceed();
                                     if (draft != null
                                             && (draft.getBoolean("layout")
                                                     || draft.getFloat("scale", 1) != 1)
-                                            && (Boolean)
-                                                    Reflect.call(
-                                                            chain.getArg(7), "isLockScreen")) {
+                                            && lockScreen) {
                                         Object manager =
                                                 WidgetEditorBinding.widgetSizeManager(
                                                         chain.getThisObject(), loader);
                                         WidgetEditorBinding.metrics(
-                                                chain.getArg(1), chain.getArg(0), manager);
+                                                chain.getArg(1),
+                                                chain.getArg(0),
+                                                manager,
+                                                syncDisableHeight);
                                     }
                                     return result;
                                 })::unhook);
@@ -1486,8 +1542,10 @@ final class EditorWidgets {
                                                     Reflect.call(chain.getArg(3), "isLockScreen"))
                                         return result;
                                     boolean custom = draft.getBoolean("layout");
+                                    boolean resized =
+                                            custom || draft.getFloat("scale", 1f) != 1f;
                                     int anchor = draft.getInt("anchor");
-                                    if (!custom && anchor == 0) return result;
+                                    if (!resized && anchor == 0) return result;
                                     Object model = chain.getArg(0),
                                             assist = chain.getArg(1),
                                             screen = chain.getArg(5);
@@ -1499,13 +1557,21 @@ final class EditorWidgets {
                                             height =
                                                     ((Number) Reflect.call(model, "getHeight"))
                                                             .floatValue();
-                                    if (custom) {
+                                    if (resized) {
                                         Object size = Reflect.call(model, "getWidgetSizeData");
                                         width =
                                                 ((Number) Reflect.call(size, "getContainerWidth"))
                                                         .floatValue();
+                                        boolean enabled =
+                                                Boolean.TRUE.equals(
+                                                        Reflect.call(model, "getEnable"));
                                         height =
-                                                ((Number) Reflect.call(size, "getContainerHeight"))
+                                                ((Number)
+                                                                Reflect.call(
+                                                                        size,
+                                                                        enabled
+                                                                                ? "getContainerHeight"
+                                                                                : "getDisableHeight"))
                                                         .floatValue();
                                         Reflect.call(model, "setWidth", Math.round(width));
                                         Reflect.call(model, "setHeight", Math.round(height));
@@ -1645,8 +1711,7 @@ final class EditorWidgets {
                                         cancelDrag(!up && !cancel && !down);
                                         return down ? chain.proceed() : true;
                                     }
-                                    if (legacy()
-                                            && dragStart == null
+                                    if (dragStart == null
                                             && (draft == null || draft.getInt("anchor") == 0))
                                         return chain.proceed();
                                     if (down) {

@@ -67,16 +67,30 @@ final class WidgetPreferences {
     }
 
     static Bundle read(Context context, String scene, int orientation) {
+        Bundle saved = readSaved(context, scene, orientation);
+        if (saved != null) return saved;
+        Bundle fallback = defaults();
+        Bundle query = new Bundle();
+        query.putInt(LayoutOrientation.FIELD, orientation);
+        LayoutOrientation.stamp(context, query);
+        LayoutOrientation.copy(query, fallback);
+        int wallpaperId = SettingsBridge.wallpaperId(context, ScreenIdentity.value(query));
+        if (wallpaperId >= 0) fallback.putInt("wallpaperId", wallpaperId);
+        return fallback;
+    }
+
+    static Bundle readSaved(Context context, String scene, int orientation) {
         Bundle query = new Bundle();
         query.putString("scene", scene);
         query.putInt(LayoutOrientation.FIELD, orientation);
         LayoutOrientation.stamp(context, query);
         query.putInt("wallpaperId", SettingsBridge.wallpaperId(context, ScreenIdentity.value(query)));
         query.putInt("legacyWallpaperId", SettingsBridge.wallpaperId(context, 0));
-        if (query.getInt("wallpaperId", -1) < 0) return defaults();
+        if (query.getInt("wallpaperId", -1) < 0) return null;
         Bundle saved =
                 context.getContentResolver().call(SettingsProvider.URI, "readWidgets", null, query);
-        Bundle result = saved == null ? defaults() : clean(DepthStorage.unpack(context, saved));
+        if (saved == null) return null;
+        Bundle result = clean(DepthStorage.unpack(context, saved));
         LayoutOrientation.copy(query, result);
         result.putInt("wallpaperId", query.getInt("wallpaperId", -1));
         return result;
@@ -89,16 +103,19 @@ final class WidgetPreferences {
             for (Bundle layout : layouts) commit(context, layout);
             return;
         }
+        boolean skipPostApply = snapshot.getBoolean("skipPostApply");
         Bundle b = clean(snapshot);
         LayoutOrientation.stamp(context, b);
         b = SettingsBridge.committedIdentity(b, screen -> SettingsBridge.wallpaperId(context, screen));
+        Bundle packed = DepthStorage.pack(context, b);
+        if (skipPostApply) packed.putBoolean("skipPostApply", true);
         Bundle result =
                 context.getContentResolver()
                         .call(
                                 SettingsProvider.URI,
                                 "commitWidgets",
                                 null,
-                                DepthStorage.pack(context, b));
+                                packed);
         if (result == null || !result.getBoolean("saved"))
             throw new IllegalStateException("Widget settings were not saved");
     }
@@ -138,14 +155,15 @@ final class WidgetPreferences {
             android.content.SharedPreferences.Editor edit =
                     prefs.edit().putString(key, json.toString()).putBoolean(policyKey + "_imported", true);
             if (b.getInt("depthLayouts") == 0) edit.remove(policyKey);
-            else
-                edit.putString(
-                        policyKey,
+            else {
+                JSONObject policyJson =
                         new JSONObject()
                                 .put("depth", b.getInt("depth"))
                                 .put("depthOffAod", b.getBoolean("depthOffAod"))
-                                .put("depthLayouts", b.getInt("depthLayouts"))
-                                .toString());
+                                .put("depthLayouts", b.getInt("depthLayouts"));
+                DepthMetadata.write(policyJson, b);
+                edit.putString(policyKey, policyJson.toString());
+            }
             if (!edit.commit()) throw new IllegalStateException("Widget persistence failed");
             changed.run();
             Bundle result = new Bundle();
@@ -175,16 +193,33 @@ final class WidgetPreferences {
             b.putFloat(field, (float) json.optDouble(field, b.getFloat(field)));
         for (String field : new String[] {"layout", "vertical", "blurOff", "depthOffAod"})
             b.putBoolean(field, json.optBoolean(field));
+        b.putString("scene", json.optString("scene", ""));
+        DepthMetadata.read(json, b);
         if (policy != null) {
             JSONObject shared = new JSONObject(policy);
             b.putInt("depth", shared.getInt("depth"));
             if (shared.has("depthOffAod"))
                 b.putBoolean("depthOffAod", shared.optBoolean("depthOffAod"));
             b.putInt("depthLayouts", shared.getInt("depthLayouts"));
+            if (hasDepthMetadata(shared)) {
+                DepthSafety.clearMask(b);
+                DepthMetadata.read(shared, b);
+            }
         } else b.putInt("depthLayouts", 0);
-        b.putString("scene", json.optString("scene", ""));
-        DepthMetadata.read(json, b);
         return clean(b);
+    }
+
+    private static boolean hasDepthMetadata(JSONObject json) {
+        if (json.has(DepthMetadata.DYNAMIC)
+                || json.has(DepthMetadata.GRAPHICAL)
+                || json.has(DepthMetadata.VIDEO_SOURCE)
+                || json.has("depthImageKey")
+                || json.has("depthSourceVersion")
+                || json.has(DepthMetadata.FINGERPRINT)) return true;
+        for (String field : DepthMetadata.BLOBS) {
+            if (json.has(field) || json.has(field + "Ref")) return true;
+        }
+        return false;
     }
 
     static boolean depth(Bundle widgets, Bundle clock) {
@@ -201,9 +236,11 @@ final class WidgetPreferences {
     }
 
     static boolean covers(Bundle widgets) {
-        int layouts = widgets.getInt("depthLayouts"),
-                orientation = widgets.getInt(LayoutOrientation.FIELD);
-        return layouts == 0 || (orientation != 0 && (layouts & orientation) != 0);
+        return coversLayout(widgets.getInt("depthLayouts"), widgets.getInt(LayoutOrientation.FIELD));
+    }
+
+    static boolean coversLayout(int layouts, int orientation) {
+        return layouts == 0 || layouts == 3 || (orientation != 0 && (layouts & orientation) != 0);
     }
 
     static byte[] mask(Bundle widgets, Bundle clock) {

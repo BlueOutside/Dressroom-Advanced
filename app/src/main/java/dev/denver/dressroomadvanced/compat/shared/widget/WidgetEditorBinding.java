@@ -607,11 +607,7 @@ final class WidgetEditorBinding {
                                         "a",
                                         f -> f.getType() == Context.class)
                                 .get(owner);
-        int icon =
-                context.getResources()
-                        .getIdentifier(
-                                "preview_menu_icon_effect", "drawable", context.getPackageName());
-        if (icon == 0) icon = android.R.drawable.ic_menu_manage;
+        int icon = advancedMenuIcon(context);
         Class<?> itemType = current.getClass().getComponentType();
         if (itemType == null) itemType = menuItem;
         items.add(
@@ -668,7 +664,25 @@ final class WidgetEditorBinding {
         throw new NoSuchMethodException("Missing menu item tag getter on " + menuItem.getName());
     }
 
+    static int advancedMenuIcon(Context context) {
+        android.content.res.Resources res = context.getResources();
+        String pkg = context.getPackageName();
+        int icon = res.getIdentifier("preview_menu_icon_effect_enable", "drawable", pkg);
+        if (icon == 0) icon = res.getIdentifier("preview_menu_icon_effect", "drawable", pkg);
+        return icon != 0 ? icon : android.R.drawable.ic_menu_manage;
+    }
+
+    static int containerSpan(int cells, int unit, int padding) {
+        if (cells <= 0) return 0;
+        return (cells - 1) * padding * 2 + cells * unit;
+    }
+
     static void metrics(Object size, Object grid, Object manager)
+            throws ReflectiveOperationException {
+        metrics(size, grid, manager, false);
+    }
+
+    static void metrics(Object size, Object grid, Object manager, boolean syncDisableHeight)
             throws ReflectiveOperationException {
         int columns = ((Number) Reflect.call(manager, "getColumn")).intValue();
         int rows = ((Number) Reflect.call(manager, "getRow")).intValue();
@@ -682,15 +696,15 @@ final class WidgetEditorBinding {
         Reflect.call(size, "setWidgetSideMargin", padding);
         Reflect.call(size, "setScaleFactor", scale);
         Reflect.call(size, "setPreviewLayoutScale", scale);
-        int width = columns * (unit + padding * 2);
-        int height = rows * (unit + padding * 2);
+        int width = containerSpan(columns, unit, padding);
+        int height = containerSpan(rows, unit, padding);
         Reflect.call(size, "setContainerWidth", width);
         Reflect.call(size, "setContainerHeight", height);
         Reflect.call(size, "setDisableWidth", width);
-        Reflect.call(size, "setDisableHeight", height);
+        if (syncDisableHeight) Reflect.call(size, "setDisableHeight", height);
         Reflect.call(size, "setDisableExpandWidth", width);
         float radius = ((Number) Reflect.call(manager, "radius", 1)).floatValue();
         Reflect.call(size, "setRadius", radius);
-        Reflect.call(size, "setPreviewRadius", radius / scale);
+        Reflect.call(size, "setPreviewRadius", scale > 0f ? radius / scale : radius);
     }
 }

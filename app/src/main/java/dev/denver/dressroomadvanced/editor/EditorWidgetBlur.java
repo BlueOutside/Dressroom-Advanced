@@ -2,13 +2,18 @@ package dev.denver.dressroomadvanced;
 
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 
 /** Lets the placed-widget preview use the same native background as the lockscreen. */
@@ -18,9 +23,33 @@ final class EditorWidgetBlur {
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer";
     private static final Map<View, Boolean> canvasViews =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<Object, Boolean> canvasRequests =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ReferenceQueue<Object> requestQueue = new ReferenceQueue<>();
+    private static final Set<IdentityRef> canvasRequests = new HashSet<>();
+    private static final Set<Class<?>> installed =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final boolean CANVAS = canvasSupported();
+
+    private static final class IdentityRef extends WeakReference<Object> {
+        final int hash;
+
+        IdentityRef(Object referent, ReferenceQueue<Object> queue) {
+            super(referent, queue);
+            this.hash = System.identityHashCode(referent);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof IdentityRef that)) return false;
+            Object mine = get();
+            return mine != null && mine == that.get();
+        }
+    }
 
     private EditorWidgetBlur() {}
 
@@ -35,28 +64,51 @@ final class EditorWidgetBlur {
     }
 
     static boolean canvasView(View view) {
-        return CANVAS && canvasViews.computeIfAbsent(view, target -> {
-            if (!(target.getParent() instanceof View parent)
-                    || !parent.getClass().getName().equals(HOST)) return false;
+        if (!CANVAS || view == null) return false;
+        Boolean cached = canvasViews.get(view);
+        if (cached != null) return cached;
+        ViewParent rawParent = view.getParent();
+        if (rawParent == null) return false;
+        boolean matched = false;
+        if (rawParent instanceof View parent && parent.getClass().getName().equals(HOST)) {
             try {
-                return "LockPreview".equals(String.valueOf(
-                        Reflect.field(parent, "widgetDisplayType")));
-            } catch (ReflectiveOperationException | RuntimeException unavailable) {
-                return false;
+                matched =
+                        "LockPreview".equals(
+                                String.valueOf(Reflect.field(parent, "widgetDisplayType")));
+            } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
-        });
+        }
+        canvasViews.put(view, matched);
+        return matched;
+    }
+
+    private static void drainCanvasRequests() {
+        Reference<?> ref;
+        while ((ref = requestQueue.poll()) != null) {
+            canvasRequests.remove(ref);
+        }
     }
 
     static void canvasRequest(Object info) {
-        canvasRequests.put(info, true);
+        if (info == null) return;
+        synchronized (canvasRequests) {
+            drainCanvasRequests();
+            canvasRequests.add(new IdentityRef(info, requestQueue));
+        }
     }
 
     static boolean isCanvasRequest(Object info) {
-        return info != null && !canvasRequests.isEmpty() && canvasRequests.containsKey(info);
+        if (info == null) return false;
+        IdentityRef lookup = new IdentityRef(info, null);
+        synchronized (canvasRequests) {
+            drainCanvasRequests();
+            return canvasRequests.contains(lookup);
+        }
     }
 
-    static void install(DressroomModule module, Class<?> grid) throws ReflectiveOperationException {
-        if (!EditorBlurCapture.available()) return;
+    static synchronized void install(DressroomModule module, Class<?> grid)
+            throws ReflectiveOperationException {
+        if (!EditorBlurCapture.available() || installed.contains(grid)) return;
         ClassLoader loader = grid.getClassLoader();
         Class<?> display = Class.forName(TYPES + "WidgetDisplayType", false, loader);
         Class<?> background = Class.forName(TYPES + "WidgetBackgroundInfo", false, loader);
@@ -91,7 +143,7 @@ final class EditorWidgetBlur {
             for (Method entry : entries) {
                 int index = entry.getParameterCount() - 1;
                 hooks.add(module.hook(entry)
-                        .setId("dressroom-advanced.widget-blur-preview-background")
+                        .setId("dressroom-advanced.widget-blur-preview-background-" + entry.getName())
                         .intercept(chain -> {
                             WeakReference<View> ref = editorRoots.get(chain.getThisObject());
                             View view = ref == null ? null : ref.get();
@@ -115,6 +167,7 @@ final class EditorWidgetBlur {
                 module.deoptimize(entry);
             }
             hooks.commit();
+            installed.add(grid);
         }
     }
 }

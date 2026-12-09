@@ -427,6 +427,60 @@ public final class WidgetLayoutTest {
         public void b(WidgetDataStub d, ProfileStub p, android.os.Bundle extras) {}
     }
 
+    @SuppressWarnings("unused")
+    private static final class AssistWithoutValueStub {}
+
+    @SuppressWarnings("unused")
+    private static final class AssistWithValueStub {
+        AlignModeStub getWidgetAlignTypeValue() { return AlignModeStub.Default; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class SizeManagerMetricsStub {
+        int getColumn() { return 4; }
+        int getRow() { return 2; }
+        float getUnitSize() { return 100f; }
+        float getPadding() { return 10f; }
+        float getScaleFactor() { return 0.5f; }
+        float radius(int type) { return 24f; }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class SizeDataMetricsStub {
+        int unitSize, innerPadding, sideMargin;
+        float scaleFactor, previewLayoutScale, radius, previewRadius;
+        int containerWidth, containerHeight, disableWidth;
+        int disableHeight = 321;
+        int disableExpandWidth;
+
+        void setWidgetUnitSize(int v) { unitSize = v; }
+        void setWidgetInnerSizePadding(int v) { innerPadding = v; }
+        void setWidgetSideMargin(int v) { sideMargin = v; }
+        void setScaleFactor(float v) { scaleFactor = v; }
+        void setPreviewLayoutScale(float v) { previewLayoutScale = v; }
+        void setContainerWidth(int v) { containerWidth = v; }
+        void setContainerHeight(int v) { containerHeight = v; }
+        void setDisableWidth(int v) { disableWidth = v; }
+        void setDisableHeight(int v) { disableHeight = v; }
+        void setDisableExpandWidth(int v) { disableExpandWidth = v; }
+        void setRadius(float v) { radius = v; }
+        void setPreviewRadius(float v) { previewRadius = v; }
+    }
+
+    private static final class EqualByValueStub {
+        final int value;
+
+        EqualByValueStub(int value) { this.value = value; }
+
+        @Override
+        public int hashCode() { return value; }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof EqualByValueStub that && that.value == value;
+        }
+    }
+
     private static void verifyWidgetWiper() {
         check(WidgetWiper.extractWidgetIds(null).isEmpty(), "null widget list must yield empty ids");
         check(WidgetWiper.extractWidgetIds("").isEmpty(), "empty widget list must yield empty ids");
@@ -444,11 +498,92 @@ public final class WidgetLayoutTest {
                                         "12;com.sec.android.daemonapp.widget2x1-34;com.example.v2.ClockWidget4;")),
                 "Samsung widget list must extract only prefix widget IDs");
         check(
+                java.util.List.of(12, 34)
+                        .equals(
+                                WidgetWiper.extractWidgetIds(
+                                        "12;com.my-app/Widget-1;true-34;com.other/Cls-2;")),
+                "Hyphenated component names with rebind flag must not emit spurious IDs");
+        check(
+                java.util.List.of(12, 34)
+                        .equals(
+                                WidgetWiper.extractWidgetIds(
+                                        "12;com.my-app/Widget-1-34;com.other/Cls")),
+                "Hyphenated component names without flag must still extract IDs");
+        check(
+                java.util.List.of(12, 34)
+                        .equals(
+                                WidgetWiper.extractWidgetIds(
+                                        "com.my-app/Widget-1;12;2;1;0~0;0~0-com.other/Cls;34;2;1;null~null;null~null")),
+                "WidgetListStoreRepositoryImpl delimited records must extract widget IDs only");
+        check(
+                java.util.List.of(12, 34)
+                        .equals(
+                                WidgetWiper.extractWidgetIds(
+                                        "[{\"uri\":\"12;com.my-app/Widget-1;true\",\"width\":2},{\"uri\":\"34;com.other/Cls\"}]")),
+                "JSON ArrayList<ModuleInfo> widgetList must extract leading widget IDs");
+        check(
                 java.util.List.of(7, 19, 42)
                         .equals(WidgetWiper.extractWidgetIds("[7, 19, 7, 42]")),
                 "CSV enabled widget list must preserve unique ID order");
+        check(WidgetEditorBinding.containerSpan(4, 100, 10) == 460, "4-col span formula must avoid outer 2*padding");
+        check(WidgetEditorBinding.containerSpan(1, 100, 10) == 100, "1-col span formula must have no padding");
+        check(WidgetEditorBinding.containerSpan(2, 100, 10) == 220, "2-row span formula must use (rows-1)*2*padding");
+        check(WidgetEditorBinding.containerSpan(0, 100, 10) == 0, "Zero span must clamp to 0");
+        check(
+                WidgetPreferences.coversLayout(3, 0)
+                        && !WidgetPreferences.coversLayout(1, 0)
+                        && !WidgetPreferences.coversLayout(2, 0)
+                        && WidgetPreferences.coversLayout(0, 0)
+                        && WidgetPreferences.coversLayout(1, 1)
+                        && !WidgetPreferences.coversLayout(1, 2)
+                        && WidgetPreferences.coversLayout(2, 2)
+                        && WidgetPreferences.coversLayout(3, 1)
+                        && WidgetPreferences.coversLayout(3, 2),
+                "WidgetPreferences.coversLayout truth table mismatch");
+        check(
+                OneUi85WidgetLayout.optionalAlignValue(
+                                AssistWithoutValueStub.class, AlignModeStub.class, false)
+                        == null,
+                "Early 8.5 ClockAssistData without getWidgetAlignTypeValue must return null");
+        check(
+                OneUi85WidgetLayout.optionalAlignValue(
+                                AssistWithValueStub.class, AlignModeStub.class, false)
+                        != null,
+                "Full 8.5 ClockAssistData with getWidgetAlignTypeValue must resolve");
+        EqualByValueStub firstBlur = new EqualByValueStub(7);
+        EqualByValueStub equalBlur = new EqualByValueStub(7);
+        EditorWidgetBlur.canvasRequest(firstBlur);
+        check(EditorWidgetBlur.isCanvasRequest(firstBlur), "Tagged canvas request instance must match");
+        check(
+                !EditorWidgetBlur.isCanvasRequest(equalBlur),
+                "Distinct instance with equal value must not match identity canvasRequest tracking");
+        java.util.List<Runnable> scheduled = new java.util.ArrayList<>();
+        PostApplyWallpaper postApply =
+                new PostApplyWallpaper(
+                        (task, delay) -> scheduled.add(task), () -> 0L, screen -> 1, (m, b) -> {});
+        postApply.follow("commitWidgets", null);
+        check(scheduled.isEmpty(), "Null PostApplyWallpaper commit must not schedule");
         try {
             WidgetDataStub model = new WidgetDataStub();
+            SizeDataMetricsStub phoneSize = new SizeDataMetricsStub();
+            WidgetGridDataStub phoneGrid = new WidgetGridDataStub();
+            SizeManagerMetricsStub manager = new SizeManagerMetricsStub();
+            WidgetEditorBinding.metrics(phoneSize, phoneGrid, manager, false);
+            check(
+                    phoneGrid.col == 4
+                            && phoneGrid.row == 2
+                            && phoneSize.containerWidth == 460
+                            && phoneSize.containerHeight == 220
+                            && phoneSize.disableWidth == 460
+                            && phoneSize.disableExpandWidth == 460
+                            && phoneSize.disableHeight == 321
+                            && phoneSize.previewRadius == 48f,
+                    "Phone WidgetEditorBinding.metrics must use (n-1)*2*padding + n*unit and preserve disableHeight");
+            SizeDataMetricsStub tabletSize = new SizeDataMetricsStub();
+            WidgetEditorBinding.metrics(tabletSize, new WidgetGridDataStub(), manager, true);
+            check(
+                    tabletSize.disableHeight == 220,
+                    "Tablet WidgetEditorBinding.metrics must sync disableHeight to containerHeight");
             WidgetWiper.clearWidgetModel(model, WidgetLayoutTest.class.getClassLoader(), null);
             check(
                     !model.enable

@@ -18,6 +18,16 @@ final class WidgetRotationGuide {
     private WeakReference<View> anchor = new WeakReference<>(null);
     private WeakReference<View> currentGuide = new WeakReference<>(null);
     private WeakReference<ViewTreeObserver> observer = new WeakReference<>(null);
+    private final View.OnAttachStateChangeListener detachListener =
+            new View.OnAttachStateChangeListener() {
+                @Override
+                public void onViewAttachedToWindow(View v) {}
+
+                @Override
+                public void onViewDetachedFromWindow(View v) {
+                    if (v == anchor.get()) clear();
+                }
+            };
     private final ViewTreeObserver.OnGlobalLayoutListener listener =
             () -> {
                 View view = anchor.get();
@@ -32,8 +42,11 @@ final class WidgetRotationGuide {
         ViewTreeObserver previous = observer.get();
         if (previous != null && previous.isAlive()) previous.removeOnGlobalLayoutListener(listener);
         View root = anchor.get();
-        if (root != null && root.getViewTreeObserver().isAlive())
-            root.getViewTreeObserver().removeOnGlobalLayoutListener(listener);
+        if (root != null) {
+            root.removeOnAttachStateChangeListener(detachListener);
+            if (root.getViewTreeObserver().isAlive())
+                root.getViewTreeObserver().removeOnGlobalLayoutListener(listener);
+        }
         anchor.clear();
         observer.clear();
         currentGuide.clear();
@@ -46,6 +59,12 @@ final class WidgetRotationGuide {
     }
 
     void update(View root) {
+        View previousAnchor = anchor.get();
+        if (previousAnchor != root) {
+            if (previousAnchor != null)
+                previousAnchor.removeOnAttachStateChangeListener(detachListener);
+            if (root != null) root.addOnAttachStateChangeListener(detachListener);
+        }
         anchor = new WeakReference<>(root);
         ViewTreeObserver tree = root.getViewTreeObserver(), previous = observer.get();
         if (tree != previous && tree.isAlive()) {

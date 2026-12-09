@@ -30,7 +30,9 @@ final class NativeWidgetPanelHost {
             return;
         }
         Object nativePanel = findNativePanel(ui);
-        enableNestedScroll(nativePanel);
+        java.lang.reflect.Field nestedScrollField =
+                resolveNestedScrollField(nativePanel.getClass(), loader, editor.legacy());
+        nestedScrollField.setBoolean(nativePanel, true);
         NativeContract.method(
                         nativePanel.getClass(), "setAnchorStateSupported", void.class, boolean.class)
                 .invoke(nativePanel, false);
@@ -150,21 +152,41 @@ final class NativeWidgetPanelHost {
         }
     }
 
-    private void enableNestedScroll(Object nativePanel) throws ReflectiveOperationException {
-        Class<?> panelClass = nativePanel.getClass();
-        java.lang.reflect.Method footer =
-                NativeContract.method(panelClass, "setInnerFooterView", void.class, View.class);
+    static java.lang.reflect.Field resolveNestedScrollField(
+            Class<?> panelClass, ClassLoader loader, boolean legacy) throws NoSuchFieldException {
+        String panelDesc = "L" + panelClass.getName().replace('.', '/') + ";";
         try {
+            java.lang.reflect.Method footer =
+                    NativeContract.method(panelClass, "setInnerFooterView", void.class, View.class);
             DexSignatures.Member field =
-                    DexSignatures.body(footer)
-                            .uniqueRead(
-                                    "L" + panelClass.getName().replace('.', '/') + ";", "Z", null);
-            field.field(loader).setBoolean(nativePanel, true);
-            return;
+                    DexSignatures.body(footer).uniqueRead(panelDesc, "Z", null);
+            return field.field(loader);
         } catch (ReflectiveOperationException | java.io.IOException | LinkageError ignored) {
         }
-        NativeContract.field(panelClass, editor.legacy() ? "j" : "h", boolean.class)
-                .setBoolean(nativePanel, true);
+        try {
+            java.util.Set<String> names = new java.util.LinkedHashSet<>();
+            for (DexSignatures.Body body :
+                    DexSignatures.find(loader, java.util.Set.of("allowNestedScroll: false"))) {
+                for (DexSignatures.Write write : body.writes()) {
+                    if (write.field().owner().equals(panelDesc)
+                            && write.field().type().equals("Z")) {
+                        names.add(write.field().name());
+                    }
+                }
+            }
+            if (names.size() == 1) {
+                return NativeContract.field(panelClass, names.iterator().next(), boolean.class);
+            }
+        } catch (ReflectiveOperationException | java.io.IOException | LinkageError ignored) {
+        }
+        String[] candidates = legacy ? new String[] {"j", "h", "k"} : new String[] {"h", "k", "j"};
+        for (String name : candidates) {
+            try {
+                return NativeContract.field(panelClass, name, boolean.class);
+            } catch (NoSuchFieldException ignored) {
+            }
+        }
+        throw new NoSuchFieldException("Missing nested scroll field on " + panelClass.getName());
     }
 
     private int dp(int value) {

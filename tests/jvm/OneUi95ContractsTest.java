@@ -859,6 +859,67 @@ public final class OneUi95ContractsTest {
         }
     }
 
+    private static void verifyPanelNestedScrollResolution(Path tempRoot) throws Exception {
+        Map<String, String> src95 = new LinkedHashMap<>();
+        src95.put(
+                "g9/n0.java",
+                "package g9;\n"
+                        + "public class n0 {\n"
+                        + "    public Integer h;\n"
+                        + "    public boolean k;\n"
+                        + "}\n");
+        Map<String, String> src90 = new LinkedHashMap<>();
+        src90.put(
+                "v8/j0.java",
+                "package v8;\n"
+                        + "public class j0 {\n"
+                        + "    public boolean h;\n"
+                        + "}\n");
+        Map<String, String> src85 = new LinkedHashMap<>();
+        src85.put(
+                "V3/N.java",
+                "package V3;\n"
+                        + "public class N {\n"
+                        + "    public boolean j;\n"
+                        + "}\n");
+        Map<String, String> srcMissing = new LinkedHashMap<>();
+        srcMissing.put(
+                "bad/Panel.java",
+                "package bad;\n"
+                        + "public class Panel {\n"
+                        + "    public boolean unrelated;\n"
+                        + "}\n");
+        try (URLClassLoader loader95 = compileFixture(tempRoot.resolve("panel_95"), src95);
+                URLClassLoader loader90 = compileFixture(tempRoot.resolve("panel_90"), src90);
+                URLClassLoader loader85 = compileFixture(tempRoot.resolve("panel_85"), src85);
+                URLClassLoader loaderBad =
+                        compileFixture(tempRoot.resolve("panel_bad"), srcMissing)) {
+            Field f95 =
+                    NativeWidgetPanelHost.resolveNestedScrollField(
+                            loader95.loadClass("g9.n0"), loader95, false);
+            check(
+                    "k".equals(f95.getName()) && f95.getType() == boolean.class,
+                    "9.5 PanelView with Integer h and boolean k must resolve k, got "
+                            + f95.getName());
+            Field f90 =
+                    NativeWidgetPanelHost.resolveNestedScrollField(
+                            loader90.loadClass("v8.j0"), loader90, false);
+            check("h".equals(f90.getName()), "9.0 PanelView must resolve h");
+            Field f85 =
+                    NativeWidgetPanelHost.resolveNestedScrollField(
+                            loader85.loadClass("V3.N"), loader85, true);
+            check("j".equals(f85.getName()), "8.5 PanelView must resolve j");
+            boolean missingThrew = false;
+            try {
+                NativeWidgetPanelHost.resolveNestedScrollField(
+                        loaderBad.loadClass("bad.Panel"), loaderBad, false);
+            } catch (NoSuchFieldException expected) {
+                missingThrew = true;
+            }
+            check(missingThrew, "PanelView without nested scroll boolean field must fail closed");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path tempRoot = Files.createTempDirectory("oneui95-contracts-");
         try {
@@ -869,6 +930,7 @@ public final class OneUi95ContractsTest {
             verifyDozeDeadlineCallback(tempRoot);
             verifyPreviewScale95Fallback(tempRoot);
             verifyWidgetHostSizingAwait(tempRoot);
+            verifyPanelNestedScrollResolution(tempRoot);
             verifyWallpaperSourceAlias();
             check(!OneUi95BriefFill.hasVisibleBlur(121, 0f), "Keep the fill with invisible GenUI blur");
             check(!OneUi95BriefFill.hasVisibleBlur(null, 1f), "Keep the fill without a blur preset");

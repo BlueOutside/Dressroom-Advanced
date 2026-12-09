@@ -615,6 +615,8 @@ public final class DressroomModule extends XposedModule {
                                         UpdatePrompt.close((android.app.Activity) chain.getThisObject());
                                         DepthEffects.resetEditor();
                                         if (depthAuto != null) depthAuto.reset();
+                                        if (editorWidgets != null)
+                                            editorWidgets.clearRotationGuide();
                                     }
                                     return result;
                                 }));

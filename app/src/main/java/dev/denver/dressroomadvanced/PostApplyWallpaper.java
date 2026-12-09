@@ -25,6 +25,7 @@ final class PostApplyWallpaper {
     }
 
     synchronized void follow(String method, Bundle committed) {
+        if (committed == null || committed.getBoolean("skipPostApply")) return;
         if (!(method.equals("commit") || method.equals("commitWidgets"))) return;
         Bundle frozen = new Bundle(committed);
         String key = method + ":" + ScreenIdentity.draft(frozen) + ":"

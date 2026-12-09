@@ -181,7 +181,7 @@ final class WidgetPanel {
                     str(R.string.widget_custom_grid),
                     b.getBoolean("layout"),
                     next -> {
-                        next.putBoolean("layout", !b.getBoolean("layout"));
+                        next.putBoolean("layout", !next.getBoolean("layout"));
                         if (!next.getBoolean("layout")) {
                             next.putInt("columns", 4);
                             next.putInt("rows", 1);
@@ -202,8 +202,12 @@ final class WidgetPanel {
                             v -> {
                                 try {
                                     editor.rotate();
+                                    int screen = renderedScreen;
                                     content.postDelayed(
                                             () -> {
+                                                if (!content.isAttachedToWindow()
+                                                        || screen != ScreenIdentity.current())
+                                                    return;
                                                 try {
                                                     render();
                                                 } catch (Exception e) {
@@ -274,11 +278,13 @@ final class WidgetPanel {
                     " dp",
                     (next, value) -> next.putFloat("gap", value),
                     false);
+            int currentOffset = Math.round(b.getFloat("dockOffset"));
+            int offsetLimit = Math.max(600, Math.min(2000, Math.abs(currentOffset)));
             slider(
                     str(R.string.widget_along_clock_edge),
-                    -600,
-                    600,
-                    Math.round(b.getFloat("dockOffset")),
+                    -offsetLimit,
+                    offsetLimit,
+                    currentOffset,
                     " dp",
                     (next, value) -> next.putFloat("dockOffset", value),
                     false);
@@ -471,14 +477,16 @@ final class WidgetPanel {
         toggle(
                 str(R.string.extras_keep_charging_card),
                 b.getBoolean("keepCharging"),
-                next -> next.putBoolean("keepCharging", !b.getBoolean("keepCharging")),
+                next -> next.putBoolean("keepCharging", !next.getBoolean("keepCharging")),
                 false);
         if (showAodTab) {
             boolean nowBarAod = NowBarAodOption.shownInEditor(context, b);
             toggle(
                     str(R.string.extras_show_nowbar_on_aod),
                     nowBarAod,
-                    next -> NowBarAodOption.setInEditor(next, !nowBarAod),
+                    next ->
+                            NowBarAodOption.setInEditor(
+                                    next, !NowBarAodOption.shownInEditor(context, next)),
                     false);
         }
         if (editor.stackAvailable()) {
@@ -521,7 +529,10 @@ final class WidgetPanel {
                 toggle(
                         str(R.string.extras_live_art_wifi_only),
                         wifiOnly,
-                        next -> next.putBoolean(LiveCoverController.WIFI_ONLY, !wifiOnly),
+                        next ->
+                                next.putBoolean(
+                                        LiveCoverController.WIFI_ONLY,
+                                        !next.getBoolean(LiveCoverController.WIFI_ONLY, true)),
                         false);
                 if (source != LiveCoverController.SOURCE_APPLE_ONLY) renderSpotifyCookieSection();
             }
@@ -538,7 +549,7 @@ final class WidgetPanel {
         toggle(
                 str(R.string.extras_lockscreen_lyrics),
                 lyricsEnabled,
-                next -> next.putBoolean("lockscreenLyrics", !lyricsEnabled),
+                next -> next.putBoolean("lockscreenLyrics", !next.getBoolean("lockscreenLyrics", true)),
                 false);
         note(str(R.string.extras_lockscreen_lyrics_note));
         if (lyricsEnabled) {
@@ -546,7 +557,10 @@ final class WidgetPanel {
             toggle(
                     str(R.string.extras_lyrics_auto_scroll),
                     syncedHighlight,
-                    next -> next.putBoolean("lyricsSyncedHighlight", !syncedHighlight),
+                    next ->
+                            next.putBoolean(
+                                    "lyricsSyncedHighlight",
+                                    !next.getBoolean("lyricsSyncedHighlight", true)),
                     false);
             TextView lyricsPreview = renderLyricsFontPreview(b);
             slider(
@@ -571,7 +585,10 @@ final class WidgetPanel {
         toggle(
                 str(R.string.extras_inline_clock_seconds),
                 inlineSec,
-                next -> next.putBoolean(ClockInlineSeconds.KEY, !inlineSec),
+                next ->
+                        next.putBoolean(
+                                ClockInlineSeconds.KEY,
+                                !next.getBoolean(ClockInlineSeconds.KEY, true)),
                 false);
         toggle(
                 str(R.string.extras_keep_seconds_open),
@@ -580,7 +597,7 @@ final class WidgetPanel {
                 next ->
                         next.putBoolean(
                                 ClockInlineSeconds.KEEP_OPEN,
-                                !b.getBoolean(ClockInlineSeconds.KEEP_OPEN)),
+                                !next.getBoolean(ClockInlineSeconds.KEEP_OPEN)),
                 false);
         note(str(R.string.extras_inline_seconds_note));
 
@@ -628,7 +645,7 @@ final class WidgetPanel {
                 toggle(
                         str(R.string.extras_keep_clock_stretched_aod),
                         b.getBoolean("keepStretch"),
-                        next -> next.putBoolean("keepStretch", !b.getBoolean("keepStretch")),
+                        next -> next.putBoolean("keepStretch", !next.getBoolean("keepStretch")),
                         false);
             }
             extraToggle(b, str(R.string.extras_aod_erase_unlock), AodTweaks.ERASE_UNLOCK);
@@ -662,13 +679,19 @@ final class WidgetPanel {
                 toggle(
                         str(R.string.clock_show_date),
                         showDate,
-                        next -> next.putBoolean(AodTweaks.LOW_LIGHT_SHOW_DATE, !showDate),
+                        next ->
+                                next.putBoolean(
+                                        AodTweaks.LOW_LIGHT_SHOW_DATE,
+                                        !next.getBoolean(AodTweaks.LOW_LIGHT_SHOW_DATE, true)),
                         false);
                 boolean burnIn = b.getBoolean(AodTweaks.LOW_LIGHT_BURN_IN, true);
                 toggle(
                         str(R.string.extras_standby_burn_in_drift),
                         burnIn,
-                        next -> next.putBoolean(AodTweaks.LOW_LIGHT_BURN_IN, !burnIn),
+                        next ->
+                                next.putBoolean(
+                                        AodTweaks.LOW_LIGHT_BURN_IN,
+                                        !next.getBoolean(AodTweaks.LOW_LIGHT_BURN_IN, true)),
                         false);
                 slider(
                         str(R.string.extras_standby_clock_brightness),
@@ -848,7 +871,11 @@ final class WidgetPanel {
                                     Bundle updated =
                                             FontAxisSettings.clean(
                                                     next.getBundle(ExtrasPreferences.LYRICS_FONT_AXES));
-                                    updated.putFloat(axis.tag(), italic ? 0f : 1f);
+                                    float active =
+                                            updated.containsKey(axis.tag())
+                                                    ? updated.getFloat(axis.tag())
+                                                    : axis.defaultValue();
+                                    updated.putFloat(axis.tag(), active >= 0.5f ? 0f : 1f);
                                     next.putBundle(ExtrasPreferences.LYRICS_FONT_AXES, updated);
                                     updateLyricsFontPreview(preview, next);
                                 },
@@ -1189,7 +1216,7 @@ final class WidgetPanel {
         note(str(R.string.extras_blur_disclaimer));
         if (android.os.Build.VERSION.SDK_INT >= 37) {
             toggle(str(R.string.extras_blur_keep_swipe_unlock), b.getBoolean("swipeBlur"),
-                    next -> next.putBoolean("swipeBlur", !b.getBoolean("swipeBlur")), false);
+                    next -> next.putBoolean("swipeBlur", !next.getBoolean("swipeBlur")), false);
             if (!BlurAppearance.available(context, "clockBlur"))
                 group.getChildAt(group.getChildCount() - 1).setEnabled(false);
         }
@@ -1210,7 +1237,7 @@ final class WidgetPanel {
         boolean available = BlurAppearance.available(context, key);
         toggle(str(customizeRes),
                 b.getBoolean(key + "Custom"),
-                next -> next.putBoolean(key + "Custom", !b.getBoolean(key + "Custom")), false);
+                next -> next.putBoolean(key + "Custom", !next.getBoolean(key + "Custom")), false);
         if (!available) {
             group.getChildAt(group.getChildCount() - 1).setEnabled(false);
             note(str(R.string.extras_blur_unavailable));
@@ -1289,7 +1316,7 @@ final class WidgetPanel {
     }
 
     private void extraToggle(Bundle settings, String title, String key) throws Exception {
-        toggle(title, settings.getBoolean(key), next -> next.putBoolean(key, !settings.getBoolean(key)), false);
+        toggle(title, settings.getBoolean(key), next -> next.putBoolean(key, !next.getBoolean(key)), false);
     }
 
     private void text(String caption, String key, String value, int limit) {
@@ -1329,6 +1356,7 @@ final class WidgetPanel {
             if (rebuild)
                 content.post(
                         () -> {
+                            if (!content.isAttachedToWindow()) return;
                             try {
                                 render();
                             } catch (Exception e) {
@@ -1340,6 +1368,7 @@ final class WidgetPanel {
             error(e);
             content.post(
                     () -> {
+                        if (!content.isAttachedToWindow()) return;
                         try {
                             render();
                             setStatus(e.getMessage());
@@ -1453,6 +1482,7 @@ final class WidgetPanel {
                         false,
                         loader);
         int[] pending = {current};
+        boolean[] tracking = {false};
         Object proxy =
                 Proxy.newProxyInstance(
                         loader,
@@ -1464,21 +1494,30 @@ final class WidgetPanel {
                                     return System.identityHashCode(p);
                                 return "Widget slider";
                             }
-                            if (m.getName().equals("onProgressChanged")
+                            if (m.getName().equals("onStartTrackingTouch")) {
+                                tracking[0] = true;
+                            } else if (m.getName().equals("onProgressChanged")
                                     && Boolean.TRUE.equals(args[2])) {
                                 pending[0] = min + ((Number) args[1]).intValue();
                                 caption.setText(name + "   " + pending[0] + suffix);
-                                if (scalePreview) {
-                                    try {
-                                        editor.previewScale(pending[0] / 100f);
-                                    } catch (Exception e) {
-                                        error(e);
+                                if (tracking[0]) {
+                                    if (scalePreview) {
+                                        try {
+                                            editor.previewScale(pending[0] / 100f);
+                                        } catch (Exception e) {
+                                            error(e);
+                                        }
                                     }
+                                    if (!structural && !scalePreview)
+                                        change(next -> edit.change(next, pending[0]), false, false);
+                                } else {
+                                    change(
+                                            next -> edit.change(next, pending[0]),
+                                            structural,
+                                            structural);
                                 }
-                                if (!structural && !scalePreview)
-                                    change(next -> edit.change(next, pending[0]), false, false);
-                            }
-                            if (m.getName().equals("onStopTrackingTouch")) {
+                            } else if (m.getName().equals("onStopTrackingTouch")) {
+                                tracking[0] = false;
                                 if (scalePreview) editor.cancelScalePreview();
                                 change(
                                         next -> edit.change(next, pending[0]),

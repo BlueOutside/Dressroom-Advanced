@@ -610,11 +610,7 @@ final class OneUi9WidgetEditor {
                                         "a",
                                         f -> f.getType() == android.content.Context.class)
                                 .get(toolbarOwner);
-        int icon =
-                context.getResources()
-                        .getIdentifier(
-                                "preview_menu_icon_effect", "drawable", context.getPackageName());
-        if (icon == 0) icon = android.R.drawable.ic_menu_manage;
+        int icon = WidgetEditorBinding.advancedMenuIcon(context);
         Object extra =
                 menuItemClass
                         .getDeclaredConstructor(

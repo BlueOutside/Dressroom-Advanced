@@ -253,7 +253,10 @@ public final class SettingsProvider extends ContentProvider {
         if (write && postApply != null) {
             synchronized (postApply) {
                 Bundle result = dispatch(method, extras, true);
-                if (extras != null && result != null && result.getBoolean("saved"))
+                if (extras != null
+                        && !extras.getBoolean("skipPostApply")
+                        && result != null
+                        && result.getBoolean("saved"))
                     postApply.follow(method, extras);
                 return result;
             }

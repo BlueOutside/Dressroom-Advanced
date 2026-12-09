@@ -44,11 +44,13 @@ final class BlurAppearance {
     private static Field curveSaturation;
     private static Constructor<?> curveConstructor;
     private static Field[] curveFields;
+    private static boolean installAttempted;
     private static boolean refreshPending, reported;
 
     private BlurAppearance() {}
 
     static void install(Class<?> info, Method submit) {
+        installAttempted = true;
         if (setter != null) return;
         try {
             WidgetBlurInfo copy = new WidgetBlurInfo(info);
@@ -95,7 +97,19 @@ final class BlurAppearance {
         return field;
     }
 
+    private static synchronized void ensureInstalled() {
+        if (setter != null || installAttempted) return;
+        installAttempted = true;
+        try {
+            Class<?> info = Class.forName("android.view.SemBlurInfo");
+            Method submit = View.class.getDeclaredMethod("semSetBlurInfo", info);
+            install(info, submit);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+    }
+
     static boolean available(Context context, String surface) {
+        ensureInstalled();
         if (setter == null || reducedTransparency(context) || systemBlurDisabled(context)) return false;
         if (windowBlur(context)) return true;
         // A provider can already be using canvas, captured blur, or a native

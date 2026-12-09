@@ -21,6 +21,7 @@ final class WidgetEngine {
     private final Set<Object> grids =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private final ThreadLocal<Boolean> nativeMetrics = ThreadLocal.withInitial(() -> false);
+    private final ThreadLocal<Boolean> suppressPaddingRefresh = ThreadLocal.withInitial(() -> false);
     private final ThreadLocal<Object> nativeArrangement = new ThreadLocal<>();
     private Bundle runtime;
     private int runtimeOrientation;
@@ -533,6 +534,27 @@ final class WidgetEngine {
                     handle -> hooks.add(handle::unhook));
             if (early) validateLegacyGrid(grid);
             if (early) OneUi80WidgetRuntime.grid(grid);
+            if (!early) {
+                try {
+                    Class<?> paddingOwner =
+                            Class.forName(
+                                    "com.samsung.android.app.facewidget.complication.ComplicationPaddingMetricsFlowOwner",
+                                    false,
+                                    loader);
+                    Method paddingRefresh = NativeContract.method(paddingOwner, "refresh", void.class);
+                    hooks.add(
+                            module.hook(paddingRefresh)
+                                    .setId("dressroom-advanced.widget-padding-refresh-guard")
+                                    .intercept(
+                                            chain -> {
+                                                if (suppressPaddingRefresh.get()) return null;
+                                                return chain.proceed();
+                                            })
+                                    ::unhook);
+                    module.deoptimize(paddingRefresh);
+                } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+                }
+            }
             hooks.commit();
             installed.add(loader);
             if (early) {
@@ -752,7 +774,13 @@ final class WidgetEngine {
         Object manager = Reflect.call(grid, "getWidgetSizeManager");
         if (!main(manager)) return;
         Reflect.call(manager, "init", Reflect.call(manager, "getWidgetDisplayType"));
-        invokeGridRefresh(grid);
+        boolean wasSuppressed = suppressPaddingRefresh.get();
+        suppressPaddingRefresh.set(true);
+        try {
+            invokeGridRefresh(grid);
+        } finally {
+            suppressPaddingRefresh.set(wasSuppressed);
+        }
         if (config(manager).getBoolean("layout")) resetGridOffset(grid);
         notifyLegacyProviders(grid);
     }

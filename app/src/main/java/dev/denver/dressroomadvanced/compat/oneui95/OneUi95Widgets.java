@@ -32,9 +32,7 @@ final class OneUi95Widgets {
             for (int index = 0; index < count; index++)
                 if (marker.equals(tag.get(Array.get(current, index)))) return;
             Context screen = (Context) context.get(owner);
-            int icon = screen.getResources().getIdentifier(
-                    "preview_menu_icon_effect", "drawable", screen.getPackageName());
-            if (icon == 0) icon = android.R.drawable.ic_menu_manage;
+            int icon = WidgetEditorBinding.advancedMenuIcon(screen);
             Object updated = Array.newInstance(item.getDeclaringClass(), count + 1);
             System.arraycopy(current, 0, updated, 0, count);
             Object entry = item.newInstance(

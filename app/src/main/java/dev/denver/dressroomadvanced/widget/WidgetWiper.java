@@ -51,6 +51,7 @@ final class WidgetWiper {
             Method enableMethod,
             Field updateListStrField,
             Method updateListStrMethod,
+            Class<?> wrapperClass,
             List<Field> lazyFields,
             Method facadeGetter,
             Method facadeDisable,
@@ -174,7 +175,8 @@ final class WidgetWiper {
 
         clearProfileString(profileData);
         persistEmptyStore(storeRepo, widgetData, profileData);
-        deleteOrphanedWidgetIds(context, previewOwner, previewMeta, gridController, gridMeta, widgetIds);
+        deleteOrphanedWidgetIds(
+                context, previewOwner, previewMeta, gridController, gridMeta, profileData, widgetIds);
     }
 
     /** Resets persisted Portrait/Landscape/unoriented widget preferences to stock defaults. */
@@ -185,22 +187,11 @@ final class WidgetWiper {
             merged.putAll(clean);
             DepthSafety.clearMask(merged);
             merged.remove("depthImageKey");
-            merged.remove("depthMaskWidth");
-            merged.remove("depthMaskHeight");
-            merged.remove("depthMaskClockHash");
-            merged.remove("depthMaskHash");
             merged.putBoolean("vertical", false);
             clean = merged;
         }
         if (context != null) {
             commitAcrossOrientations(context, clean);
-            int mainWallpaper = clean.getInt("wallpaperId", -1);
-            int legacyWallpaper = clean.getInt("legacyWallpaperId", -1);
-            if (legacyWallpaper >= 0 && legacyWallpaper != mainWallpaper) {
-                Bundle legacyCopy = new Bundle(clean);
-                legacyCopy.putInt("wallpaperId", legacyWallpaper);
-                commitAcrossOrientations(context, legacyCopy);
-            }
         }
         return clean;
     }
@@ -209,14 +200,33 @@ final class WidgetWiper {
         for (int orientation : new int[] {1, 2, 0}) {
             Bundle oriented = new Bundle(base);
             oriented.putInt(LayoutOrientation.FIELD, orientation);
+            oriented.putBoolean("skipPostApply", true);
             WidgetPreferences.commit(context, oriented);
         }
     }
 
-    /** Extracts positive AppWidget IDs from Samsung widget-list or CSV/bracket ID strings. */
+    /** Extracts positive AppWidget IDs from Samsung widget-list, JSON, or CSV/bracket ID strings. */
     static List<Integer> extractWidgetIds(String raw) {
         if (raw == null || raw.isEmpty()) return List.of();
         Set<Integer> ids = new LinkedHashSet<>();
+        String trimmed = raw.trim();
+        if (trimmed.startsWith("[") && trimmed.contains("{")) {
+            try {
+                org.json.JSONArray array = new org.json.JSONArray(trimmed);
+                for (int i = 0; i < array.length(); i++) {
+                    org.json.JSONObject obj = array.optJSONObject(i);
+                    if (obj == null) continue;
+                    String uri = obj.optString("uri", "");
+                    if (!uri.isEmpty()) addParsedId(uri, ids);
+                }
+                return new ArrayList<>(ids);
+            } catch (org.json.JSONException ignored) {
+            }
+        }
+        if (raw.indexOf(';') >= 0) {
+            extractSemicolonWidgetIds(raw, ids);
+            return new ArrayList<>(ids);
+        }
         int start = -1;
         for (int i = 0; i <= raw.length(); i++) {
             char ch = i == raw.length() ? ',' : raw.charAt(i);
@@ -232,6 +242,50 @@ final class WidgetWiper {
             }
         }
         return new ArrayList<>(ids);
+    }
+
+    private static void extractSemicolonWidgetIds(String raw, Set<Integer> ids) {
+        for (int semi = raw.indexOf(';'); semi >= 0; semi = raw.indexOf(';', semi + 1)) {
+            int start = semi;
+            while (start > 0 && raw.charAt(start - 1) >= '0' && raw.charAt(start - 1) <= '9') {
+                start--;
+            }
+            if (start == semi) continue;
+            if (isStoreRecordId(raw, start, semi) || isUriRecordId(raw, start, semi)) {
+                addParsedId(raw.substring(start, semi), ids);
+            }
+        }
+    }
+
+    private static boolean isStoreRecordId(String raw, int start, int semi) {
+        if (start <= 0 || raw.charAt(start - 1) != ';') return false;
+        int prevSemi = raw.lastIndexOf(';', start - 2);
+        String prefix = raw.substring(prevSemi + 1, start - 1);
+        if (prefix.indexOf('.') < 0 && prefix.indexOf('/') < 0) return false;
+        int nextSemi = raw.indexOf(';', semi + 1);
+        int thirdSemi = nextSemi >= 0 ? raw.indexOf(';', nextSemi + 1) : -1;
+        return nextSemi > semi + 1 && thirdSemi > nextSemi + 1;
+    }
+
+    private static boolean isUriRecordId(String raw, int start, int semi) {
+        if (start > 0) {
+            char before = raw.charAt(start - 1);
+            if (before == '-') {
+                if (start == 1) return false;
+                char prev = raw.charAt(start - 2);
+                if (prev == ',' || prev == '[' || Character.isWhitespace(prev)) return false;
+            } else if (before != ',' && before != '[' && !Character.isWhitespace(before)) {
+                return false;
+            }
+        }
+        int end = semi + 1;
+        while (end < raw.length()) {
+            char c = raw.charAt(end);
+            if (c == ';' || c == ',' || c == ']' || Character.isWhitespace(c)) break;
+            end++;
+        }
+        String after = raw.substring(semi + 1, end);
+        return after.indexOf('.') >= 0 || after.indexOf('/') >= 0;
     }
 
     /** Resets a native {@code WidgetData} (and its nested grid) back to stock empty 4x1 state. */
@@ -637,8 +691,9 @@ final class WidgetWiper {
             PreviewBindings previewMeta,
             Object gridController,
             GridBindings gridMeta,
+            Object profileData,
             Set<Integer> widgetIds) {
-        if (context == null || widgetIds.isEmpty()) return;
+        if (context == null || widgetIds.isEmpty() || isKnoxProfile(profileData)) return;
         List<Integer> activeElsewhere =
                 queryWidgetIds(context, ALL_PROFILES_LIST_URI, COL_ALL_PROFILES_IDS);
         if (activeElsewhere == null) return;
@@ -686,6 +741,19 @@ final class WidgetWiper {
     }
 
     private static Object resolveFacadeInstance(Object previewOwner, PreviewBindings meta) {
+        if (meta.wrapperClass != null) {
+            try {
+                Object wrapper =
+                        NativeDependency.unwrapSupplier(previewOwner, "a", meta.wrapperClass);
+                Method getter =
+                        meta.facadeGetter != null
+                                        && meta.facadeGetter.getDeclaringClass().isInstance(wrapper)
+                                ? meta.facadeGetter
+                                : resolveFacadeGetter(wrapper.getClass());
+                if (getter != null) return getter.invoke(wrapper);
+            } catch (Throwable ignored) {
+            }
+        }
         for (Field lazyField : meta.lazyFields) {
             try {
                 Object lazy = lazyField.get(previewOwner);
@@ -815,6 +883,7 @@ final class WidgetWiper {
                 enableMethod,
                 updateListStrField,
                 updateListStrMethod,
+                wrapperClass,
                 List.copyOf(lazyFields),
                 facadeGetter,
                 facadeDisable,

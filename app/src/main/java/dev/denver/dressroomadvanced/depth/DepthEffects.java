@@ -805,6 +805,8 @@ final class DepthEffects {
         editorEnabled = false;
         editorPreviewClip = false;
         editorPng = null;
+        editorWidgetDepth = null;
+        editorWidgetMask = null;
         editorScale = 1;
         editorOriginX = editorOriginY = 0;
     }
