@@ -1,9 +1,14 @@
 package dev.denver.dressroomadvanced;
 
 import android.content.Context;
+import android.content.res.Configuration;
+import android.graphics.Outline;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.FrameLayout;
 
 import java.io.IOException;
@@ -51,6 +56,19 @@ final class InternalAodWidgets {
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetFactory";
     private static final String HOST_CONTAINER =
             "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer";
+    private static final String I_TILE_CONTENT =
+            "com.samsung.android.clockpack.plugins.tile.ITileContent";
+    private static final String CUSTOM_TILE_BACKGROUND =
+            "com.samsung.android.uniform.widget.CustomTileBackgroundView";
+    private static final String WIDGET_DIM_INFO =
+            "com.samsung.android.clockpack.plugins.briefwidget.WidgetDimInfo";
+    private static final String WIDGET_TYPE =
+            "com.samsung.android.clockpack.plugins.briefwidget.WidgetType";
+    private static final float DEFAULT_ONE_SIZE_DP = 76f;
+    private static final float DEFAULT_TWO_SIZE_DP = 160f;
+    private static final float DEFAULT_CORNER_RADIUS_RATIO = 0.3243f;
+    static final int PREVIEW_BG_LIGHT = 0x14000000;
+    static final int PREVIEW_BG_DARK = 0x1FFFFFFF;
 
     private record TileTintApi(Method setWhiteWallpaper, Method tintColor) {
         static final TileTintApi NONE = new TileTintApi(null, null);
@@ -61,6 +79,8 @@ final class InternalAodWidgets {
     private static final Map<Context, Object> tileControllers =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Class<?>, TileTintApi> tintApiCache =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Object, Integer> previewCornerRadii =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile Context lastContext;
@@ -91,6 +111,127 @@ final class InternalAodWidgets {
         return false;
     }
 
+    static float fitScale(int availW, int availH, int naturalW, int naturalH) {
+        if (availW <= 0 || availH <= 0 || naturalW <= 0 || naturalH <= 0) return 1f;
+        return Math.min((float) availW / naturalW, (float) availH / naturalH);
+    }
+
+    static float centerOffset(int avail, int natural, float scale) {
+        return (avail - natural * scale) * 0.5f;
+    }
+
+    static float effectiveCornerRadius(int width, int height, float explicitRadius) {
+        int minSide = Math.min(width, height);
+        if (minSide <= 0) return 0f;
+        float maxRadius = minSide * 0.5f;
+        float raw =
+                (Float.isFinite(explicitRadius) && explicitRadius > 0f)
+                        ? explicitRadius
+                        : minSide * DEFAULT_CORNER_RADIUS_RATIO;
+        return Math.max(0f, Math.min(raw, maxRadius));
+    }
+
+    static boolean isLockscreenDisplayName(String displayName) {
+        return "LockComplication".equals(displayName);
+    }
+
+    static int previewBackgroundColorForState(
+            boolean darkMode, boolean highContrast, boolean forceDark) {
+        return (darkMode || highContrast || forceDark) ? PREVIEW_BG_DARK : PREVIEW_BG_LIGHT;
+    }
+
+    static View unwrapTile(View view) {
+        return view instanceof InternalTileFitLayout fit ? fit.tileView() : view;
+    }
+
+    static final class InternalTileFitLayout extends FrameLayout {
+        private final View content;
+        private final int naturalWidth;
+        private final int naturalHeight;
+        private float cornerRadius;
+
+        InternalTileFitLayout(
+                Context context,
+                View content,
+                int naturalWidth,
+                int naturalHeight,
+                float cornerRadius,
+                Integer backgroundColor) {
+            super(context);
+            this.content = content;
+            this.naturalWidth = Math.max(1, naturalWidth);
+            this.naturalHeight = Math.max(1, naturalHeight);
+            this.cornerRadius =
+                    (Float.isFinite(cornerRadius) && cornerRadius > 0f) ? cornerRadius : 0f;
+            setClipChildren(false);
+            setClipToPadding(false);
+            setOutlineProvider(
+                    new ViewOutlineProvider() {
+                        @Override
+                        public void getOutline(View view, Outline outline) {
+                            int w = view.getWidth();
+                            int h = view.getHeight();
+                            if (w > 0 && h > 0) {
+                                outline.setRoundRect(
+                                        0,
+                                        0,
+                                        w,
+                                        h,
+                                        effectiveCornerRadius(
+                                                w, h, InternalTileFitLayout.this.cornerRadius));
+                            }
+                        }
+                    });
+            setClipToOutline(true);
+            if (backgroundColor != null) {
+                setBackgroundColor(backgroundColor);
+            }
+            addView(content, new FrameLayout.LayoutParams(this.naturalWidth, this.naturalHeight));
+        }
+
+        View tileView() {
+            return content;
+        }
+
+        void setCornerRadius(float radius) {
+            float clamped = (Float.isFinite(radius) && radius > 0f) ? radius : 0f;
+            if (Math.abs(this.cornerRadius - clamped) > 0.01f) {
+                this.cornerRadius = clamped;
+                invalidateOutline();
+            }
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            int availW =
+                    MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED
+                            ? naturalWidth
+                            : MeasureSpec.getSize(widthMeasureSpec);
+            int availH =
+                    MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED
+                            ? naturalHeight
+                            : MeasureSpec.getSize(heightMeasureSpec);
+            content.measure(
+                    MeasureSpec.makeMeasureSpec(naturalWidth, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(naturalHeight, MeasureSpec.EXACTLY));
+            setMeasuredDimension(availW, availH);
+        }
+
+        @Override
+        protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+            int availW = right - left;
+            int availH = bottom - top;
+            content.layout(0, 0, naturalWidth, naturalHeight);
+            float scale = fitScale(availW, availH, naturalWidth, naturalHeight);
+            content.setPivotX(0f);
+            content.setPivotY(0f);
+            content.setScaleX(scale);
+            content.setScaleY(scale);
+            content.setTranslationX(centerOffset(availW, naturalWidth, scale));
+            content.setTranslationY(centerOffset(availH, naturalHeight, scale));
+        }
+    }
+
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (loader == null || installed.contains(loader)) return;
         boolean editor = module.inEditorProcess();
@@ -100,6 +241,8 @@ final class InternalAodWidgets {
             Class<?> displayType = Class.forName(WIDGET_DISPLAY_TYPE, false, loader);
             Class<?> backgroundInfo = Class.forName(WIDGET_BACKGROUND_INFO, false, loader);
             Method getComponentName = NativeContract.method(widgetInfo, "getComponentName", String.class);
+            Method getWidth = NativeContract.method(widgetInfo, "getWidth", int.class);
+            Method getHeight = NativeContract.method(widgetInfo, "getHeight", int.class);
             Method isCover = NativeContract.method(displayType, "isCover", boolean.class);
 
             Class<?> sharedFacade = resolveSharedFacade(loader, facadeIface);
@@ -148,8 +291,18 @@ final class InternalAodWidgets {
                                                 observe(aodCtx, editor);
                                                 if (aodCtx != null
                                                         && RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                    int cellW =
+                                                            ((Number) getWidth.invoke(info))
+                                                                    .intValue();
+                                                    int cellH =
+                                                            ((Number) getHeight.invoke(info))
+                                                                    .intValue();
                                                     return createTileView(
-                                                            aodCtx, name, tileContract);
+                                                            aodCtx,
+                                                            name,
+                                                            cellW,
+                                                            cellH,
+                                                            tileContract);
                                                 }
                                             }
                                         }
@@ -213,11 +366,14 @@ final class InternalAodWidgets {
                     widgetInfo,
                     displayType,
                     getComponentName,
+                    getWidth,
+                    getHeight,
                     isCover,
                     tileContract,
                     editor);
             installBackgroundTinter(
                     module, hooks, loader, widgetInfo, displayType, backgroundInfo);
+            installPreviewHooks(module, hooks, loader);
 
             hooks.commit();
             installed.add(loader);
@@ -322,6 +478,8 @@ final class InternalAodWidgets {
             Class<?> widgetInfo,
             Class<?> displayType,
             Method getComponentName,
+            Method getWidth,
+            Method getHeight,
             Method isCover,
             TileControllerContract tileContract,
             boolean editor) {
@@ -379,8 +537,18 @@ final class InternalAodWidgets {
                                                 observe(aodCtx, editor);
                                                 if (aodCtx != null
                                                         && RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                    int cellW =
+                                                            ((Number) getWidth.invoke(info))
+                                                                    .intValue();
+                                                    int cellH =
+                                                            ((Number) getHeight.invoke(info))
+                                                                    .intValue();
                                                     return createTileView(
-                                                            aodCtx, name, tileContract);
+                                                            aodCtx,
+                                                            name,
+                                                            cellW,
+                                                            cellH,
+                                                            tileContract);
                                                 }
                                             }
                                         }
@@ -430,8 +598,15 @@ final class InternalAodWidgets {
                                 .intercept(
                                         chain -> {
                                             Object result = chain.proceed();
-                                            if (chain.getArg(0) instanceof View tileView) {
-                                                tintTile(tileView, chain.getArg(2));
+                                            if (chain.getArg(0) instanceof View widgetView) {
+                                                if (widgetView instanceof InternalTileFitLayout fit) {
+                                                    fit.setCornerRadius(readContainerRadius(result));
+                                                }
+                                                tintTile(widgetView, chain.getArg(2));
+                                                if (widgetView instanceof InternalTileFitLayout) {
+                                                    ensurePreviewDimBackground(
+                                                            result, chain.getArg(2));
+                                                }
                                             }
                                             return result;
                                         })
@@ -469,8 +644,18 @@ final class InternalAodWidgets {
                                             Object result = chain.proceed();
                                             if (chain.getArg(0) instanceof ViewGroup group) {
                                                 Object bgInfo = chain.getArg(1);
+                                                float radius = readContainerRadius(group);
+                                                boolean hasInternal = false;
                                                 for (int i = 0; i < group.getChildCount(); i++) {
-                                                    tintTile(group.getChildAt(i), bgInfo);
+                                                    View child = group.getChildAt(i);
+                                                    if (child instanceof InternalTileFitLayout fit) {
+                                                        fit.setCornerRadius(radius);
+                                                        hasInternal = true;
+                                                    }
+                                                    tintTile(child, bgInfo);
+                                                }
+                                                if (hasInternal) {
+                                                    ensurePreviewDimBackground(group, bgInfo);
                                                 }
                                             }
                                             return result;
@@ -483,9 +668,195 @@ final class InternalAodWidgets {
         }
     }
 
+    private static Class<?> resolveTileContent(ClassLoader loader, Class<?> tileIface)
+            throws ReflectiveOperationException, IOException {
+        Set<Class<?>> matches = new LinkedHashSet<>();
+        for (DexSignatures.Body body : DexSignatures.find(loader, Set.of("TileContent"))) {
+            Class<?> owner = body.loadOwner(loader);
+            if (!owner.isInterface()
+                    && !Modifier.isAbstract(owner.getModifiers())
+                    && tileIface.isAssignableFrom(owner)) {
+                matches.add(owner);
+            }
+        }
+        if (matches.size() != 1) {
+            throw new NoSuchMethodException(
+                    "Expected unique TileContent, found " + matches.size());
+        }
+        return matches.iterator().next();
+    }
+
+    private static void installPreviewHooks(
+            DressroomModule module, HookTransaction hooks, ClassLoader loader) {
+        try {
+            Class<?> tileIface = Class.forName(I_TILE_CONTENT, false, loader);
+            Class<?> tileContentClass = resolveTileContent(loader, tileIface);
+            Method getComponentName =
+                    NativeContract.method(tileIface, "getComponentName", String.class);
+            Method getTargetCellWidth =
+                    NativeContract.method(tileIface, "getTargetCellWidth", int.class);
+            Method getTargetCellHeight =
+                    NativeContract.method(tileIface, "getTargetCellHeight", int.class);
+
+            Method realPreview = null;
+            for (Method m : tileContentClass.getDeclaredMethods()) {
+                if (m.isBridge()
+                        || Modifier.isStatic(m.getModifiers())
+                        || !m.getName().equals("getRealPreview")
+                        || m.getReturnType() != View.class) {
+                    continue;
+                }
+                Class<?>[] params = m.getParameterTypes();
+                if ((params.length == 3
+                                || (params.length == 4
+                                        && params[3].getName().equals(WIDGET_TYPE)))
+                        && params[0] == Context.class
+                        && params[1] == int.class
+                        && params[2] == int.class) {
+                    realPreview = m;
+                    break;
+                }
+            }
+            if (realPreview != null) {
+                hooks.add(
+                        module.hook(realPreview)
+                                .setId("dressroom-advanced.internal-widget-real-preview-radius")
+                                .intercept(
+                                        chain -> {
+                                            Object self = chain.getThisObject();
+                                            if (self != null
+                                                    && chain.getArg(2) instanceof Number r
+                                                    && r.intValue() > 0) {
+                                                String name =
+                                                        (String) getComponentName.invoke(self);
+                                                if (isInternalTile(name)) {
+                                                    previewCornerRadii.put(self, r.intValue());
+                                                }
+                                            }
+                                            return chain.proceed();
+                                        })
+                                ::unhook);
+                module.deoptimize(realPreview);
+            }
+
+            for (Method m : tileContentClass.getDeclaredMethods()) {
+                if (m.isBridge()
+                        || Modifier.isStatic(m.getModifiers())
+                        || !m.getName().equals("getPreviewLayout")
+                        || m.getReturnType() != View.class) {
+                    continue;
+                }
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length < 1 || params[0] != ViewGroup.class) {
+                    continue;
+                }
+                boolean hasWidgetType =
+                        params.length >= 2 && params[params.length - 1] != boolean.class;
+                boolean hasDarkArg = params.length >= 2 && params[1] == boolean.class;
+                hooks.add(
+                        module.hook(m)
+                                .setId(
+                                        "dressroom-advanced.internal-widget-preview-layout-"
+                                                + params.length)
+                                .intercept(
+                                        chain -> {
+                                            Object result = chain.proceed();
+                                            if (!(result instanceof View preview)
+                                                    || preview instanceof InternalTileFitLayout) {
+                                                return result;
+                                            }
+                                            Object self = chain.getThisObject();
+                                            if (self == null) return result;
+                                            String name = (String) getComponentName.invoke(self);
+                                            if (!isInternalTile(name)) return result;
+                                            if (hasWidgetType
+                                                    && !isLockscreenWidgetType(
+                                                            chain.getArg(params.length - 1))) {
+                                                return result;
+                                            }
+                                            ViewGroup container =
+                                                    chain.getArg(0) instanceof ViewGroup vg
+                                                            ? vg
+                                                            : null;
+                                            Context hostCtx =
+                                                    container != null
+                                                            ? container.getContext()
+                                                            : null;
+                                            if (hostCtx == null
+                                                    || !RuntimeExtras.enabled(hostCtx, KEY)) {
+                                                return result;
+                                            }
+                                            boolean forceDark =
+                                                    hasDarkArg
+                                                            && Boolean.TRUE.equals(chain.getArg(1));
+                                            int cellW =
+                                                    ((Number) getTargetCellWidth.invoke(self))
+                                                            .intValue();
+                                            int cellH =
+                                                    ((Number) getTargetCellHeight.invoke(self))
+                                                            .intValue();
+                                            Context aodCtx = extractAodContext(self);
+                                            if (aodCtx == null) aodCtx = preview.getContext();
+                                            return wrapPreviewView(
+                                                    hostCtx,
+                                                    aodCtx,
+                                                    preview,
+                                                    cellW,
+                                                    cellH,
+                                                    previewCornerRadii.get(self),
+                                                    forceDark);
+                                        })
+                                ::unhook);
+                module.deoptimize(m);
+            }
+        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError error) {
+            DressroomModule.note("Optional internal AOD widget preview hooks unavailable", error);
+        }
+    }
+
+    private static View wrapPreviewView(
+            Context hostCtx,
+            Context aodCtx,
+            View preview,
+            int cellW,
+            int cellH,
+            Integer cornerRadius,
+            boolean forceDark) {
+        View rootModule = findRootModule(preview, aodCtx);
+        int[] natural = resolveNaturalSize(aodCtx, rootModule, cellW, cellH);
+        stripBakedBackground(rootModule);
+        int bgColor = previewBackgroundColor(hostCtx, forceDark);
+        float radius = cornerRadius != null && cornerRadius > 0 ? cornerRadius.floatValue() : 0f;
+        InternalTileFitLayout fit =
+                new InternalTileFitLayout(hostCtx, preview, natural[0], natural[1], radius, bgColor);
+        fit.setLayoutParams(
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.CENTER));
+        return fit;
+    }
+
+    private static int previewBackgroundColor(Context hostCtx, boolean forceDark) {
+        boolean darkMode =
+                (hostCtx.getResources().getConfiguration().uiMode
+                                & Configuration.UI_MODE_NIGHT_MASK)
+                        == Configuration.UI_MODE_NIGHT_YES;
+        boolean highContrast = false;
+        try {
+            String theme =
+                    Settings.System.getString(
+                            hostCtx.getContentResolver(), "current_sec_active_themepackage");
+            highContrast = theme != null && theme.contains("High_contrast_theme");
+        } catch (RuntimeException ignored) {
+        }
+        return previewBackgroundColorForState(darkMode, highContrast, forceDark);
+    }
+
     private static void tintTile(View view, Object backgroundInfo) {
-        if (view == null || backgroundInfo == null) return;
-        TileTintApi api = resolveTintApi(view.getClass());
+        View target = unwrapTile(view);
+        if (target == null || backgroundInfo == null) return;
+        TileTintApi api = resolveTintApi(target.getClass());
         if (api == TileTintApi.NONE) return;
         int clockColor;
         try {
@@ -502,8 +873,8 @@ final class InternalAodWidgets {
         } catch (ReflectiveOperationException | RuntimeException ignored) {
         }
         try {
-            api.setWhiteWallpaper().invoke(view, whiteWallpaper);
-            api.tintColor().invoke(view, clockColor);
+            api.setWhiteWallpaper().invoke(target, whiteWallpaper);
+            api.tintColor().invoke(target, clockColor);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
         }
     }
@@ -548,7 +919,11 @@ final class InternalAodWidgets {
     }
 
     private static View createTileView(
-            Context aodContext, String componentName, TileControllerContract tileContract) {
+            Context aodContext,
+            String componentName,
+            int cellW,
+            int cellH,
+            TileControllerContract tileContract) {
         try {
             Object controller;
             synchronized (tileControllers) {
@@ -558,10 +933,184 @@ final class InternalAodWidgets {
                     tileControllers.put(aodContext, controller);
                 }
             }
-            return (View) tileContract.createView().invoke(controller, componentName);
+            View rawTile = (View) tileContract.createView().invoke(controller, componentName);
+            if (rawTile == null) return null;
+            View rootModule = findRootModule(rawTile, aodContext);
+            int[] natural = resolveNaturalSize(aodContext, rootModule, cellW, cellH);
+            stripBakedBackground(rootModule);
+            InternalTileFitLayout fit =
+                    new InternalTileFitLayout(
+                            aodContext, rawTile, natural[0], natural[1], 0f, null);
+            fit.setLayoutParams(
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            Gravity.CENTER));
+            return fit;
         } catch (Throwable error) {
             DressroomModule.note("Optional internal AOD tile instantiation failed", error);
             return null;
+        }
+    }
+
+    private static View findRootModule(View root, Context aodCtx) {
+        if (root == null) return null;
+        int rootId = 0;
+        if (aodCtx != null) {
+            rootId =
+                    aodCtx.getResources()
+                            .getIdentifier("common_root_module", "id", aodCtx.getPackageName());
+            if (rootId == 0) {
+                rootId =
+                        aodCtx.getResources()
+                                .getIdentifier(
+                                        "common_root_module",
+                                        "id",
+                                        "com.samsung.android.app.aodservice");
+            }
+        }
+        if (rootId == 0 && root.getContext() != null) {
+            rootId =
+                    root.getContext()
+                            .getResources()
+                            .getIdentifier(
+                                    "common_root_module",
+                                    "id",
+                                    root.getContext().getPackageName());
+        }
+        if (rootId != 0) {
+            View found = root.findViewById(rootId);
+            if (found != null) return found;
+        }
+        View customBg = findByClassName(root, CUSTOM_TILE_BACKGROUND);
+        if (customBg != null) return customBg;
+        return findFirstSizedChild(root, root);
+    }
+
+    private static View findByClassName(View view, String className) {
+        if (view == null) return null;
+        if (className.equals(view.getClass().getName())) return view;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findByClassName(group.getChildAt(i), className);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static View findFirstSizedChild(View view, View root) {
+        if (view == null) return null;
+        if (view != root) {
+            ViewGroup.LayoutParams lp = view.getLayoutParams();
+            if (lp != null && lp.width > 0 && lp.height > 0) return view;
+        }
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findFirstSizedChild(group.getChildAt(i), root);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static void stripBakedBackground(View rootModule) {
+        if (rootModule == null) return;
+        rootModule.setBackground(null);
+        if (CUSTOM_TILE_BACKGROUND.equals(rootModule.getClass().getName())) {
+            rootModule.setWillNotDraw(true);
+        }
+    }
+
+    private static int[] resolveNaturalSize(
+            Context aodCtx, View rootModule, int cellW, int cellH) {
+        if (rootModule != null && rootModule.getLayoutParams() != null) {
+            ViewGroup.LayoutParams lp = rootModule.getLayoutParams();
+            if (lp.width > 0 && lp.height > 0) {
+                return new int[] {lp.width, lp.height};
+            }
+        }
+        float density =
+                aodCtx != null
+                        ? aodCtx.getResources().getDisplayMetrics().density
+                        : 3f;
+        int one = Math.round(DEFAULT_ONE_SIZE_DP * density);
+        int two = Math.round(DEFAULT_TWO_SIZE_DP * density);
+        if (aodCtx != null) {
+            int oneId =
+                    aodCtx.getResources()
+                            .getIdentifier(
+                                    "common_clock_informative_module_one_size",
+                                    "dimen",
+                                    aodCtx.getPackageName());
+            if (oneId == 0) {
+                oneId =
+                        aodCtx.getResources()
+                                .getIdentifier(
+                                        "common_clock_informative_module_one_size",
+                                        "dimen",
+                                        "com.samsung.android.app.aodservice");
+            }
+            if (oneId != 0) {
+                int px = aodCtx.getResources().getDimensionPixelOffset(oneId);
+                if (px > 0) one = px;
+            }
+            int twoId =
+                    aodCtx.getResources()
+                            .getIdentifier(
+                                    "common_clock_informative_module_two_size",
+                                    "dimen",
+                                    aodCtx.getPackageName());
+            if (twoId == 0) {
+                twoId =
+                        aodCtx.getResources()
+                                .getIdentifier(
+                                        "common_clock_informative_module_two_size",
+                                        "dimen",
+                                        "com.samsung.android.app.aodservice");
+            }
+            if (twoId != 0) {
+                int px = aodCtx.getResources().getDimensionPixelOffset(twoId);
+                if (px > 0) two = px;
+            }
+        }
+        return new int[] {cellW >= 2 ? two : one, cellH >= 2 ? two : one};
+    }
+
+    private static boolean isLockscreenWidgetType(Object widgetType) {
+        if (widgetType == null) return false;
+        try {
+            Object display = Reflect.call(widgetType, "getDisplay");
+            return display instanceof Enum<?> e && isLockscreenDisplayName(e.name());
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return false;
+        }
+    }
+
+    private static float readContainerRadius(Object container) {
+        if (container == null || !HOST_CONTAINER.equals(container.getClass().getName())) return 0f;
+        try {
+            Object raw = Reflect.field(container, "radius");
+            return raw instanceof Number n ? n.floatValue() : 0f;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return 0f;
+        }
+    }
+
+    private static void ensurePreviewDimBackground(Object container, Object bgInfo) {
+        if (container == null
+                || bgInfo == null
+                || !HOST_CONTAINER.equals(container.getClass().getName())
+                || !WIDGET_DIM_INFO.equals(bgInfo.getClass().getName())) {
+            return;
+        }
+        try {
+            if (!Boolean.TRUE.equals(Reflect.call(bgInfo, "isPreview"))) return;
+            int clockColor = ((Number) Reflect.call(bgInfo, "getClockColor")).intValue();
+            double brightness =
+                    ((Number) Reflect.call(bgInfo, "getWallpaperBrightness")).doubleValue();
+            Reflect.call(container, "addDimBackground", clockColor, brightness);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
         }
     }
 

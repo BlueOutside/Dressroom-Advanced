@@ -364,6 +364,7 @@ final class WidgetHostSizing {
         for (ViewGroup container : containers) {
             if (!force && zoom == 1f && !appliedInternalZoom.containsKey(container)) continue;
             refreshContainer(container, manager);
+            float radius = ((Number) Reflect.field(container, "radius")).floatValue();
             Object blurView = optionalField(container, "blurView");
             Object dimView = optionalField(container, "dimView");
             Object previewDimView = optionalField(container, "previewDimView");
@@ -373,6 +374,11 @@ final class WidgetHostSizing {
                         || child == blurView
                         || child == dimView
                         || child == previewDimView) {
+                    continue;
+                }
+                if (child instanceof InternalAodWidgets.InternalTileFitLayout fit) {
+                    fit.setCornerRadius(radius);
+                    fit.requestLayout();
                     continue;
                 }
                 child.resetPivot();

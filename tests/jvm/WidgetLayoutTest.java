@@ -841,5 +841,85 @@ public final class WidgetLayoutTest {
                         && !WidgetClickBlock.shouldSuppressTouch(
                                 false, android.view.MotionEvent.ACTION_DOWN),
                 "WidgetClickBlock.shouldSuppressTouch check");
+
+        float scale1x1 = InternalAodWidgets.fitScale(173, 173, 213, 213);
+        check(
+                Math.abs(scale1x1 - (173f / 213f)) < 0.0001f
+                        && Math.abs(InternalAodWidgets.centerOffset(173, 213, scale1x1)) < 0.01f,
+                "1x1 phone slot must scale uniformly and center without overflow");
+
+        float scale2x1 = InternalAodWidgets.fitScale(379, 173, 448, 213);
+        float offset2x1X = InternalAodWidgets.centerOffset(379, 448, scale2x1);
+        float offset2x1Y = InternalAodWidgets.centerOffset(173, 213, scale2x1);
+        check(
+                Math.abs(scale2x1 - (173f / 213f)) < 0.0001f
+                        && offset2x1X > 0f
+                        && Math.abs(offset2x1Y) < 0.01f
+                        && offset2x1X + 448f * scale2x1 <= 379.01f
+                        && offset2x1Y + 213f * scale2x1 <= 173.01f,
+                "2x1 phone slot must fit height ratio and center horizontally inside bounds");
+
+        float scale2x2 = InternalAodWidgets.fitScale(379, 379, 448, 448);
+        check(
+                Math.abs(scale2x2 - (379f / 448f)) < 0.0001f
+                        && Math.abs(InternalAodWidgets.centerOffset(379, 448, scale2x2)) < 0.01f,
+                "2x2 phone slot must scale uniformly and center cleanly");
+
+        float scaleEditor = InternalAodWidgets.fitScale(95, 95, 213, 213);
+        check(
+                Math.abs(scaleEditor - (95f / 213f)) < 0.0001f,
+                "Dressroom editor preview must downscale internal tile without clipping");
+
+        float scaleZoomed = InternalAodWidgets.fitScale(250, 250, 213, 213);
+        check(
+                Math.abs(scaleZoomed - (250f / 213f)) < 0.0001f
+                        && Math.abs(InternalAodWidgets.centerOffset(250, 213, scaleZoomed)) < 0.01f,
+                "Zoomed >1x container must upscale internal tile proportionally");
+
+        check(
+                InternalAodWidgets.fitScale(0, 173, 213, 213) == 1f
+                        && InternalAodWidgets.fitScale(173, 0, 213, 213) == 1f
+                        && InternalAodWidgets.fitScale(173, 173, 0, 213) == 1f
+                        && InternalAodWidgets.fitScale(173, 173, 213, -5) == 1f,
+                "Non-positive dimensions must guard fitScale to 1f");
+
+        check(
+                Math.abs(InternalAodWidgets.effectiveCornerRadius(173, 173, 56f) - 56f) < 0.001f
+                        && Math.abs(InternalAodWidgets.effectiveCornerRadius(173, 173, 200f) - 86.5f)
+                                < 0.001f
+                        && Math.abs(
+                                        InternalAodWidgets.effectiveCornerRadius(173, 173, 0f)
+                                                - 173f * 0.3243f)
+                                < 0.01f
+                        && Math.abs(
+                                        InternalAodWidgets.effectiveCornerRadius(173, 173, -10f)
+                                                - 173f * 0.3243f)
+                                < 0.01f
+                        && Math.abs(
+                                        InternalAodWidgets.effectiveCornerRadius(173, 173, Float.NaN)
+                                                - 173f * 0.3243f)
+                                < 0.01f
+                        && InternalAodWidgets.effectiveCornerRadius(0, 173, 56f) == 0f
+                        && InternalAodWidgets.effectiveCornerRadius(173, -1, 56f) == 0f,
+                "effectiveCornerRadius must apply explicit, fallback ratio, and clamp guards");
+
+        check(
+                InternalAodWidgets.isLockscreenDisplayName("LockComplication")
+                        && !InternalAodWidgets.isLockscreenDisplayName("Informative")
+                        && !InternalAodWidgets.isLockscreenDisplayName("CoverComplication")
+                        && !InternalAodWidgets.isLockscreenDisplayName("Undefined")
+                        && !InternalAodWidgets.isLockscreenDisplayName(null),
+                "isLockscreenDisplayName must only match LockComplication");
+
+        check(
+                InternalAodWidgets.previewBackgroundColorForState(false, false, false)
+                                == InternalAodWidgets.PREVIEW_BG_LIGHT
+                        && InternalAodWidgets.previewBackgroundColorForState(true, false, false)
+                                == InternalAodWidgets.PREVIEW_BG_DARK
+                        && InternalAodWidgets.previewBackgroundColorForState(false, true, false)
+                                == InternalAodWidgets.PREVIEW_BG_DARK
+                        && InternalAodWidgets.previewBackgroundColorForState(false, false, true)
+                                == InternalAodWidgets.PREVIEW_BG_DARK,
+                "previewBackgroundColorForState must pick light/dark preview pill color accurately");
     }
 }

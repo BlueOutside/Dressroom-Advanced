@@ -356,6 +356,7 @@ public final class Matrix {
         one(methods(host,"setPreviewBGVisible","V",List.of(),false).size(),"host setPreviewBGVisible");
         one(methods(host,"updatePreviewBGColor","V",List.of("I"),false).size(),"host updatePreviewBGColor");
         one(methods(host,"removePreviewDimBG","V",List.of("Z"),false).size(),"host removePreviewDimBG");
+        one(methods(host,"addDimBackground","V",List.of("I","D"),false).size(),"host addDimBackground");
         boolean redTrans=hasField(host,"reduceTransparencyEnabled","Z");
         int blendCount=methods(host,"startPresetBlend","V",List.of(comp+"WidgetBlurType;"),false).size();
         if(blendCount>1)throw new AssertionError("Ambiguous startPresetBlend: "+blendCount);
@@ -370,6 +371,10 @@ public final class Matrix {
         }
         String swInfo="Lcom/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo;";
         String bgInfo="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetBackgroundInfo;";
+        String dimInfo="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetDimInfo;";
+        one(methods(dimInfo,"getClockColor","I",List.of(),false).size(),"dimInfo getClockColor");
+        one(methods(dimInfo,"getWallpaperBrightness","D",List.of(),false).size(),"dimInfo getWallpaperBrightness");
+        one(methods(dimInfo,"isPreview","Z",List.of(),false).size(),"dimInfo isPreview");
         int apply3=methods(bg,"applyBackground","Landroid/view/View;",List.of("Landroid/view/View;",swInfo,bgInfo),false).size();
         int apply4=methods(bg,"applyBackground","Landroid/view/View;",List.of("Landroid/view/View;",swInfo,bgInfo,display),false).size();
         one(apply3+apply4,"bg applyBackground");
@@ -422,9 +427,10 @@ public final class Matrix {
                     && !hasField(ctrl,"powerManagerLazy","Ldagger/Lazy;")))
             throw new AssertionError("Missing ComplicationWidgetPluginController container or PowerManager field");
 
-        var tileBodies=DexSignatures.read(apk,Set.of("SharedAppWidgetFacade","LockscreenInternalTileContentController"));
+        var tileBodies=DexSignatures.read(apk,Set.of("SharedAppWidgetFacade","LockscreenInternalTileContentController","TileContent"));
         Set<String> sharedFacades=new LinkedHashSet<>();
         Set<String> tileCtrls=new LinkedHashSet<>();
+        Set<String> tileContents=new LinkedHashSet<>();
         for(var body:tileBodies) {
             if(body.anchors().containsKey("SharedAppWidgetFacade")
                     && type(body.owner()).getInterfaces().contains("Lcom/samsung/android/clockpack/plugins/appwidget/IAppWidgetFacade;"))
@@ -432,12 +438,30 @@ public final class Matrix {
             if(body.anchors().containsKey("LockscreenInternalTileContentController")
                     && (type(body.owner()).getAccessFlags()&0x600)==0)
                 tileCtrls.add(body.owner());
+            if(body.anchors().containsKey("TileContent")
+                    && type(body.owner()).getInterfaces().contains("Lcom/samsung/android/clockpack/plugins/tile/ITileContent;")
+                    && (type(body.owner()).getAccessFlags()&0x600)==0)
+                tileContents.add(body.owner());
         }
         one(sharedFacades.size(),"SharedAppWidgetFacade");
         one(tileCtrls.size(),"LockscreenInternalTileContentController");
+        one(tileContents.size(),"TileContent");
         String tileCtrlOwner=tileCtrls.iterator().next();
         one(methods(tileCtrlOwner,"<init>","V",List.of("Landroid/content/Context;"),false).size(),"tileController ctor");
         one(methods(tileCtrlOwner,null,"Landroid/view/ViewGroup;",List.of("Ljava/lang/String;"),false).size(),"tileController factory");
+        String tileContentOwner=tileContents.iterator().next();
+        String widgetType="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetType;";
+        int real3=methods(tileContentOwner,"getRealPreview","Landroid/view/View;",List.of("Landroid/content/Context;","I","I"),false).size();
+        int real4=methods(tileContentOwner,"getRealPreview","Landroid/view/View;",List.of("Landroid/content/Context;","I","I",widgetType),false).size();
+        one(real3+real4,"TileContent getRealPreview");
+        int prev1=methods(tileContentOwner,"getPreviewLayout","Landroid/view/View;",List.of("Landroid/view/ViewGroup;"),false).size();
+        int prev2Legacy=methods(tileContentOwner,"getPreviewLayout","Landroid/view/View;",List.of("Landroid/view/ViewGroup;","Z"),false).size();
+        int prev2Modern=methods(tileContentOwner,"getPreviewLayout","Landroid/view/View;",List.of("Landroid/view/ViewGroup;",widgetType),false).size();
+        int prev3Modern=methods(tileContentOwner,"getPreviewLayout","Landroid/view/View;",List.of("Landroid/view/ViewGroup;","Z",widgetType),false).size();
+        if(!((prev1==1 && prev2Legacy==1) || (prev2Modern==1 && prev3Modern==1)))
+            throw new AssertionError("Unexpected TileContent getPreviewLayout overloads on "+tileContentOwner);
+        if(!classes.containsKey("Lcom/samsung/android/uniform/widget/CustomTileBackgroundView;"))
+            throw new AssertionError("Missing CustomTileBackgroundView");
 
         String padOwner=comp+"ComplicationPaddingMetricsFlowOwner;";
         boolean hasPadRefresh=false;
