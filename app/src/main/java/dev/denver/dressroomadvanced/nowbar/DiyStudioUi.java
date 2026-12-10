@@ -292,17 +292,31 @@ final class DiyStudioUi {
     /** Standard One UI full-width list preference row with pure SESL recoil (no Android ripple). */
     LinearLayout prefRow(
             String title, String summary, boolean accentSummary, Runnable onClick) {
+        return prefRow(title, summary, accentSummary, true, onClick, null);
+    }
+
+    LinearLayout prefRow(
+            String title,
+            String summary,
+            boolean accentSummary,
+            boolean enabled,
+            Runnable onClick,
+            Runnable onDisabledTap) {
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(20), dp(12), dp(20), dp(12));
-        if (onClick != null) {
+        if (enabled && onClick != null) {
             row.setBackground(listRowRecoil());
             row.setClickable(true);
             row.setFocusable(true);
             applyRecoil(row, "sesl_recoil_list_selector", 0.99f);
             row.setOnClickListener(v -> onClick.run());
+        } else if (!enabled && onDisabledTap != null) {
+            row.setBackground(listRowRecoil());
+            row.setClickable(true);
+            row.setOnClickListener(v -> onDisabledTap.run());
         }
 
         LinearLayout texts = new LinearLayout(host);
@@ -310,7 +324,7 @@ final class DiyStudioUi {
 
         TextView titleTv = new TextView(host);
         titleTv.setText(title);
-        titleTv.setTextColor(primaryText);
+        titleTv.setTextColor(enabled ? primaryText : withAlpha(primaryText, 0x73));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         titleTv.setSingleLine(true);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -319,7 +333,8 @@ final class DiyStudioUi {
         if (summary != null && !summary.isEmpty()) {
             TextView subTv = new TextView(host);
             subTv.setText(summary);
-            subTv.setTextColor(accentSummary ? accent : secondaryText);
+            int subColor = accentSummary ? accent : secondaryText;
+            subTv.setTextColor(enabled ? subColor : withAlpha(secondaryText, 0x73));
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             subTv.setMaxLines(2);
             subTv.setEllipsize(TextUtils.TruncateAt.END);
@@ -339,29 +354,41 @@ final class DiyStudioUi {
     /** Standard One UI switch preference row using genuine SESL SwitchCompat. */
     LinearLayout switchRow(
             String title, String summary, boolean checked, Consumer<Boolean> onChange) {
+        return switchRow(title, summary, checked, true, null, onChange);
+    }
+
+    LinearLayout switchRow(
+            String title,
+            String summary,
+            boolean checked,
+            boolean enabled,
+            Runnable onDisabledTap,
+            Consumer<Boolean> onChange) {
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(56));
         row.setPadding(dp(20), dp(12), dp(18), dp(12));
-        row.setBackground(listRowRecoil());
-        row.setClickable(true);
-        row.setFocusable(true);
-        applyRecoil(row, "sesl_recoil_list_selector", 0.99f);
+        if (enabled || onDisabledTap != null) {
+            row.setBackground(listRowRecoil());
+            row.setClickable(true);
+            row.setFocusable(enabled);
+            if (enabled) applyRecoil(row, "sesl_recoil_list_selector", 0.99f);
+        }
 
         LinearLayout texts = new LinearLayout(host);
         texts.setOrientation(LinearLayout.VERTICAL);
 
         TextView titleTv = new TextView(host);
         titleTv.setText(title);
-        titleTv.setTextColor(primaryText);
+        titleTv.setTextColor(enabled ? primaryText : withAlpha(primaryText, 0x73));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         texts.addView(titleTv);
 
         if (summary != null && !summary.isEmpty()) {
             TextView subTv = new TextView(host);
             subTv.setText(summary);
-            subTv.setTextColor(secondaryText);
+            subTv.setTextColor(enabled ? secondaryText : withAlpha(secondaryText, 0x73));
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
             LinearLayout.LayoutParams slp =
                     new LinearLayout.LayoutParams(
@@ -376,9 +403,15 @@ final class DiyStudioUi {
         tlp.setMarginEnd(dp(14));
         row.addView(texts, tlp);
 
-        CompoundButton sw = createSwitch(checked, false, onChange);
+        CompoundButton sw = createSwitch(checked, false, enabled ? onChange : null);
+        sw.setEnabled(enabled);
+        if (!enabled) sw.setAlpha(0.45f);
         row.addView(sw);
-        row.setOnClickListener(v -> sw.toggle());
+        if (enabled) {
+            row.setOnClickListener(v -> sw.toggle());
+        } else if (onDisabledTap != null) {
+            row.setOnClickListener(v -> onDisabledTap.run());
+        }
         return row;
     }
 
@@ -653,6 +686,15 @@ final class DiyStudioUi {
 
     /** Borderless One UI choice chip using pure SESL recoil. */
     TextView chip(String label, boolean selected, Runnable onClick) {
+        return chip(label, selected, true, onClick, null);
+    }
+
+    TextView chip(
+            String label,
+            boolean selected,
+            boolean enabled,
+            Runnable onClick,
+            Runnable onDisabledTap) {
         TextView tv = new TextView(host);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
@@ -663,17 +705,22 @@ final class DiyStudioUi {
                 Typeface.create(selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         tv.setMinHeight(dp(36));
         tv.setPaddingRelative(dp(14), dp(7), dp(14), dp(7));
-        if (selected) {
+        if (selected && enabled) {
             tv.setTextColor(accent);
             tv.setBackground(makeRecoilDrawable(withAlpha(accent, dark ? 0x30 : 0x22), dp(18)));
         } else {
-            tv.setTextColor(primaryText);
+            tv.setTextColor(enabled ? primaryText : withAlpha(secondaryText, 0x73));
             tv.setBackground(makeRecoilDrawable(pillBg, dp(18)));
         }
-        tv.setClickable(true);
-        tv.setFocusable(true);
-        applyRecoil(tv, "sesl_recoil_button_selector", 0.96f);
-        if (onClick != null) tv.setOnClickListener(v -> onClick.run());
+        if (!enabled) tv.setAlpha(0.55f);
+        tv.setClickable(enabled || onDisabledTap != null);
+        tv.setFocusable(enabled);
+        if (enabled) {
+            applyRecoil(tv, "sesl_recoil_button_selector", 0.96f);
+            if (onClick != null) tv.setOnClickListener(v -> onClick.run());
+        } else if (onDisabledTap != null) {
+            tv.setOnClickListener(v -> onDisabledTap.run());
+        }
         return tv;
     }
 

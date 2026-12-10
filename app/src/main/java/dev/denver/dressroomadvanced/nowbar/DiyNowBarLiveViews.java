@@ -2,8 +2,11 @@ package dev.denver.dressroomadvanced;
 
 import android.app.KeyguardManager;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Resources;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -15,87 +18,90 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.hardware.display.DisplayManager;
 import android.media.AudioManager;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
+import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Genuine live interactive Android Views rendered directly inside NowBarOngoingCardView's
  * expandContentRootView (and reused inside DiyFullscreenCardActivity and Studio preview).
  * Zero RemoteViews limitations: smooth draggable One UI sliders, live hardware toggle pills,
- * and a real-time Canvas Bezier telemetry sparkline chart.
+ * and a real-time zero-allocation Canvas Bezier telemetry sparkline chart.
  */
 final class DiyNowBarLiveViews {
     private static final String LIVE_VIEW_TAG = "dressroom_diy_live_panel";
-    private static final int MAX_SAMPLES = 24;
+    private static final int TAG_LAST_LAYOUT_SIG = 0x5A3D2201;
+    private static final int TAG_LAST_PANEL_CONTENT_SIG = 0x5A3D2202;
+    private static final Typeface TYPEFACE_MEDIUM =
+            Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    private static final Typeface TYPEFACE_SANS = Typeface.create("sans-serif", Typeface.NORMAL);
+    private static final Map<Resources, ConcurrentHashMap<String, Integer>> resIdCache =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Resources, Integer> minExpandHeightCache =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ExecutorService CTRL_IO =
+            Executors.newSingleThreadExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "Dressroom-nowbar-ctrl");
+                        t.setDaemon(true);
+                        return t;
+                    });
 
-    static final class TelemetrySample {
-        final int batteryPct;
-        final float watts;
-        final float tempC;
-        final int ramPct;
-
-        TelemetrySample(int batteryPct, float watts, float tempC, int ramPct) {
-            this.batteryPct = batteryPct;
-            this.watts = watts;
-            this.tempC = tempC;
-            this.ramPct = ramPct;
-        }
-    }
-
-    private static final List<TelemetrySample> history = new ArrayList<>(MAX_SAMPLES);
     private static final Map<String, Integer> selectedMetrics =
             Collections.synchronizedMap(new HashMap<>());
-    private static long lastSampleMs;
 
     private DiyNowBarLiveViews() {}
 
-    static synchronized void recordTelemetrySample(DiyNowBarPublisher.StatsSnapshot stats) {
-        if (stats == null) return;
-        long now = android.os.SystemClock.uptimeMillis();
-        if (!history.isEmpty() && now - lastSampleMs < 4000L) return;
-        lastSampleMs = now;
-        int ramPct =
-                stats.ramTotalBytes > 0L
-                        ? Math.max(
-                                0,
-                                Math.min(
-                                        100,
-                                        (int) Math.round(stats.ramUsedBytes * 100.0 / stats.ramTotalBytes)))
-                        : 0;
-        if (history.size() >= MAX_SAMPLES) {
-            history.remove(0);
-        }
-        history.add(
-                new TelemetrySample(
-                        stats.batteryPct, Math.abs(stats.batteryWatts), stats.batteryTempC, ramPct));
+    static boolean wantsLiveExpandedView(Bundle extra) {
+        if (extra == null) return false;
+        int cardType = extra.getInt(DiyNowBarCard.EXTRA_CARD_TYPE, DiyNowBarCard.TYPE_CUSTOM);
+        boolean liveEnabled = extra.getBoolean(DiyNowBarCard.EXTRA_LIVE_VIEW, true);
+        return cardType == DiyNowBarCard.TYPE_CONTROLS
+                || (cardType == DiyNowBarCard.TYPE_STATS && liveEnabled);
     }
 
-    static synchronized List<TelemetrySample> snapshotHistory(Context ctx) {
-        if (history.isEmpty() && ctx != null) {
-            recordTelemetrySample(DiyNowBarPublisher.collectStats(ctx));
+    static boolean isHiddenExpandedPlaceholder(View cardView) {
+        ViewGroup expandRoot = resolveExpandRoot(cardView);
+        return isHiddenExpandedPlaceholder(cardView, expandRoot);
+    }
+
+    static void setScreenInteractive(View liveView, boolean interactive) {
+        if (liveView instanceof LiveTelemetryPanel telemetryPanel) {
+            telemetryPanel.setScreenInteractive(interactive);
         }
-        return new ArrayList<>(history);
     }
 
     /**
@@ -105,16 +111,13 @@ final class DiyNowBarLiveViews {
     static View syncLiveExpandedView(View cardView, Bundle extra) {
         if (cardView == null || extra == null) return null;
         int cardType = extra.getInt(DiyNowBarCard.EXTRA_CARD_TYPE, DiyNowBarCard.TYPE_CUSTOM);
-        boolean liveEnabled = extra.getBoolean(DiyNowBarCard.EXTRA_LIVE_VIEW, true);
-        boolean wantsLive =
-                cardType == DiyNowBarCard.TYPE_CONTROLS
-                        || (cardType == DiyNowBarCard.TYPE_STATS && liveEnabled);
+        boolean wantsLive = wantsLiveExpandedView(extra);
 
         ViewGroup expandRoot = resolveExpandRoot(cardView);
         if (expandRoot == null) return null;
 
         View existing = expandRoot.findViewWithTag(LIVE_VIEW_TAG);
-        if (!wantsLive) {
+        if (!wantsLive || isHiddenExpandedPlaceholder(cardView, expandRoot)) {
             removeLiveView(expandRoot, existing);
             return null;
         }
@@ -127,6 +130,10 @@ final class DiyNowBarLiveViews {
                 extra.getInt(
                         DiyNowBarCard.EXTRA_STATS_MASK,
                         DiyNowBarCard.STAT_BATTERY | DiyNowBarCard.STAT_RAM);
+        int statsRefreshSec = extra.getInt(DiyNowBarCard.EXTRA_STATS_REFRESH_SEC, 3);
+        int controlsMask =
+                extra.getInt(DiyNowBarCard.EXTRA_CONTROLS_MASK, DiyNowBarCard.CONTROL_DEFAULT);
+        boolean rootEnabled = extra.getBoolean(DiyNowBarCard.EXTRA_ROOT_ENABLED, false);
         boolean ignoreBouncer = extra.getBoolean(DiyNowBarCard.EXTRA_IGNORE_BOUNCER, false);
         DiyNowBarCard badgeCard = new DiyNowBarCard();
         badgeCard.iconType = extra.getInt(DiyNowBarCard.EXTRA_ICON_TYPE, DiyNowBarCard.ICON_SYMBOL);
@@ -141,18 +148,21 @@ final class DiyNowBarLiveViews {
         // Hide the fallback RemoteViews children cleanly while our live View owns the container
         for (int i = 0; i < expandRoot.getChildCount(); i++) {
             View child = expandRoot.getChildAt(i);
-            if (child != existing) child.setVisibility(View.GONE);
+            if (child != existing && child.getVisibility() != View.GONE) {
+                child.setVisibility(View.GONE);
+            }
         }
 
         Context ctx = cardView.getContext();
         View livePanel;
+        String contentLayoutSig;
         if (cardType == DiyNowBarCard.TYPE_CONTROLS) {
             LiveControlsPanel panel;
             if (existing instanceof LiveControlsPanel p) {
                 panel = p;
             } else {
                 if (existing != null) expandRoot.removeView(existing);
-                panel = new LiveControlsPanel(ctx, false);
+                panel = new LiveControlsPanel(ctx, false, true);
                 panel.setTag(LIVE_VIEW_TAG);
                 expandRoot.addView(
                         panel,
@@ -160,15 +170,24 @@ final class DiyNowBarLiveViews {
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.WRAP_CONTENT));
             }
-            panel.bind(cardId, title, subtitle, accent, badgeCard, ignoreBouncer);
+            panel.bind(
+                    cardId,
+                    title,
+                    subtitle,
+                    accent,
+                    controlsMask,
+                    rootEnabled,
+                    badgeCard,
+                    ignoreBouncer);
             livePanel = panel;
+            contentLayoutSig = "ctrl:" + controlsMask + ":" + rootEnabled;
         } else {
             LiveTelemetryPanel panel;
             if (existing instanceof LiveTelemetryPanel p) {
                 panel = p;
             } else {
                 if (existing != null) expandRoot.removeView(existing);
-                panel = new LiveTelemetryPanel(ctx, false);
+                panel = new LiveTelemetryPanel(ctx, false, true);
                 panel.setTag(LIVE_VIEW_TAG);
                 expandRoot.addView(
                         panel,
@@ -176,19 +195,31 @@ final class DiyNowBarLiveViews {
                                 ViewGroup.LayoutParams.MATCH_PARENT,
                                 ViewGroup.LayoutParams.WRAP_CONTENT));
             }
-            panel.bind(cardId, title, subtitle, accent, statsMask, badgeCard, ignoreBouncer);
+            panel.bind(
+                    cardView,
+                    cardId,
+                    title,
+                    subtitle,
+                    accent,
+                    statsMask,
+                    statsRefreshSec,
+                    rootEnabled,
+                    badgeCard,
+                    ignoreBouncer);
             livePanel = panel;
+            contentLayoutSig = "stats:" + statsMask + ":" + rootEnabled;
         }
-        resizeExpandedHostToFit(cardView, expandRoot, livePanel);
+        resizeExpandedHostToFit(cardView, expandRoot, livePanel, contentLayoutSig);
         return livePanel;
     }
 
     /**
      * Samsung's NowBarOngoingCardView measures the fallback RemoteViews to set expandCardHeight.
      * Re-measure our live interactive View and update BaseNowBarCardView's expandCardHeight (and
-     * currentHeight when already expanded) so zero content ever clips at any DPI or font scale.
+     * currentHeight when already expanded) only when measured height changes.
      */
-    private static void resizeExpandedHostToFit(View cardView, ViewGroup expandRoot, View panel) {
+    private static void resizeExpandedHostToFit(
+            View cardView, ViewGroup expandRoot, View panel, String contentLayoutSig) {
         if (cardView == null || expandRoot == null || panel == null) return;
         try {
             android.util.DisplayMetrics dm = cardView.getResources().getDisplayMetrics();
@@ -201,23 +232,27 @@ final class DiyNowBarLiveViews {
             if (expandW <= 0) expandW = expandRoot.getWidth();
             if (expandW <= 0) expandW = Math.max(1, dm.widthPixels - Math.round(32f * dm.density));
 
+            String measureKey = contentLayoutSig + ":" + expandW;
+            boolean expanded = isCardCurrentlyExpanded(cardView);
+            if (!expanded
+                    && measureKey.equals(panel.getTag(TAG_LAST_PANEL_CONTENT_SIG))
+                    && panel.getTag(TAG_LAST_LAYOUT_SIG) != null) {
+                return;
+            }
+
             int wSpec = View.MeasureSpec.makeMeasureSpec(expandW, View.MeasureSpec.EXACTLY);
             int hSpec = View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST);
             panel.measure(wSpec, hSpec);
+            panel.setTag(TAG_LAST_PANEL_CONTENT_SIG, measureKey);
             int measuredH = panel.getMeasuredHeight();
-            int minH = Math.round(160f * dm.density);
-            try {
-                int minId =
-                        cardView.getResources()
-                                .getIdentifier(
-                                        "now_bar_cardview_min_expand_height",
-                                        "dimen",
-                                        "com.samsung.android.app.aodservice");
-                if (minId != 0) minH = cardView.getResources().getDimensionPixelSize(minId);
-            } catch (Throwable ignored) {
-            }
+            int minH = resolveMinExpandHeight(cardView, dm.density);
             int targetH = Math.max(measuredH, minH);
             if (targetH <= 0) return;
+
+            String layoutSig = expandW + ":" + targetH;
+            Object prevSig = panel.getTag(TAG_LAST_LAYOUT_SIG);
+            if (layoutSig.equals(prevSig) && !expanded) return;
+            panel.setTag(TAG_LAST_LAYOUT_SIG, layoutSig);
 
             Reflect.call(cardView, "setExpandCardHeight", (float) targetH);
             ViewGroup.LayoutParams plp = panel.getLayoutParams();
@@ -230,7 +265,7 @@ final class DiyNowBarLiveViews {
                 rlp.height = targetH;
                 expandRoot.setLayoutParams(rlp);
             }
-            if (isCardCurrentlyExpanded(cardView)) {
+            if (expanded) {
                 Reflect.call(cardView, "setCurrentHeight", (float) targetH);
                 Object containerObj = Reflect.call(cardView, "getCardViewContainer");
                 if (containerObj instanceof View container) {
@@ -263,6 +298,28 @@ final class DiyNowBarLiveViews {
         return false;
     }
 
+    private static int resolveMinExpandHeight(View cardView, float density) {
+        Resources res = cardView.getResources();
+        synchronized (minExpandHeightCache) {
+            Integer cached = minExpandHeightCache.get(res);
+            if (cached != null) return cached;
+        }
+        int minH = Math.round(160f * density);
+        try {
+            int minId =
+                    res.getIdentifier(
+                            "now_bar_cardview_min_expand_height",
+                            "dimen",
+                            "com.samsung.android.app.aodservice");
+            if (minId != 0) minH = res.getDimensionPixelSize(minId);
+        } catch (Throwable ignored) {
+        }
+        synchronized (minExpandHeightCache) {
+            minExpandHeightCache.put(res, minH);
+        }
+        return minH;
+    }
+
     static void clearLiveExpandedView(View cardView) {
         ViewGroup expandRoot = resolveExpandRoot(cardView);
         if (expandRoot == null) return;
@@ -273,7 +330,12 @@ final class DiyNowBarLiveViews {
     static void applyDarkAmount(View liveView, float darkAmount) {
         if (liveView == null) return;
         float alpha = Math.max(0.25f, 1f - darkAmount * 0.7f);
-        liveView.setAlpha(alpha);
+        if (Math.abs(liveView.getAlpha() - alpha) >= 0.005f) {
+            liveView.setAlpha(alpha);
+        }
+        if (liveView instanceof LiveTelemetryPanel telemetryPanel) {
+            telemetryPanel.setDarkAmount(darkAmount);
+        }
     }
 
     private static void removeLiveView(ViewGroup expandRoot, View existing) {
@@ -285,6 +347,57 @@ final class DiyNowBarLiveViews {
         }
     }
 
+    private static boolean isHiddenExpandedPlaceholder(View cardView, ViewGroup expandRoot) {
+        if (expandRoot == null) return false;
+        Resources res = expandRoot.getResources();
+        if (res == null && cardView != null) res = cardView.getResources();
+        if (res == null) return false;
+
+        int id = resolveHiddenTextViewId(cardView, expandRoot, res);
+        if (id == 0) return false;
+        View hiddenText = expandRoot.findViewById(id);
+        return hiddenText != null && hiddenText.getVisibility() != View.GONE;
+    }
+
+    private static int resolveHiddenTextViewId(View cardView, ViewGroup expandRoot, Resources res) {
+        ConcurrentHashMap<String, Integer> cache;
+        synchronized (resIdCache) {
+            cache = resIdCache.computeIfAbsent(res, ignored -> new ConcurrentHashMap<>());
+        }
+        String rootPkg = null;
+        int rootId = expandRoot.getId();
+        if (rootId != View.NO_ID) {
+            try {
+                rootPkg = res.getResourcePackageName(rootId);
+            } catch (Resources.NotFoundException ignored) {
+            }
+        }
+        String cacheKey = "nowbar_main_text_on_expanded_card|" + (rootPkg == null ? "" : rootPkg);
+        Integer cached = cache.get(cacheKey);
+        if (cached != null) return cached;
+
+        int id = 0;
+        if (rootPkg != null && !rootPkg.isEmpty()) {
+            id = res.getIdentifier("nowbar_main_text_on_expanded_card", "id", rootPkg);
+        }
+        if (id == 0) {
+            id =
+                    res.getIdentifier(
+                            "nowbar_main_text_on_expanded_card",
+                            "id",
+                            "com.samsung.android.app.aodservice");
+        }
+        if (id == 0 && cardView != null && cardView.getContext() != null) {
+            id =
+                    res.getIdentifier(
+                            "nowbar_main_text_on_expanded_card",
+                            "id",
+                            cardView.getContext().getPackageName());
+        }
+        cache.putIfAbsent(cacheKey, id);
+        return id;
+    }
+
     private static ViewGroup resolveExpandRoot(View cardView) {
         try {
             Object root = Reflect.call(cardView, "getExpandContentRootView");
@@ -294,12 +407,163 @@ final class DiyNowBarLiveViews {
         return null;
     }
 
+    /**
+     * Bounded vertical ScrollView for overflow metric tiles and quick-control rows inside Now Bar.
+     * Caps height to {@code maxVisibleRows} plus a subtle peek of the next row with a bottom fade,
+     * and disallows parent interception only while scrolling vertically inside bounds.
+     */
+    private static final class BoundedTileScrollView extends ScrollView {
+        private final int maxVisibleRows;
+        private final int peekPx;
+        private final boolean bounded;
+        private final int touchSlop;
+        private float downX;
+        private float downY;
+        private boolean draggingVertical;
+
+        BoundedTileScrollView(
+                Context context, int maxVisibleRows, int peekDp, boolean bounded) {
+            super(context);
+            this.maxVisibleRows = maxVisibleRows;
+            float d = context.getResources().getDisplayMetrics().density;
+            this.peekPx = Math.round(peekDp * d);
+            this.bounded = bounded;
+            this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+            setVerticalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            setVerticalFadingEdgeEnabled(bounded);
+            setFadingEdgeLength(Math.round(18f * d));
+            setFillViewport(false);
+        }
+
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            if (!bounded || maxVisibleRows <= 0 || getChildCount() == 0) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                return;
+            }
+            View child = getChildAt(0);
+            if (!(child instanceof LinearLayout grid) || grid.getChildCount() <= maxVisibleRows) {
+                super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                return;
+            }
+            int horizPad = getPaddingLeft() + getPaddingRight();
+            int vertPad = getPaddingTop() + getPaddingBottom();
+            int availW = Math.max(0, MeasureSpec.getSize(widthMeasureSpec) - horizPad);
+            int childWSpec =
+                    MeasureSpec.makeMeasureSpec(availW, MeasureSpec.getMode(widthMeasureSpec));
+            int childHSpec = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+            grid.measure(childWSpec, childHSpec);
+
+            int capContent = vertPad + peekPx;
+            int rows = Math.min(maxVisibleRows, grid.getChildCount());
+            for (int i = 0; i < rows; i++) {
+                View row = grid.getChildAt(i);
+                int rowTop = 0;
+                int rowBot = 0;
+                if (row.getLayoutParams() instanceof ViewGroup.MarginLayoutParams mlp) {
+                    rowTop = mlp.topMargin;
+                    rowBot = mlp.bottomMargin;
+                }
+                capContent += row.getMeasuredHeight() + rowTop + rowBot;
+            }
+            int inMode = MeasureSpec.getMode(heightMeasureSpec);
+            int inSize = MeasureSpec.getSize(heightMeasureSpec);
+            if ((inMode == MeasureSpec.AT_MOST || inMode == MeasureSpec.EXACTLY)
+                    && inSize > 0
+                    && inSize < capContent) {
+                capContent = inSize;
+            }
+            super.onMeasure(
+                    widthMeasureSpec,
+                    MeasureSpec.makeMeasureSpec(Math.max(1, capContent), MeasureSpec.AT_MOST));
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent ev) {
+            boolean scrollable = bounded && (canScrollVertically(1) || canScrollVertically(-1));
+            if (scrollable) {
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    downX = ev.getX();
+                    downY = ev.getY();
+                    draggingVertical = false;
+                    setAncestorsDisallowIntercept(true);
+                } else if (action == MotionEvent.ACTION_MOVE) {
+                    float dx = Math.abs(ev.getX() - downX);
+                    float dy = ev.getY() - downY;
+                    float absDy = Math.abs(dy);
+                    if (!draggingVertical && dx > touchSlop && dx > absDy * 1.25f) {
+                        setAncestorsDisallowIntercept(false);
+                    } else if (absDy > touchSlop) {
+                        boolean canScrollDir =
+                                dy < 0f ? canScrollVertically(1) : canScrollVertically(-1);
+                        if (canScrollDir) {
+                            draggingVertical = true;
+                            setAncestorsDisallowIntercept(true);
+                        } else if (!draggingVertical) {
+                            setAncestorsDisallowIntercept(false);
+                        }
+                    }
+                } else if (action == MotionEvent.ACTION_UP
+                        || action == MotionEvent.ACTION_CANCEL) {
+                    draggingVertical = false;
+                    setAncestorsDisallowIntercept(false);
+                }
+            }
+            return super.dispatchTouchEvent(ev);
+        }
+
+        void scrollStepDown() {
+            int step = Math.max(Math.round(64f * getResources().getDisplayMetrics().density),
+                    getHeight() * 2 / 3);
+            smoothScrollBy(0, step);
+        }
+
+        private void setAncestorsDisallowIntercept(boolean disallow) {
+            ViewParent p = getParent();
+            while (p != null) {
+                p.requestDisallowInterceptTouchEvent(disallow);
+                p = p.getParent();
+            }
+        }
+    }
+
     // -------------------------------------------------------------------------
-    // Live Telemetry Panel (Stats 2x2 Grid + Real-Time Bezier Sparkline Graph)
+    // Live Telemetry Panel (Stats Grid + Zero-Allocation Bezier Sparkline Graph)
     // -------------------------------------------------------------------------
 
     static final class LiveTelemetryPanel extends LinearLayout {
-        private static final String[] METRIC_LABELS = {"Bat %", "Power", "Temp", "RAM %"};
+        private static final int METRIC_COUNT_NON_ROOT = 5;
+        private static final int METRIC_COUNT_ALL = 8;
+        private static final String[] METRIC_LABELS = {
+            "Bat %", "Power", "Temp", "RAM %", "Net", "CPU %", "GPU %", "SoC"
+        };
+
+        private static final class TabHolder {
+            final int index;
+            final TextView view;
+            final GradientDrawable bg;
+
+            TabHolder(int index, TextView view, GradientDrawable bg) {
+                this.index = index;
+                this.view = view;
+                this.bg = bg;
+            }
+        }
+
+        private static final class TileHolder {
+            final int bit;
+            final TextView label;
+            final TextView value;
+            String lastValue = "";
+
+            TileHolder(int bit, TextView label, TextView value) {
+                this.bit = bit;
+                this.label = label;
+                this.value = value;
+            }
+        }
 
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final boolean previewOnly;
@@ -310,31 +574,52 @@ final class DiyNowBarLiveViews {
         private final ImageView editBtn;
         private final SparklineChartView chartView;
         private final LinearLayout metricRow;
+        private final BoundedTileScrollView statsScroll;
         private final LinearLayout statsGrid;
+        private final TextView scrollHintTv;
+        private final List<TabHolder> tabHolders = new ArrayList<>();
+        private final List<TileHolder> tileHolders = new ArrayList<>();
+        private final float[] seriesBuffer = new float[DiyNowBarTelemetry.MAX_SAMPLES];
+        private final DiyNowBarTelemetry.TelemetrySample[] lastSampleOut =
+                new DiyNowBarTelemetry.TelemetrySample[1];
 
+        private WeakReference<View> hostCardRef = new WeakReference<>(null);
         private String cardId = "";
         private String rawTitle = "Device Stats";
         private String rawSubtitle = "";
         private int accentColor = 0xFF10B981;
         private int statsMask = DiyNowBarCard.STAT_BATTERY | DiyNowBarCard.STAT_RAM;
+        private int statsRefreshSec = 3;
+        private boolean rootEnabled;
         private int selectedMetric;
         private boolean ignoreBouncer;
+        private boolean compactScroll;
+        private boolean tabsRootBuilt;
+        private int builtStatsMask = -1;
+        private boolean builtRootEnabled;
+        private boolean pausedForAod;
+        private boolean screenInteractive = true;
+        private long lastWakeUptimeMs;
+        private String lastBadgeKey = "";
 
         private final Runnable tick =
                 new Runnable() {
                     @Override
                     public void run() {
-                        if (!isAttachedToWindow()) return;
-                        if (isShown()) {
-                            refreshData();
-                            handler.postDelayed(this, 3000L);
-                        }
+                        if (!canPoll()) return;
+                        requestAsyncStats();
+                        handler.postDelayed(this, Math.max(2000L, statsRefreshSec * 1000L));
                     }
                 };
 
         LiveTelemetryPanel(Context context, boolean previewOnly) {
+            this(context, previewOnly, true);
+        }
+
+        LiveTelemetryPanel(Context context, boolean previewOnly, boolean compactScroll) {
             super(context);
             this.previewOnly = previewOnly;
+            this.compactScroll = compactScroll;
             setOrientation(VERTICAL);
             setPadding(dp(14), dp(11), dp(14), dp(10));
 
@@ -355,7 +640,7 @@ final class DiyNowBarLiveViews {
             titleTv = new TextView(context);
             titleTv.setTextColor(Color.WHITE);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setTypeface(TYPEFACE_MEDIUM);
             titleTv.setSingleLine(true);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(titleTv);
@@ -372,7 +657,7 @@ final class DiyNowBarLiveViews {
             badgeTv.setText(ModuleStrings.getOrFallback(context, R.string.common_badge_live, "LIVE"));
             badgeTv.setTextColor(0xDDFFFFFF);
             badgeTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-            badgeTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            badgeTv.setTypeface(TYPEFACE_MEDIUM);
             badgeTv.setPadding(dp(7), dp(2), dp(7), dp(2));
             GradientDrawable badgeBg = new GradientDrawable();
             badgeBg.setCornerRadius(dp(9));
@@ -399,15 +684,23 @@ final class DiyNowBarLiveViews {
             header.addView(editBtn, new LayoutParams(dp(24), dp(24)));
             addView(header);
 
-            // Interactive metric tabs
+            // Interactive metric tabs inside a non-clipping HorizontalScrollView
+            HorizontalScrollView tabScroll = new HorizontalScrollView(context);
+            tabScroll.setHorizontalScrollBarEnabled(false);
+            tabScroll.setFillViewport(true);
             metricRow = new LinearLayout(context);
             metricRow.setOrientation(HORIZONTAL);
+            tabScroll.addView(
+                    metricRow,
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
             LayoutParams mlp =
                     new LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT);
             mlp.topMargin = dp(7);
-            addView(metricRow, mlp);
+            addView(tabScroll, mlp);
 
             // Live Canvas Sparkline
             chartView = new SparklineChartView(context);
@@ -415,15 +708,36 @@ final class DiyNowBarLiveViews {
             clp.topMargin = dp(7);
             addView(chartView, clp);
 
-            // Crisp 2x2 (or 1x2) telemetry grid; host height auto-fits dynamically
+            // Reusable telemetry grid (bounded scrollable up to 3 rows when compact)
+            statsScroll = new BoundedTileScrollView(context, 3, 10, compactScroll);
             statsGrid = new LinearLayout(context);
             statsGrid.setOrientation(VERTICAL);
+            statsScroll.addView(
+                    statsGrid,
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
             LayoutParams glp =
                     new LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT);
             glp.topMargin = dp(7);
-            addView(statsGrid, glp);
+            addView(statsScroll, glp);
+
+            scrollHintTv = new TextView(context);
+            scrollHintTv.setTextColor(0xA6FFFFFF);
+            scrollHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            scrollHintTv.setGravity(Gravity.CENTER);
+            scrollHintTv.setPadding(0, dp(3), 0, 0);
+            scrollHintTv.setVisibility(GONE);
+            scrollHintTv.setOnClickListener(v -> statsScroll.scrollStepDown());
+            addView(
+                    scrollHintTv,
+                    new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+            statsScroll.setOnScrollChangeListener(
+                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> updateStatsScrollHint());
         }
 
         private String metricLabel(int idx) {
@@ -432,9 +746,44 @@ final class DiyNowBarLiveViews {
                         case 1 -> R.string.nowbar_stat_power;
                         case 2 -> R.string.nowbar_stat_temp;
                         case 3 -> R.string.nowbar_stat_ram_pct;
+                        case 4 -> R.string.nowbar_stat_net_short;
+                        case 5 -> R.string.nowbar_stat_cpu_pct;
+                        case 6 -> R.string.nowbar_stat_gpu_pct;
+                        case 7 -> R.string.nowbar_stat_soc_short;
                         default -> R.string.nowbar_stat_bat_pct;
                     };
             return ModuleStrings.getOrFallback(getContext(), res, METRIC_LABELS[idx]);
+        }
+
+        void setDarkAmount(float darkAmount) {
+            boolean nowAod = darkAmount >= 0.8f;
+            if (nowAod == pausedForAod) return;
+            pausedForAod = nowAod;
+            handler.removeCallbacks(tick);
+            if (!pausedForAod && canPoll()) {
+                if (SystemClock.uptimeMillis() - lastWakeUptimeMs < 600L) {
+                    handler.postDelayed(tick, 450L);
+                } else {
+                    requestAsyncStats();
+                    handler.postDelayed(tick, Math.max(2000L, statsRefreshSec * 1000L));
+                }
+            }
+        }
+
+        void setScreenInteractive(boolean interactive) {
+            if (!interactive) {
+                screenInteractive = false;
+                handler.removeCallbacks(tick);
+                return;
+            }
+            if (!screenInteractive) {
+                screenInteractive = true;
+                lastWakeUptimeMs = SystemClock.uptimeMillis();
+                handler.removeCallbacks(tick);
+                if (canPoll()) {
+                    handler.postDelayed(tick, 450L);
+                }
+            }
         }
 
         void bind(
@@ -445,6 +794,21 @@ final class DiyNowBarLiveViews {
                 int statsMask,
                 DiyNowBarCard badgeCard,
                 boolean ignoreBouncer) {
+            bind(null, cardId, title, subtitle, accent, statsMask, 3, false, badgeCard, ignoreBouncer);
+        }
+
+        void bind(
+                View cardView,
+                String cardId,
+                String title,
+                String subtitle,
+                int accent,
+                int statsMask,
+                int statsRefreshSec,
+                boolean rootEnabled,
+                DiyNowBarCard badgeCard,
+                boolean ignoreBouncer) {
+            this.hostCardRef = new WeakReference<>(cardView);
             this.cardId = cardId == null ? "" : cardId;
             this.rawTitle =
                     title == null || title.isEmpty()
@@ -456,116 +820,113 @@ final class DiyNowBarLiveViews {
             this.rawSubtitle = subtitle == null ? "" : subtitle;
             this.accentColor = accent == 0 ? 0xFF10B981 : accent;
             this.statsMask = statsMask;
+            this.statsRefreshSec = Math.max(2, Math.min(30, statsRefreshSec));
+            this.rootEnabled = rootEnabled;
             this.ignoreBouncer = ignoreBouncer;
+
+            int maxMetric = rootEnabled ? METRIC_COUNT_ALL : METRIC_COUNT_NON_ROOT;
             Integer savedMetric = selectedMetrics.get(this.cardId);
-            if (savedMetric != null && savedMetric >= 0 && savedMetric < METRIC_LABELS.length) {
+            if (savedMetric != null && savedMetric >= 0 && savedMetric < maxMetric) {
                 this.selectedMetric = savedMetric;
+            } else if (this.selectedMetric >= maxMetric) {
+                this.selectedMetric = 0;
             }
 
-            titleTv.setText(rawTitle);
-            iconIv.setBackground(null);
-            iconIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (badgeCard != null) {
-                iconIv.setImageBitmap(DiyNowBarIcons.renderBadgeBitmap(getContext(), badgeCard, dp(30)));
-            } else {
-                GradientDrawable iconBg = new GradientDrawable();
-                iconBg.setCornerRadius(dp(9));
-                iconBg.setColor(accentColor);
-                iconIv.setBackground(iconBg);
-                iconIv.setScaleType(ImageView.ScaleType.CENTER);
-                iconIv.setImageBitmap(DiyNowBarIcons.drawSymbolGlyph("cpu", dp(18), Color.WHITE));
+            if (!this.rawTitle.equals(titleTv.getText().toString())) {
+                titleTv.setText(this.rawTitle);
+            }
+            String badgeKey =
+                    badgeCard == null
+                            ? ("default:" + accentColor)
+                            : (badgeCard.iconType + ":" + badgeCard.iconShape + ":"
+                                    + badgeCard.accentColor + ":" + badgeCard.iconValue);
+            if (!badgeKey.equals(lastBadgeKey)) {
+                lastBadgeKey = badgeKey;
+                iconIv.setBackground(null);
+                iconIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if (badgeCard != null) {
+                    iconIv.setImageBitmap(
+                            DiyNowBarIcons.renderBadgeBitmap(getContext(), badgeCard, dp(30)));
+                } else {
+                    GradientDrawable iconBg = new GradientDrawable();
+                    iconBg.setCornerRadius(dp(9));
+                    iconBg.setColor(accentColor);
+                    iconIv.setBackground(iconBg);
+                    iconIv.setScaleType(ImageView.ScaleType.CENTER);
+                    iconIv.setImageBitmap(
+                            DiyNowBarIcons.drawSymbolGlyph("cpu", dp(18), Color.WHITE));
+                }
             }
 
-            rebuildMetricPills();
-            refreshData();
-        }
-
-        private void rebuildMetricPills() {
-            metricRow.removeAllViews();
-            for (int i = 0; i < METRIC_LABELS.length; i++) {
-                final int idx = i;
-                boolean active = idx == selectedMetric;
-                TextView pill = new TextView(getContext());
-                pill.setText(metricLabel(i));
-                pill.setTextColor(active ? Color.WHITE : 0xDEFFFFFF);
-                pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                pill.setTypeface(
-                        Typeface.create(
-                                active ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-                pill.setGravity(Gravity.CENTER);
-                pill.setPadding(dp(8), dp(5), dp(8), dp(5));
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(12));
-                bg.setColor(active ? withAlpha(accentColor, 0xE0) : 0x30000000);
-                pill.setBackground(bg);
-                pill.setClickable(true);
-                pill.setOnClickListener(
-                        v -> {
-                            selectedMetric = idx;
-                            if (!cardId.isEmpty()) selectedMetrics.put(cardId, idx);
-                            rebuildMetricPills();
-                            refreshData();
-                        });
-                LayoutParams lp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (i > 0) lp.setMarginStart(dp(5));
-                metricRow.addView(pill, lp);
+            ensureMetricTabs();
+            ensureStatsGrid();
+            applySnapshot(DiyNowBarTelemetry.cachedSnapshot());
+            if (previewOnly || canPoll()) {
+                requestAsyncStats();
             }
         }
 
-        void refreshData() {
-            DiyNowBarPublisher.StatsSnapshot snap = DiyNowBarPublisher.collectStats(getContext());
-            recordTelemetrySample(snap);
-            List<TelemetrySample> samples = snapshotHistory(getContext());
-
-            String sub =
-                    rawSubtitle.isEmpty()
-                            ? snap.compact(getContext(), DiyNowBarCard.STAT_BATTERY)
-                            : snap.format(rawSubtitle);
-            subtitleTv.setText(sub);
-            subtitleTv.setVisibility(sub.isEmpty() ? GONE : VISIBLE);
-
-            float[] series = new float[Math.max(samples.size(), 2)];
-            String unit;
-            String currentText;
-            for (int i = 0; i < samples.size(); i++) {
-                TelemetrySample s = samples.get(i);
-                series[i] =
-                        switch (selectedMetric) {
-                            case 1 -> s.watts;
-                            case 2 -> s.tempC;
-                            case 3 -> s.ramPct;
-                            default -> s.batteryPct;
-                        };
-            }
-            if (samples.size() == 1) {
-                series[1] = series[0];
-            }
-            TelemetrySample last = samples.isEmpty() ? null : samples.get(samples.size() - 1);
-            switch (selectedMetric) {
-                case 1 -> {
-                    unit = "W";
-                    currentText = last == null ? "--W" : String.format(Locale.US, "%.1fW", last.watts);
-                }
-                case 2 -> {
-                    unit = "\u00B0C";
-                    currentText =
-                            last == null ? "--\u00B0C" : String.format(Locale.US, "%.1f\u00B0C", last.tempC);
-                }
-                case 3 -> {
-                    unit = "%";
-                    currentText = last == null ? "--%" : last.ramPct + "%";
-                }
-                default -> {
-                    unit = "%";
-                    currentText = last == null ? "--%" : last.batteryPct + "%";
+        private void ensureMetricTabs() {
+            int desiredCount = rootEnabled ? METRIC_COUNT_ALL : METRIC_COUNT_NON_ROOT;
+            if (tabHolders.isEmpty() || tabsRootBuilt != rootEnabled) {
+                tabsRootBuilt = rootEnabled;
+                metricRow.removeAllViews();
+                tabHolders.clear();
+                for (int i = 0; i < desiredCount; i++) {
+                    final int idx = i;
+                    TextView pill = new TextView(getContext());
+                    pill.setText(metricLabel(i));
+                    pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                    pill.setGravity(Gravity.CENTER);
+                    pill.setSingleLine(true);
+                    pill.setPadding(dp(8), dp(5), dp(8), dp(5));
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(dp(12));
+                    pill.setBackground(bg);
+                    pill.setClickable(true);
+                    pill.setOnClickListener(
+                            v -> {
+                                selectedMetric = idx;
+                                if (!cardId.isEmpty()) selectedMetrics.put(cardId, idx);
+                                styleMetricTabs();
+                                applySnapshot(DiyNowBarTelemetry.cachedSnapshot());
+                            });
+                    LayoutParams lp =
+                            rootEnabled
+                                    ? new LayoutParams(
+                                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                                            ViewGroup.LayoutParams.WRAP_CONTENT)
+                                    : new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                    if (i > 0) lp.setMarginStart(dp(5));
+                    metricRow.addView(pill, lp);
+                    tabHolders.add(new TabHolder(idx, pill, bg));
                 }
             }
-            chartView.setSeries(series, accentColor, metricLabel(selectedMetric), currentText, unit);
+            styleMetricTabs();
+        }
 
-            // Refresh 2x2 (or 1x2) telemetry grid; host height auto-expands cleanly with zero clip
+        private void styleMetricTabs() {
+            int activeBg = withAlpha(accentColor, 0xE0);
+            for (TabHolder th : tabHolders) {
+                boolean active = th.index == selectedMetric;
+                th.view.setTextColor(active ? Color.WHITE : 0xDEFFFFFF);
+                th.view.setTypeface(active ? TYPEFACE_MEDIUM : TYPEFACE_SANS);
+                th.bg.setColor(active ? activeBg : 0x30000000);
+            }
+        }
+
+        private void ensureStatsGrid() {
+            if (builtStatsMask == statsMask && builtRootEnabled == rootEnabled && !tileHolders.isEmpty()) {
+                return;
+            }
+            builtStatsMask = statsMask;
+            builtRootEnabled = rootEnabled;
             statsGrid.removeAllViews();
-            List<Integer> bits = DiyNowBarCard.enabledStats(statsMask);
-            int count = Math.min(4, bits.size());
+            tileHolders.clear();
+            statsScroll.scrollTo(0, 0);
+
+            List<Integer> bits = DiyNowBarCard.enabledStats(statsMask, rootEnabled);
+            int count = bits.size();
             for (int r = 0; r < count; r += 2) {
                 LinearLayout row = new LinearLayout(getContext());
                 row.setOrientation(HORIZONTAL);
@@ -596,13 +957,13 @@ final class DiyNowBarLiveViews {
                         tile.addView(l);
 
                         TextView v = new TextView(getContext());
-                        v.setText(snap.detail(getContext(), bit));
                         v.setTextColor(Color.WHITE);
                         v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                        v.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                        v.setTypeface(TYPEFACE_MEDIUM);
                         v.setSingleLine(true);
                         v.setEllipsize(TextUtils.TruncateAt.END);
                         tile.addView(v);
+                        tileHolders.add(new TileHolder(bit, l, v));
                     } else {
                         tile.setVisibility(INVISIBLE);
                     }
@@ -610,14 +971,130 @@ final class DiyNowBarLiveViews {
                 }
                 statsGrid.addView(row, rlp);
             }
+            int hiddenCount =
+                    compactScroll ? DiyNowBarCard.overflowHiddenCount(count, 2, 3) : 0;
+            if (hiddenCount > 0) {
+                scrollHintTv.setText(
+                        "\u25BE "
+                                + ModuleStrings.getOrFallback(
+                                        getContext(),
+                                        R.string.nowbar_scroll_more,
+                                        "Scroll for %1$d more",
+                                        hiddenCount));
+                scrollHintTv.setVisibility(VISIBLE);
+                scrollHintTv.setAlpha(1f);
+                scrollHintTv.setClickable(true);
+            } else {
+                scrollHintTv.setVisibility(GONE);
+                scrollHintTv.setClickable(false);
+            }
+        }
+
+        private void updateStatsScrollHint() {
+            if (scrollHintTv.getVisibility() != VISIBLE) return;
+            boolean moreBelow = statsScroll.canScrollVertically(1);
+            scrollHintTv.setAlpha(moreBelow ? 1f : 0f);
+            scrollHintTv.setClickable(moreBelow);
+        }
+
+        private void requestAsyncStats() {
+            int effectiveMask =
+                    selectedMetric >= METRIC_COUNT_NON_ROOT
+                            ? (statsMask | DiyNowBarCard.STAT_ROOT_ALL)
+                            : statsMask;
+            if (!rawSubtitle.isEmpty() && DiyNowBarCard.templateUsesRootTokens(rawSubtitle)) {
+                effectiveMask |= DiyNowBarCard.STAT_ROOT_ALL;
+            }
+            DiyNowBarTelemetry.collectAsync(
+                    getContext(),
+                    effectiveMask,
+                    rootEnabled,
+                    snap -> {
+                        if (!isAttachedToWindow()) return;
+                        applySnapshot(snap);
+                    });
+        }
+
+        private void applySnapshot(DiyNowBarPublisher.StatsSnapshot snap) {
+            if (snap == null) return;
+            String sub =
+                    rawSubtitle.isEmpty()
+                            ? snap.compact(getContext(), DiyNowBarCard.STAT_BATTERY)
+                            : snap.format(rawSubtitle);
+            if (!sub.equals(subtitleTv.getText().toString())) {
+                subtitleTv.setText(sub);
+            }
+            int wantVis = sub.isEmpty() ? GONE : VISIBLE;
+            if (subtitleTv.getVisibility() != wantVis) {
+                subtitleTv.setVisibility(wantVis);
+            }
+
+            int len = DiyNowBarTelemetry.fillSeries(selectedMetric, seriesBuffer, lastSampleOut);
+            DiyNowBarTelemetry.TelemetrySample last = lastSampleOut[0];
+            String currentText;
+            switch (selectedMetric) {
+                case 1 ->
+                        currentText =
+                                last == null ? "--W" : String.format(Locale.US, "%.1fW", last.watts);
+                case 2 ->
+                        currentText =
+                                last == null
+                                        ? "--\u00B0C"
+                                        : String.format(Locale.US, "%.1f\u00B0C", last.tempC);
+                case 3 -> currentText = last == null ? "--%" : last.ramPct + "%";
+                case 4 ->
+                        currentText =
+                                last == null
+                                        ? "--"
+                                        : DiyNowBarCard.formatNetSpeed(
+                                                Math.round(last.netKbps * 1024.0));
+                case 5 ->
+                        currentText =
+                                last == null || last.cpuPct < 0 ? "--%" : last.cpuPct + "%";
+                case 6 ->
+                        currentText =
+                                last == null || last.gpuPct < 0 ? "--%" : last.gpuPct + "%";
+                case 7 ->
+                        currentText =
+                                last == null || last.socTempC <= 0f
+                                        ? "--\u00B0C"
+                                        : String.format(Locale.US, "%.1f\u00B0C", last.socTempC);
+                default -> currentText = last == null ? "--%" : last.batteryPct + "%";
+            }
+            chartView.setSeries(
+                    seriesBuffer, len, accentColor, metricLabel(selectedMetric), currentText);
+
+            for (TileHolder holder : tileHolders) {
+                String text = snap.detail(getContext(), holder.bit);
+                if (!text.equals(holder.lastValue)) {
+                    holder.lastValue = text;
+                    holder.value.setText(text);
+                }
+            }
+        }
+
+        private boolean canPoll() {
+            if (previewOnly
+                    || !screenInteractive
+                    || pausedForAod
+                    || !isAttachedToWindow()
+                    || !isShown()) {
+                return false;
+            }
+            PowerManager pm = getContext().getSystemService(PowerManager.class);
+            if (pm != null && !pm.isInteractive()) {
+                return false;
+            }
+            View card = hostCardRef.get();
+            return card == null || isCardCurrentlyExpanded(card);
         }
 
         @Override
         protected void onAttachedToWindow() {
             super.onAttachedToWindow();
-            if (!previewOnly && isShown()) {
-                handler.removeCallbacks(tick);
-                handler.postDelayed(tick, 3000L);
+            handler.removeCallbacks(tick);
+            if (canPoll()) {
+                handler.postDelayed(tick, Math.max(2000L, statsRefreshSec * 1000L));
             }
         }
 
@@ -626,9 +1103,13 @@ final class DiyNowBarLiveViews {
             super.onVisibilityChanged(changedView, visibility);
             if (!previewOnly) {
                 handler.removeCallbacks(tick);
-                if (visibility == VISIBLE && isAttachedToWindow() && isShown()) {
-                    refreshData();
-                    handler.postDelayed(tick, 3000L);
+                if (visibility == VISIBLE && canPoll()) {
+                    if (SystemClock.uptimeMillis() - lastWakeUptimeMs < 600L) {
+                        handler.postDelayed(tick, 450L);
+                    } else {
+                        requestAsyncStats();
+                        handler.postDelayed(tick, Math.max(2000L, statsRefreshSec * 1000L));
+                    }
                 }
             }
         }
@@ -644,7 +1125,7 @@ final class DiyNowBarLiveViews {
         }
     }
 
-    /** Crisp GPU-accelerated Canvas Bezier sparkline chart with vertical accent fill. */
+    /** Zero-allocation GPU-accelerated Canvas Bezier sparkline chart with cached gradient shader. */
     static final class SparklineChartView extends View {
         private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint gridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -657,12 +1138,18 @@ final class DiyNowBarLiveViews {
         private final Path linePath = new Path();
         private final Path fillPath = new Path();
         private final RectF cardRect = new RectF();
+        private final float[] values = new float[DiyNowBarTelemetry.MAX_SAMPLES];
 
-        private float[] values = new float[] {50f, 52f};
+        private int sampleCount = 2;
         private int accentColor = 0xFF10B981;
         private String metricName = "Bat %";
-        private String currentValue = "52%";
-        private String unit = "%";
+        private String currentValue = "--%";
+
+        private LinearGradient cachedGradient;
+        private int cachedGradW = -1;
+        private float cachedGradTop = -1f;
+        private float cachedGradBot = -1f;
+        private int cachedGradAccent;
 
         SparklineChartView(Context context) {
             super(context);
@@ -680,17 +1167,29 @@ final class DiyNowBarLiveViews {
             glowPaint.setStyle(Paint.Style.FILL);
             textPaint.setColor(Color.WHITE);
             textPaint.setTextSize(12f * d);
-            textPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            textPaint.setTypeface(TYPEFACE_MEDIUM);
             labelPaint.setColor(0xCCFFFFFF);
             labelPaint.setTextSize(10.5f * d);
+            values[0] = 50f;
+            values[1] = 52f;
         }
 
-        void setSeries(float[] series, int accent, String name, String cur, String unitStr) {
-            this.values = series == null || series.length < 2 ? new float[] {0f, 0f} : series;
+        void setSeries(float[] src, int count, int accent, String name, String cur) {
+            if (src == null || count <= 0) {
+                values[0] = 0f;
+                values[1] = 0f;
+                sampleCount = 2;
+            } else if (count == 1) {
+                values[0] = src[0];
+                values[1] = src[0];
+                sampleCount = 2;
+            } else {
+                sampleCount = Math.min(count, values.length);
+                System.arraycopy(src, 0, values, 0, sampleCount);
+            }
             this.accentColor = accent;
             this.metricName = name == null ? "" : name;
             this.currentValue = cur == null ? "" : cur;
-            this.unit = unitStr == null ? "" : unitStr;
             linePaint.setColor(accentColor);
             glowPaint.setColor(withAlpha(accentColor, 0x55));
             invalidate();
@@ -713,18 +1212,17 @@ final class DiyNowBarLiveViews {
             float chartW = Math.max(1f, w - padL - padR);
             float chartH = Math.max(1f, bot - top);
 
-            // Subtle mid horizontal rule
             float midY = top + chartH * 0.5f;
             canvas.drawLine(padL, midY, w - padR, midY, gridPaint);
 
-            // Header metric + live value
             canvas.drawText(metricName, padL, 14f * d, labelPaint);
             float valW = textPaint.measureText(currentValue);
             canvas.drawText(currentValue, w - padR - valW, 14.5f * d, textPaint);
 
             float min = Float.MAX_VALUE;
             float max = -Float.MAX_VALUE;
-            for (float v : values) {
+            for (int i = 0; i < sampleCount; i++) {
+                float v = values[i];
                 if (v < min) min = v;
                 if (v > max) max = v;
             }
@@ -740,7 +1238,7 @@ final class DiyNowBarLiveViews {
 
             linePath.reset();
             fillPath.reset();
-            int n = values.length;
+            int n = sampleCount;
             float prevX = padL;
             float prevY = bot - ((values[0] - min) / range) * chartH;
             linePath.moveTo(prevX, prevY);
@@ -758,19 +1256,29 @@ final class DiyNowBarLiveViews {
             fillPath.lineTo(prevX, bot);
             fillPath.close();
 
-            fillPaint.setShader(
-                    new LinearGradient(
-                            0f,
-                            top,
-                            0f,
-                            bot,
-                            withAlpha(accentColor, 0x70),
-                            withAlpha(accentColor, 0x05),
-                            Shader.TileMode.CLAMP));
+            if (cachedGradient == null
+                    || cachedGradW != w
+                    || cachedGradTop != top
+                    || cachedGradBot != bot
+                    || cachedGradAccent != accentColor) {
+                cachedGradW = w;
+                cachedGradTop = top;
+                cachedGradBot = bot;
+                cachedGradAccent = accentColor;
+                cachedGradient =
+                        new LinearGradient(
+                                0f,
+                                top,
+                                0f,
+                                bot,
+                                withAlpha(accentColor, 0x70),
+                                withAlpha(accentColor, 0x05),
+                                Shader.TileMode.CLAMP);
+            }
+            fillPaint.setShader(cachedGradient);
             canvas.drawPath(fillPath, fillPaint);
             canvas.drawPath(linePath, linePaint);
 
-            // Live pulsing endpoint dot
             canvas.drawCircle(prevX, prevY, 6f * d, glowPaint);
             canvas.drawCircle(prevX, prevY, 3.2f * d, dotPaint);
         }
@@ -781,6 +1289,19 @@ final class DiyNowBarLiveViews {
     // -------------------------------------------------------------------------
 
     static final class LiveControlsPanel extends LinearLayout {
+        private static final class PillHolder {
+            final int bit;
+            final TextView view;
+            final GradientDrawable bg;
+
+            PillHolder(int bit, TextView view, GradientDrawable bg) {
+                this.bit = bit;
+                this.view = view;
+                this.bg = bg;
+            }
+        }
+
+        private final Handler handler = new Handler(Looper.getMainLooper());
         private final boolean previewOnly;
         private final ImageView iconIv;
         private final TextView titleTv;
@@ -788,19 +1309,34 @@ final class DiyNowBarLiveViews {
         private final ImageView editBtn;
         private final LivePillSlider brightnessSlider;
         private final LivePillSlider volumeSlider;
-        private final TextView torchPill;
-        private final TextView ringerPill;
-        private final TextView autoBrightPill;
+        private final BoundedTileScrollView togglesScroll;
+        private final LinearLayout togglesHost;
+        private final TextView scrollHintTv;
+        private final List<PillHolder> pillHolders = new ArrayList<>();
 
         private String cardId = "";
         private int accentColor = 0xFF06B6D4;
+        private int controlsMask = DiyNowBarCard.CONTROL_DEFAULT;
+        private boolean rootEnabled;
+        private boolean compactScroll;
         private boolean ignoreBouncer = true;
         private boolean torchActive;
+        private boolean lastAutoBrightness;
+        private boolean previewTrimmedOnce;
+        private boolean initializedOnce;
+        private int builtControlsMask = -1;
+        private boolean builtRootEnabled;
+        private String lastBadgeKey = "";
         private CameraManager.TorchCallback torchCallback;
 
         LiveControlsPanel(Context context, boolean previewOnly) {
+            this(context, previewOnly, true);
+        }
+
+        LiveControlsPanel(Context context, boolean previewOnly, boolean compactScroll) {
             super(context);
             this.previewOnly = previewOnly;
+            this.compactScroll = compactScroll;
             setOrientation(VERTICAL);
             setPadding(dp(14), dp(12), dp(14), dp(12));
 
@@ -821,7 +1357,7 @@ final class DiyNowBarLiveViews {
             titleTv = new TextView(context);
             titleTv.setTextColor(Color.WHITE);
             titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            titleTv.setTypeface(TYPEFACE_MEDIUM);
             titleTv.setSingleLine(true);
             titleTv.setEllipsize(TextUtils.TruncateAt.END);
             texts.addView(titleTv);
@@ -860,7 +1396,10 @@ final class DiyNowBarLiveViews {
                     frac -> {
                         if (!previewOnly) applyBrightness(getContext(), frac);
                         updateHeaderSummary();
-                        syncTogglePills();
+                        if (lastAutoBrightness) {
+                            lastAutoBrightness = false;
+                            syncTogglePills();
+                        }
                     });
             LayoutParams bLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
             bLp.topMargin = dp(8);
@@ -882,57 +1421,36 @@ final class DiyNowBarLiveViews {
             vLp.topMargin = dp(6);
             addView(volumeSlider, vLp);
 
-            // Quick toggles row
-            LinearLayout toggles = new LinearLayout(context);
-            toggles.setOrientation(HORIZONTAL);
+            // Dynamic grid of quick toggles (bounded scrollable up to 2 rows when compact)
+            togglesScroll = new BoundedTileScrollView(context, 2, 8, compactScroll);
+            togglesHost = new LinearLayout(context);
+            togglesHost.setOrientation(VERTICAL);
+            togglesScroll.addView(
+                    togglesHost,
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
             LayoutParams tgLp =
                     new LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT);
             tgLp.topMargin = dp(8);
+            addView(togglesScroll, tgLp);
 
-            torchPill =
-                    makeTogglePill(
-                            context,
-                            ModuleStrings.getOrFallback(context, R.string.nowbar_short_torch, "Torch"));
-            torchPill.setOnClickListener(
-                    v -> {
-                        if (!previewOnly) {
-                            torchActive = toggleSystemTorch(getContext(), !torchActive);
-                        } else {
-                            torchActive = !torchActive;
-                        }
-                        syncTogglePills();
-                    });
-            LayoutParams p1 = new LayoutParams(0, dp(32), 1f);
-            p1.setMarginEnd(dp(6));
-            toggles.addView(torchPill, p1);
-
-            ringerPill =
-                    makeTogglePill(
-                            context,
-                            ModuleStrings.getOrFallback(
-                                    context, R.string.nowbar_controls_sound, "Sound"));
-            ringerPill.setOnClickListener(
-                    v -> {
-                        if (!previewOnly) cycleRingerMode(getContext());
-                        syncTogglePills();
-                    });
-            LayoutParams p2 = new LayoutParams(0, dp(32), 1f);
-            p2.setMarginEnd(dp(6));
-            toggles.addView(ringerPill, p2);
-
-            autoBrightPill =
-                    makeTogglePill(
-                            context,
-                            ModuleStrings.getOrFallback(context, R.string.nowbar_controls_auto, "Auto"));
-            autoBrightPill.setOnClickListener(
-                    v -> {
-                        if (!previewOnly) toggleAutoBrightness(getContext());
-                        syncTogglePills();
-                    });
-            toggles.addView(autoBrightPill, new LayoutParams(0, dp(32), 1f));
-            addView(toggles, tgLp);
+            scrollHintTv = new TextView(context);
+            scrollHintTv.setTextColor(0xA6FFFFFF);
+            scrollHintTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            scrollHintTv.setGravity(Gravity.CENTER);
+            scrollHintTv.setPadding(0, dp(3), 0, 0);
+            scrollHintTv.setVisibility(GONE);
+            scrollHintTv.setOnClickListener(v -> togglesScroll.scrollStepDown());
+            addView(
+                    scrollHintTv,
+                    new LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+            togglesScroll.setOnScrollChangeListener(
+                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> updateControlsScrollHint());
         }
 
         void bind(
@@ -942,33 +1460,218 @@ final class DiyNowBarLiveViews {
                 int accent,
                 DiyNowBarCard badgeCard,
                 boolean ignoreBouncer) {
+            bind(
+                    cardId,
+                    title,
+                    subtitle,
+                    accent,
+                    DiyNowBarCard.CONTROL_DEFAULT,
+                    false,
+                    badgeCard,
+                    ignoreBouncer);
+        }
+
+        void bind(
+                String cardId,
+                String title,
+                String subtitle,
+                int accent,
+                int controlsMask,
+                boolean rootEnabled,
+                DiyNowBarCard badgeCard,
+                boolean ignoreBouncer) {
             this.cardId = cardId == null ? "" : cardId;
             this.accentColor = accent == 0 ? 0xFF06B6D4 : accent;
+            this.controlsMask = controlsMask;
+            this.rootEnabled = rootEnabled;
             this.ignoreBouncer = ignoreBouncer;
 
-            titleTv.setText(
+            String wantTitle =
                     title == null || title.isEmpty()
                             ? ModuleStrings.getOrFallback(
                                     getContext(),
                                     R.string.nowbar_default_title_live_controls,
                                     "Live Controls")
-                            : title);
-            iconIv.setBackground(null);
-            iconIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            if (badgeCard != null) {
-                iconIv.setImageBitmap(DiyNowBarIcons.renderBadgeBitmap(getContext(), badgeCard, dp(30)));
-            } else {
-                GradientDrawable iconBg = new GradientDrawable();
-                iconBg.setCornerRadius(dp(9));
-                iconBg.setColor(accentColor);
-                iconIv.setBackground(iconBg);
-                iconIv.setScaleType(ImageView.ScaleType.CENTER);
-                iconIv.setImageBitmap(DiyNowBarIcons.drawSymbolGlyph("sliders", dp(18), Color.WHITE));
+                            : title;
+            if (!wantTitle.equals(titleTv.getText().toString())) {
+                titleTv.setText(wantTitle);
+            }
+            String badgeKey =
+                    badgeCard == null
+                            ? ("default:" + accentColor)
+                            : (badgeCard.iconType + ":" + badgeCard.iconShape + ":"
+                                    + badgeCard.accentColor + ":" + badgeCard.iconValue);
+            if (!badgeKey.equals(lastBadgeKey)) {
+                lastBadgeKey = badgeKey;
+                iconIv.setBackground(null);
+                iconIv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                if (badgeCard != null) {
+                    iconIv.setImageBitmap(
+                            DiyNowBarIcons.renderBadgeBitmap(getContext(), badgeCard, dp(30)));
+                } else {
+                    GradientDrawable iconBg = new GradientDrawable();
+                    iconBg.setCornerRadius(dp(9));
+                    iconBg.setColor(accentColor);
+                    iconIv.setBackground(iconBg);
+                    iconIv.setScaleType(ImageView.ScaleType.CENTER);
+                    iconIv.setImageBitmap(
+                            DiyNowBarIcons.drawSymbolGlyph("sliders", dp(18), Color.WHITE));
+                }
             }
 
             brightnessSlider.setAccent(accentColor);
             volumeSlider.setAccent(accentColor);
-            refreshFromSystem();
+            ensureToggleGrid();
+            if (previewOnly || !initializedOnce || isShown()) {
+                initializedOnce = true;
+                refreshFromSystem();
+            }
+        }
+
+        private void ensureToggleGrid() {
+            if (builtControlsMask == controlsMask
+                    && builtRootEnabled == rootEnabled
+                    && !pillHolders.isEmpty()) {
+                return;
+            }
+            builtControlsMask = controlsMask;
+            builtRootEnabled = rootEnabled;
+            togglesHost.removeAllViews();
+            pillHolders.clear();
+            togglesScroll.scrollTo(0, 0);
+
+            List<Integer> enabled = DiyNowBarCard.enabledControls(controlsMask, rootEnabled);
+            int count = enabled.size();
+            int cols = 3;
+            for (int r = 0; r < count; r += cols) {
+                LinearLayout row = new LinearLayout(getContext());
+                row.setOrientation(HORIZONTAL);
+                LayoutParams rlp =
+                        new LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (r > 0) rlp.topMargin = dp(6);
+                for (int c = 0; c < cols; c++) {
+                    int idx = r + c;
+                    if (idx >= count) break;
+                    int bit = enabled.get(idx);
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(dp(16));
+                    bg.setColor(0x30000000);
+                    TextView pill = makeTogglePill(getContext(), "");
+                    pill.setBackground(bg);
+                    pill.setPadding(dp(4), 0, dp(4), 0);
+                    pill.setEllipsize(TextUtils.TruncateAt.END);
+                    pill.setOnClickListener(v -> onToggleClicked(bit));
+                    LayoutParams pLp = new LayoutParams(0, dp(32), 1f);
+                    if (c > 0) pLp.setMarginStart(dp(6));
+                    row.addView(pill, pLp);
+                    pillHolders.add(new PillHolder(bit, pill, bg));
+                }
+                togglesHost.addView(row, rlp);
+            }
+            int hiddenCount =
+                    compactScroll ? DiyNowBarCard.overflowHiddenCount(count, cols, 2) : 0;
+            if (hiddenCount > 0) {
+                scrollHintTv.setText(
+                        "\u25BE "
+                                + ModuleStrings.getOrFallback(
+                                        getContext(),
+                                        R.string.nowbar_scroll_more,
+                                        "Scroll for %1$d more",
+                                        hiddenCount));
+                scrollHintTv.setVisibility(VISIBLE);
+                scrollHintTv.setAlpha(1f);
+                scrollHintTv.setClickable(true);
+            } else {
+                scrollHintTv.setVisibility(GONE);
+                scrollHintTv.setClickable(false);
+            }
+        }
+
+        private void updateControlsScrollHint() {
+            if (scrollHintTv.getVisibility() != VISIBLE) return;
+            boolean moreBelow = togglesScroll.canScrollVertically(1);
+            scrollHintTv.setAlpha(moreBelow ? 1f : 0f);
+            scrollHintTv.setClickable(moreBelow);
+        }
+
+        private void onToggleClicked(int bit) {
+            switch (bit) {
+                case DiyNowBarCard.CONTROL_TORCH -> {
+                    torchActive =
+                            previewOnly
+                                    ? !torchActive
+                                    : toggleSystemTorch(getContext(), !torchActive);
+                    syncTogglePills();
+                }
+                case DiyNowBarCard.CONTROL_RINGER -> {
+                    if (!previewOnly) cycleRingerMode(getContext());
+                    syncTogglePills();
+                }
+                case DiyNowBarCard.CONTROL_AUTO_BRIGHTNESS -> {
+                    if (!previewOnly) toggleAutoBrightness(getContext());
+                    syncTogglePills();
+                }
+                case DiyNowBarCard.CONTROL_WIFI -> {
+                    if (previewOnly) return;
+                    triggerRootToggle("wifi", !readWifiEnabled(getContext()));
+                }
+                case DiyNowBarCard.CONTROL_DATA -> {
+                    if (previewOnly) return;
+                    triggerRootToggle("data", !readMobileDataEnabled(getContext()));
+                }
+                case DiyNowBarCard.CONTROL_BT -> {
+                    if (previewOnly) return;
+                    triggerRootToggle("bluetooth", !readBluetoothEnabled(getContext()));
+                }
+                case DiyNowBarCard.CONTROL_POWER_SAVER -> {
+                    if (previewOnly) return;
+                    triggerRootToggle("power_saver", !readPowerSaverEnabled(getContext()));
+                }
+                case DiyNowBarCard.CONTROL_REFRESH_RATE -> {
+                    if (previewOnly) return;
+                    triggerRootToggle("refresh_rate", !readHighRefreshRate(getContext()));
+                }
+                case DiyNowBarCard.CONTROL_TRIM_RAM -> {
+                    if (previewOnly) {
+                        previewTrimmedOnce = !previewTrimmedOnce;
+                        syncTogglePills();
+                        return;
+                    }
+                    triggerRootToggle("trim_ram", true);
+                }
+                default -> {}
+            }
+        }
+
+        private void triggerRootToggle(String op, boolean targetState) {
+            Context ctx = getContext();
+            CTRL_IO.execute(
+                    () -> {
+                        DiyNowBarStore.executeRootControl(ctx, op, targetState, null);
+                        handler.post(
+                                () -> {
+                                    if (!isAttachedToWindow()) return;
+                                    if ("trim_ram".equals(op)) {
+                                        previewTrimmedOnce = true;
+                                        syncTogglePills();
+                                        handler.postDelayed(
+                                                () -> {
+                                                    previewTrimmedOnce = false;
+                                                    if (isAttachedToWindow()) syncTogglePills();
+                                                },
+                                                1200L);
+                                    } else {
+                                        syncTogglePills();
+                                        handler.postDelayed(
+                                                () -> {
+                                                    if (isAttachedToWindow()) syncTogglePills();
+                                                },
+                                                300L);
+                                    }
+                                });
+                    });
         }
 
         void refreshFromSystem() {
@@ -991,35 +1694,106 @@ final class DiyNowBarLiveViews {
         }
 
         private void syncTogglePills() {
-            styleTogglePill(
-                    torchPill,
-                    ModuleStrings.getOrFallback(
-                            getContext(),
-                            torchActive ? R.string.nowbar_short_torch_on : R.string.nowbar_short_torch,
-                            torchActive ? "Torch On" : "Torch"),
-                    torchActive);
-            int ringer = readRingerMode(getContext());
-            String ringerLabel =
-                    switch (ringer) {
-                        case AudioManager.RINGER_MODE_SILENT ->
+            Context ctx = getContext();
+            lastAutoBrightness = isAutoBrightness(ctx);
+            for (PillHolder holder : pillHolders) {
+                switch (holder.bit) {
+                    case DiyNowBarCard.CONTROL_TORCH ->
+                            styleTogglePill(
+                                    holder,
+                                    ModuleStrings.getOrFallback(
+                                            ctx,
+                                            torchActive
+                                                    ? R.string.nowbar_short_torch_on
+                                                    : R.string.nowbar_short_torch,
+                                            torchActive ? "Torch On" : "Torch"),
+                                    torchActive);
+                    case DiyNowBarCard.CONTROL_RINGER -> {
+                        int ringer = readRingerMode(ctx);
+                        String ringerLabel =
+                                switch (ringer) {
+                                    case AudioManager.RINGER_MODE_SILENT ->
+                                            ModuleStrings.getOrFallback(
+                                                    ctx, R.string.nowbar_controls_mute, "Mute");
+                                    case AudioManager.RINGER_MODE_VIBRATE ->
+                                            ModuleStrings.getOrFallback(
+                                                    ctx,
+                                                    R.string.nowbar_controls_vibrate,
+                                                    "Vibrate");
+                                    default ->
+                                            ModuleStrings.getOrFallback(
+                                                    ctx, R.string.nowbar_controls_sound, "Sound");
+                                };
+                        styleTogglePill(
+                                holder, ringerLabel, ringer != AudioManager.RINGER_MODE_SILENT);
+                    }
+                    case DiyNowBarCard.CONTROL_AUTO_BRIGHTNESS ->
+                            styleTogglePill(
+                                    holder,
+                                    ModuleStrings.getOrFallback(
+                                            ctx,
+                                            lastAutoBrightness
+                                                    ? R.string.nowbar_controls_auto_on
+                                                    : R.string.nowbar_controls_auto,
+                                            lastAutoBrightness ? "Auto On" : "Auto"),
+                                    lastAutoBrightness);
+                    case DiyNowBarCard.CONTROL_WIFI -> {
+                        boolean on = readWifiEnabled(ctx);
+                        styleTogglePill(
+                                holder,
+                                ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_wifi, "Wi-Fi"),
+                                on);
+                    }
+                    case DiyNowBarCard.CONTROL_DATA -> {
+                        boolean on = readMobileDataEnabled(ctx);
+                        styleTogglePill(
+                                holder,
+                                ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_data, "Data"),
+                                on);
+                    }
+                    case DiyNowBarCard.CONTROL_BT -> {
+                        boolean on = readBluetoothEnabled(ctx);
+                        styleTogglePill(
+                                holder,
                                 ModuleStrings.getOrFallback(
-                                        getContext(), R.string.nowbar_controls_mute, "Mute");
-                        case AudioManager.RINGER_MODE_VIBRATE ->
+                                        ctx, R.string.nowbar_control_bluetooth, "Bluetooth"),
+                                on);
+                    }
+                    case DiyNowBarCard.CONTROL_POWER_SAVER -> {
+                        boolean on = readPowerSaverEnabled(ctx);
+                        styleTogglePill(
+                                holder,
                                 ModuleStrings.getOrFallback(
-                                        getContext(), R.string.nowbar_controls_vibrate, "Vibrate");
-                        default ->
-                                ModuleStrings.getOrFallback(
-                                        getContext(), R.string.nowbar_controls_sound, "Sound");
-                    };
-            styleTogglePill(ringerPill, ringerLabel, ringer != AudioManager.RINGER_MODE_SILENT);
-            boolean auto = isAutoBrightness(getContext());
-            styleTogglePill(
-                    autoBrightPill,
-                    ModuleStrings.getOrFallback(
-                            getContext(),
-                            auto ? R.string.nowbar_controls_auto_on : R.string.nowbar_controls_auto,
-                            auto ? "Auto On" : "Auto"),
-                    auto);
+                                        ctx, R.string.nowbar_control_power_saver, "Saver"),
+                                on);
+                    }
+                    case DiyNowBarCard.CONTROL_REFRESH_RATE -> {
+                        boolean high = readHighRefreshRate(ctx);
+                        styleTogglePill(
+                                holder,
+                                high
+                                        ? ModuleStrings.getOrFallback(
+                                                ctx, R.string.nowbar_control_hz_120, "120 Hz")
+                                        : ModuleStrings.getOrFallback(
+                                                ctx, R.string.nowbar_control_hz_60, "60 Hz"),
+                                high);
+                    }
+                    case DiyNowBarCard.CONTROL_TRIM_RAM ->
+                            styleTogglePill(
+                                    holder,
+                                    previewTrimmedOnce
+                                            ? ModuleStrings.getOrFallback(
+                                                    ctx,
+                                                    R.string.nowbar_control_trimmed,
+                                                    "Trimmed")
+                                            : ModuleStrings.getOrFallback(
+                                                    ctx,
+                                                    R.string.nowbar_control_trim_ram,
+                                                    "Trim RAM"),
+                                    previewTrimmedOnce);
+                    default -> {}
+                }
+            }
         }
 
         private TextView makeTogglePill(Context ctx, String text) {
@@ -1027,20 +1801,27 @@ final class DiyNowBarLiveViews {
             tv.setText(text);
             tv.setTextColor(Color.WHITE);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            tv.setTypeface(TYPEFACE_MEDIUM);
             tv.setGravity(Gravity.CENTER);
             tv.setSingleLine(true);
             tv.setClickable(true);
             return tv;
         }
 
-        private void styleTogglePill(TextView pill, String text, boolean active) {
-            pill.setText(text);
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(16));
-            bg.setColor(active ? withAlpha(accentColor, 0xE0) : 0x30000000);
-            pill.setBackground(bg);
-            pill.setTextColor(active ? Color.WHITE : 0xE6FFFFFF);
+        private void styleTogglePill(PillHolder holder, String text, boolean active) {
+            if (!text.equals(holder.view.getText().toString())) {
+                holder.view.setText(text);
+            }
+            holder.bg.setColor(active ? withAlpha(accentColor, 0xE0) : 0x30000000);
+            holder.view.setTextColor(active ? Color.WHITE : 0xE6FFFFFF);
+        }
+
+        @Override
+        protected void onVisibilityChanged(View changedView, int visibility) {
+            super.onVisibilityChanged(changedView, visibility);
+            if (!previewOnly && visibility == VISIBLE && isAttachedToWindow()) {
+                refreshFromSystem();
+            }
         }
 
         @Override
@@ -1335,6 +2116,82 @@ final class DiyNowBarLiveViews {
         int vPct = Math.round(readMediaVolumeFraction(ctx) * 100f);
         return ModuleStrings.getOrFallback(
                 ctx, R.string.nowbar_controls_summary, "Bright %1$d%% \u00B7 Vol %2$d%%", bPct, vPct);
+    }
+
+    static boolean readWifiEnabled(Context ctx) {
+        try {
+            WifiManager wm = ctx.getSystemService(WifiManager.class);
+            if (wm != null) return wm.isWifiEnabled();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    static boolean readMobileDataEnabled(Context ctx) {
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(), "mobile_data", 1) == 1;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    static boolean readBluetoothEnabled(Context ctx) {
+        try {
+            BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = bm == null ? null : bm.getAdapter();
+            if (adapter != null) return adapter.isEnabled();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    static boolean readPowerSaverEnabled(Context ctx) {
+        try {
+            PowerManager pm = ctx.getSystemService(PowerManager.class);
+            if (pm != null) return pm.isPowerSaveMode();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    static boolean readHighRefreshRate(Context ctx) {
+        try {
+            DisplayManager dm = ctx.getSystemService(DisplayManager.class);
+            if (dm != null) {
+                Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
+                if (d != null) return d.getRefreshRate() >= 90f;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
+    }
+
+    static void dispatchShortcutRootAction(
+            Context ctx, int action, String target, Runnable onDone) {
+        CTRL_IO.execute(
+                () -> {
+                    switch (action) {
+                        case DiyNowBarCard.ACTION_ROOT_SHELL ->
+                                DiyNowBarStore.executeRootControl(ctx, "shell", true, target);
+                        case DiyNowBarCard.ACTION_TOGGLE_WIFI ->
+                                DiyNowBarStore.executeRootControl(
+                                        ctx, "wifi", !readWifiEnabled(ctx), null);
+                        case DiyNowBarCard.ACTION_TOGGLE_DATA ->
+                                DiyNowBarStore.executeRootControl(
+                                        ctx, "data", !readMobileDataEnabled(ctx), null);
+                        case DiyNowBarCard.ACTION_TOGGLE_BT ->
+                                DiyNowBarStore.executeRootControl(
+                                        ctx, "bluetooth", !readBluetoothEnabled(ctx), null);
+                        case DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER ->
+                                DiyNowBarStore.executeRootControl(
+                                        ctx, "power_saver", !readPowerSaverEnabled(ctx), null);
+                        case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE ->
+                                DiyNowBarStore.executeRootControl(
+                                        ctx, "refresh_rate", !readHighRefreshRate(ctx), null);
+                        default -> {}
+                    }
+                    if (onDone != null) onDone.run();
+                });
     }
 
     static void launchEditor(Context ctx, String cardId, boolean ignoreBouncer) {

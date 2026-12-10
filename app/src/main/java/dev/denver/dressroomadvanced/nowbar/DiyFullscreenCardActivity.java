@@ -37,6 +37,7 @@ public final class DiyFullscreenCardActivity extends Activity {
     private FrameLayout rootBackdrop;
     private String cardId = "";
     private DiyNowBarCard card;
+    private boolean rootEnabled;
 
     private final Runnable clockTick =
             new Runnable() {
@@ -91,6 +92,8 @@ public final class DiyFullscreenCardActivity extends Activity {
 
     private void reloadAndRender() {
         List<DiyNowBarCard> cards = DiyNowBarStore.read(this);
+        DiyNowBarLabs labs = DiyNowBarStore.readLabs(this);
+        rootEnabled = labs != null && labs.rootFeaturesEnabled;
         card = null;
         for (DiyNowBarCard c : cards) {
             if (c != null && c.id.equals(cardId)) {
@@ -151,18 +154,29 @@ public final class DiyFullscreenCardActivity extends Activity {
 
         if (card.type == DiyNowBarCard.TYPE_CONTROLS) {
             DiyNowBarLiveViews.LiveControlsPanel panel =
-                    new DiyNowBarLiveViews.LiveControlsPanel(this, false);
-            panel.bind(card.id, card.title, card.subtitle, card.accentColor, card, card.ignoreBouncer);
-            content.addView(panel);
-        } else if (card.type == DiyNowBarCard.TYPE_STATS && card.liveExpandedView) {
-            DiyNowBarLiveViews.LiveTelemetryPanel panel =
-                    new DiyNowBarLiveViews.LiveTelemetryPanel(this, false);
+                    new DiyNowBarLiveViews.LiveControlsPanel(this, false, false);
             panel.bind(
                     card.id,
                     card.title,
                     card.subtitle,
                     card.accentColor,
+                    card.controlsMask,
+                    rootEnabled,
+                    card,
+                    card.ignoreBouncer);
+            content.addView(panel);
+        } else if (card.type == DiyNowBarCard.TYPE_STATS && card.liveExpandedView) {
+            DiyNowBarLiveViews.LiveTelemetryPanel panel =
+                    new DiyNowBarLiveViews.LiveTelemetryPanel(this, false, false);
+            panel.bind(
+                    null,
+                    card.id,
+                    card.title,
+                    card.subtitle,
+                    card.accentColor,
                     card.statsMask,
+                    card.statsRefreshSec,
+                    rootEnabled,
                     card,
                     card.ignoreBouncer);
             content.addView(panel);
@@ -436,6 +450,14 @@ public final class DiyFullscreenCardActivity extends Activity {
             switch (slot.action) {
                 case DiyNowBarCard.ACTION_FLASHLIGHT ->
                         DiyNowBarLiveViews.toggleSystemTorch(this, true);
+                case DiyNowBarCard.ACTION_ROOT_SHELL,
+                        DiyNowBarCard.ACTION_TOGGLE_WIFI,
+                        DiyNowBarCard.ACTION_TOGGLE_DATA,
+                        DiyNowBarCard.ACTION_TOGGLE_BT,
+                        DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER,
+                        DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE ->
+                        DiyNowBarLiveViews.dispatchShortcutRootAction(
+                                this, slot.action, slot.target, null);
                 case DiyNowBarCard.ACTION_OPEN_EDITOR -> {
                     DiyNowBarLiveViews.launchEditor(this, card.id, card.ignoreBouncer);
                     finish();

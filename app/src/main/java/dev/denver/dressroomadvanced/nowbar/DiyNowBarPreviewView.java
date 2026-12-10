@@ -42,7 +42,8 @@ final class DiyNowBarPreviewView extends LinearLayout {
     private DiyNowBarCard card;
     private boolean expanded;
     private boolean aodMode;
-    private DiyNowBarPublisher.StatsSnapshot cachedStats;
+    private boolean rootEnabled;
+    private boolean asyncStatsInFlight;
     private long cachedStatsAtMs;
 
     private final Runnable liveClockTick =
@@ -229,7 +230,12 @@ final class DiyNowBarPreviewView extends LinearLayout {
     }
 
     void bind(DiyNowBarCard card) {
+        bind(card, rootEnabled);
+    }
+
+    void bind(DiyNowBarCard card, boolean rootEnabled) {
         this.card = card;
+        this.rootEnabled = rootEnabled;
         if (card != null && !card.expandable && expanded) {
             expanded = false;
         }
@@ -451,18 +457,29 @@ final class DiyNowBarPreviewView extends LinearLayout {
         if (card.type == DiyNowBarCard.TYPE_CONTROLS) {
             DiyNowBarLiveViews.LiveControlsPanel panel =
                     new DiyNowBarLiveViews.LiveControlsPanel(ui.host, true);
-            panel.bind(card.id, card.title, card.subtitle, card.accentColor, card, card.ignoreBouncer);
+            panel.bind(
+                    card.id,
+                    card.title,
+                    card.subtitle,
+                    card.accentColor,
+                    card.controlsMask,
+                    rootEnabled,
+                    card,
+                    card.ignoreBouncer);
             return panel;
         }
         if (card.type == DiyNowBarCard.TYPE_STATS && card.liveExpandedView) {
             DiyNowBarLiveViews.LiveTelemetryPanel panel =
                     new DiyNowBarLiveViews.LiveTelemetryPanel(ui.host, true);
             panel.bind(
+                    null,
                     card.id,
                     card.title,
                     card.subtitle,
                     card.accentColor,
                     card.statsMask,
+                    card.statsRefreshSec,
+                    rootEnabled,
                     card,
                     card.ignoreBouncer);
             return panel;
@@ -695,8 +712,8 @@ final class DiyNowBarPreviewView extends LinearLayout {
     }
 
     private void addStatsGrid(LinearLayout root, DiyNowBarPublisher.StatsSnapshot stats) {
-        List<Integer> bits = DiyNowBarCard.enabledStats(card.statsMask);
-        int count = Math.min(4, bits.size());
+        List<Integer> bits = DiyNowBarCard.enabledStats(card.statsMask, rootEnabled);
+        int count = Math.min(6, bits.size());
         LinearLayout grid = new LinearLayout(ui.host);
         grid.setOrientation(VERTICAL);
         LinearLayout.LayoutParams glp =
@@ -1015,18 +1032,40 @@ final class DiyNowBarPreviewView extends LinearLayout {
             };
         }
         return switch (card.quickAction) {
-            case DiyNowBarCard.ACTION_FLASHLIGHT -> "bolt";
+            case DiyNowBarCard.ACTION_FLASHLIGHT,
+                    DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER -> "bolt";
             case DiyNowBarCard.ACTION_OPEN_EDITOR -> "edit";
+            case DiyNowBarCard.ACTION_ROOT_SHELL -> "terminal";
+            case DiyNowBarCard.ACTION_TOGGLE_WIFI,
+                    DiyNowBarCard.ACTION_TOGGLE_DATA,
+                    DiyNowBarCard.ACTION_TOGGLE_BT -> "wifi";
+            case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE -> "sliders";
             default -> "open";
         };
     }
 
     private DiyNowBarPublisher.StatsSnapshot getLiveStats(long now) {
-        if (cachedStats == null || now - cachedStatsAtMs > 5000L) {
-            cachedStats = DiyNowBarPublisher.collectStats(ui.host);
+        DiyNowBarPublisher.StatsSnapshot snap = DiyNowBarTelemetry.cachedSnapshot();
+        if (!asyncStatsInFlight && now - cachedStatsAtMs > 5000L && card != null) {
+            asyncStatsInFlight = true;
             cachedStatsAtMs = now;
+            int mask = card.statsMask;
+            if (DiyNowBarCard.templateUsesRootTokens(card.statsFormat)
+                    || DiyNowBarCard.templateUsesRootTokens(card.subtitle)) {
+                mask |= DiyNowBarCard.STAT_ROOT_ALL;
+            }
+            DiyNowBarTelemetry.collectAsync(
+                    ui.host,
+                    mask,
+                    rootEnabled,
+                    fresh -> {
+                        asyncStatsInFlight = false;
+                        if (isAttachedToWindow() && card != null && card.type == DiyNowBarCard.TYPE_STATS) {
+                            renderContent();
+                        }
+                    });
         }
-        return cachedStats;
+        return snap;
     }
 
     private boolean needsLiveTick() {

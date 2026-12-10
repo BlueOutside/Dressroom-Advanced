@@ -10,7 +10,18 @@ import java.util.UUID;
 final class DiyNowBarCard {
     static final String KEY_PREFIX = "dressroom_diy_";
     static final String PACKAGE_ID = "dev.denver.dressroomadvanced";
-    static final int MAX_CARDS = 8;
+    static final String DISPLAY_APP_NAME = "Dressroom Advanced";
+    static final int MAX_CARDS_SAFETY = 512;
+
+    static String normalizeDisplayAppName(CharSequence label) {
+        if (label != null) {
+            String trimmed = label.toString().trim();
+            if (!trimmed.isEmpty() && !PACKAGE_ID.contentEquals(trimmed)) {
+                return trimmed;
+            }
+        }
+        return DISPLAY_APP_NAME;
+    }
     static final int MAX_CHECKLIST = 6;
     static final int MAX_SHORTCUTS = 4;
 
@@ -44,6 +55,13 @@ final class DiyNowBarCard {
     static final int ACTION_OPEN_URL = 3;
     static final int ACTION_FLASHLIGHT = 4;
     static final int ACTION_OPEN_EDITOR = 5;
+    static final int ACTION_ROOT_SHELL = 6;
+    static final int ACTION_TOGGLE_WIFI = 7;
+    static final int ACTION_TOGGLE_DATA = 8;
+    static final int ACTION_TOGGLE_BT = 9;
+    static final int ACTION_TOGGLE_POWER_SAVER = 10;
+    static final int ACTION_TOGGLE_REFRESH_RATE = 11;
+    static final int ACTION_MAX = ACTION_TOGGLE_REFRESH_RATE;
 
     static final int TIMER_COUNTDOWN = 0;
     static final int TIMER_STOPWATCH = 1;
@@ -53,10 +71,79 @@ final class DiyNowBarCard {
     static final int STAT_STORAGE = 4;
     static final int STAT_NETWORK = 8;
     static final int STAT_UPTIME = 16;
-    static final int STAT_ALL = STAT_BATTERY | STAT_RAM | STAT_STORAGE | STAT_NETWORK | STAT_UPTIME;
+    static final int STAT_NET_SPEED = 32;
+    static final int STAT_REFRESH_RATE = 64;
+    static final int STAT_CPU = 128;
+    static final int STAT_GPU = 256;
+    static final int STAT_SOC_TEMP = 512;
+    static final int STAT_BAT_HEALTH = 1024;
+    static final int STAT_NON_ROOT_ALL =
+            STAT_BATTERY
+                    | STAT_RAM
+                    | STAT_STORAGE
+                    | STAT_NETWORK
+                    | STAT_NET_SPEED
+                    | STAT_REFRESH_RATE
+                    | STAT_UPTIME;
+    static final int STAT_ROOT_ALL = STAT_CPU | STAT_GPU | STAT_SOC_TEMP | STAT_BAT_HEALTH;
+    static final int STAT_ALL = STAT_NON_ROOT_ALL | STAT_ROOT_ALL;
 
+    static final int CONTROL_TORCH = 1;
+    static final int CONTROL_RINGER = 2;
+    static final int CONTROL_AUTO_BRIGHTNESS = 4;
+    static final int CONTROL_WIFI = 8;
+    static final int CONTROL_DATA = 16;
+    static final int CONTROL_BT = 32;
+    static final int CONTROL_POWER_SAVER = 64;
+    static final int CONTROL_REFRESH_RATE = 128;
+    static final int CONTROL_TRIM_RAM = 256;
+    static final int CONTROL_DEFAULT = CONTROL_TORCH | CONTROL_RINGER | CONTROL_AUTO_BRIGHTNESS;
+    static final int CONTROL_NON_ROOT_ALL = CONTROL_DEFAULT;
+    static final int CONTROL_ROOT_ALL =
+            CONTROL_WIFI
+                    | CONTROL_DATA
+                    | CONTROL_BT
+                    | CONTROL_POWER_SAVER
+                    | CONTROL_REFRESH_RATE
+                    | CONTROL_TRIM_RAM;
+    static final int CONTROL_ALL = CONTROL_NON_ROOT_ALL | CONTROL_ROOT_ALL;
+
+    static final String[] NON_ROOT_STAT_TOKENS = {
+        "{bat}",
+        "{temp}",
+        "{watts}",
+        "{ram}",
+        "{ram_pct}",
+        "{storage}",
+        "{net}",
+        "{net_speed}",
+        "{net_dl}",
+        "{net_ul}",
+        "{hz}",
+        "{uptime}"
+    };
+    static final String[] ROOT_STAT_TOKENS = {
+        "{cpu}", "{cpu_freq}", "{gpu}", "{soc_temp}", "{bat_health}", "{cycles}"
+    };
     static final String[] STAT_TOKENS = {
-        "{bat}", "{temp}", "{watts}", "{ram}", "{ram_pct}", "{storage}", "{net}", "{uptime}"
+        "{bat}",
+        "{temp}",
+        "{watts}",
+        "{ram}",
+        "{ram_pct}",
+        "{storage}",
+        "{net}",
+        "{net_speed}",
+        "{net_dl}",
+        "{net_ul}",
+        "{hz}",
+        "{uptime}",
+        "{cpu}",
+        "{cpu_freq}",
+        "{gpu}",
+        "{soc_temp}",
+        "{bat_health}",
+        "{cycles}"
     };
 
     static final String MUTATE_GOAL_INC = "goal_inc";
@@ -83,6 +170,9 @@ final class DiyNowBarCard {
     static final String EXTRA_FULLSCREEN = "dressroom_diy_fullscreen";
     static final String EXTRA_STATS_MASK = "dressroom_diy_stats_mask";
     static final String EXTRA_STATS_PRIMARY = "dressroom_diy_stats_primary";
+    static final String EXTRA_STATS_REFRESH_SEC = "dressroom_diy_stats_refresh_sec";
+    static final String EXTRA_CONTROLS_MASK = "dressroom_diy_controls_mask";
+    static final String EXTRA_ROOT_ENABLED = "dressroom_diy_root_enabled";
     static final String EXTRA_CARD_TITLE = "dressroom_diy_card_title";
     static final String EXTRA_CARD_SUBTITLE = "dressroom_diy_card_subtitle";
 
@@ -104,7 +194,7 @@ final class DiyNowBarCard {
         "sparkles", "star", "heart", "bolt", "flame", "clock",
         "target", "check", "music", "coffee", "dumbbell", "book",
         "rocket", "calendar", "water", "battery", "cpu", "grid",
-        "note", "pin", "moon", "sun", "shield", "bell", "sliders"
+        "note", "pin", "moon", "sun", "shield", "bell", "sliders", "terminal", "wifi"
     };
 
     static final int[] ACCENT_PALETTE = {
@@ -176,10 +266,33 @@ final class DiyNowBarCard {
                     case STAT_RAM -> R.string.nowbar_stat_memory;
                     case STAT_STORAGE -> R.string.nowbar_stat_storage;
                     case STAT_NETWORK -> R.string.nowbar_stat_network;
+                    case STAT_NET_SPEED -> R.string.nowbar_stat_net_speed;
+                    case STAT_REFRESH_RATE -> R.string.nowbar_stat_refresh_rate;
+                    case STAT_CPU -> R.string.nowbar_stat_cpu;
+                    case STAT_GPU -> R.string.nowbar_stat_gpu;
+                    case STAT_SOC_TEMP -> R.string.nowbar_stat_soc_temp;
+                    case STAT_BAT_HEALTH -> R.string.nowbar_stat_bat_health;
                     case STAT_UPTIME -> R.string.nowbar_stat_uptime;
                     default -> R.string.nowbar_stat_generic;
                 };
         return ModuleStrings.getOrFallback(context, res, statName(bit));
+    }
+
+    static String controlName(android.content.Context context, int bit) {
+        int res =
+                switch (bit) {
+                    case CONTROL_TORCH -> R.string.nowbar_short_torch;
+                    case CONTROL_RINGER -> R.string.nowbar_controls_sound;
+                    case CONTROL_AUTO_BRIGHTNESS -> R.string.nowbar_controls_auto_brightness;
+                    case CONTROL_WIFI -> R.string.nowbar_control_wifi;
+                    case CONTROL_DATA -> R.string.nowbar_control_data;
+                    case CONTROL_BT -> R.string.nowbar_control_bluetooth;
+                    case CONTROL_POWER_SAVER -> R.string.nowbar_control_power_saver;
+                    case CONTROL_REFRESH_RATE -> R.string.nowbar_control_refresh_rate;
+                    case CONTROL_TRIM_RAM -> R.string.nowbar_control_trim_ram;
+                    default -> R.string.nowbar_controls_sound;
+                };
+        return ModuleStrings.getOrFallback(context, res, controlName(bit));
     }
 
     String checklistSummary(android.content.Context context) {
@@ -339,6 +452,10 @@ final class DiyNowBarCard {
     int statsMask = STAT_BATTERY | STAT_RAM | STAT_STORAGE | STAT_NETWORK;
     int statsPrimary = STAT_BATTERY;
     String statsFormat = "";
+    int statsRefreshSec = 3;
+
+    // Live Controls fields
+    int controlsMask = CONTROL_DEFAULT;
 
     // Checklist items & Quick launcher slots
     final List<CheckItem> checklist = new ArrayList<>();
@@ -485,6 +602,8 @@ final class DiyNowBarCard {
         c.statsMask = statsMask;
         c.statsPrimary = statsPrimary;
         c.statsFormat = statsFormat;
+        c.statsRefreshSec = statsRefreshSec;
+        c.controlsMask = controlsMask;
         for (CheckItem item : checklist) c.checklist.add(item.copy());
         for (ShortcutSlot slot : shortcuts) c.shortcuts.add(slot.copy());
         return c;
@@ -509,9 +628,9 @@ final class DiyNowBarCard {
         effectColor2 = opaque(effectColor2, 0xFFA86BFF);
         secondaryIcon = cleanText(secondaryIcon, 24);
         if (!secondaryIcon.isEmpty() && !isValidSymbol(secondaryIcon)) secondaryIcon = "";
-        quickAction = clamp(quickAction, ACTION_NONE, ACTION_OPEN_EDITOR);
+        quickAction = clamp(quickAction, ACTION_NONE, ACTION_MAX);
         quickActionTarget = cleanText(quickActionTarget, 240);
-        tapAction = clamp(tapAction, ACTION_NONE, ACTION_OPEN_EDITOR);
+        tapAction = clamp(tapAction, ACTION_NONE, ACTION_MAX);
         tapActionTarget = cleanText(tapActionTarget, 240);
         progressLabel = cleanText(progressLabel, 40);
         targetValue = clamp(targetValue, 1, 100_000);
@@ -526,6 +645,9 @@ final class DiyNowBarCard {
             statsPrimary = firstStatBit(statsMask);
         }
         statsFormat = cleanText(statsFormat, 80);
+        statsRefreshSec = clamp(statsRefreshSec, 2, 30);
+        controlsMask &= CONTROL_ALL;
+        if (controlsMask == 0) controlsMask = CONTROL_DEFAULT;
         while (checklist.size() > MAX_CHECKLIST) checklist.remove(checklist.size() - 1);
         for (int i = checklist.size() - 1; i >= 0; i--) {
             CheckItem item = checklist.get(i);
@@ -537,7 +659,7 @@ final class DiyNowBarCard {
             shortcuts.add(new ShortcutSlot(ACTION_NONE, "", ""));
         }
         for (ShortcutSlot slot : shortcuts) {
-            slot.action = clamp(slot.action, ACTION_NONE, ACTION_OPEN_EDITOR);
+            slot.action = clamp(slot.action, ACTION_NONE, ACTION_MAX);
             if (slot.action == ACTION_AUTO) slot.action = ACTION_NONE;
             slot.label = cleanText(slot.label, 24);
             slot.target = cleanText(slot.target, 240);
@@ -545,12 +667,58 @@ final class DiyNowBarCard {
         return this;
     }
 
+    static boolean isRootAction(int action) {
+        return action >= ACTION_ROOT_SHELL && action <= ACTION_MAX;
+    }
+
+    static boolean isRootStat(int bit) {
+        return (bit & STAT_ROOT_ALL) != 0;
+    }
+
+    static boolean hasRootStats(int mask) {
+        return (mask & STAT_ROOT_ALL) != 0;
+    }
+
+    static boolean isRootControl(int bit) {
+        return (bit & CONTROL_ROOT_ALL) != 0;
+    }
+
+    String configSignature() {
+        StringBuilder sb = new StringBuilder(128);
+        sb.append(id).append('|').append(enabled ? 1 : 0).append('|').append(type)
+                .append('|').append(title).append('|').append(subtitle).append('|').append(body)
+                .append('|').append(iconType).append('|').append(iconValue).append('|').append(iconShape)
+                .append('|').append(accentColor).append('|').append(effect).append('|').append(effectColor1)
+                .append('|').append(effectColor2).append('|').append(expandable ? 1 : 0)
+                .append('|').append(hideOnLock ? 1 : 0).append('|').append(bigChronometer ? 1 : 0)
+                .append('|').append(ignoreBouncer ? 1 : 0).append('|').append(fullscreenExpand ? 1 : 0)
+                .append('|').append(liveExpandedView ? 1 : 0).append('|').append(secondaryIcon)
+                .append('|').append(quickAction).append('|').append(quickActionTarget)
+                .append('|').append(tapAction).append('|').append(tapActionTarget)
+                .append('|').append(showProgress ? 1 : 0).append('|').append(progressLabel)
+                .append('|').append(currentValue).append('|').append(targetValue)
+                .append('|').append(stepValue).append('|').append(unit)
+                .append('|').append(timerMode).append('|').append(timerCreatedAtMs)
+                .append('|').append(timerTargetAtMs).append('|').append(timerRunning ? 1 : 0)
+                .append('|').append(timerStartedAtMs).append('|').append(timerAccumulatedMs)
+                .append('|').append(statsMask).append('|').append(statsPrimary)
+                .append('|').append(statsFormat).append('|').append(statsRefreshSec)
+                .append('|').append(controlsMask);
+        for (CheckItem item : checklist) {
+            sb.append("|c:").append(item.done ? 1 : 0).append(':').append(item.text);
+        }
+        for (ShortcutSlot slot : shortcuts) {
+            sb.append("|s:").append(slot.action).append(':').append(slot.label).append(':').append(slot.target);
+        }
+        return sb.toString();
+    }
+
     String nowBarKey() {
         return KEY_PREFIX + id;
     }
 
     int stableNotiId() {
-        return 9000 + Math.abs(id.hashCode() % 80000);
+        return 9000 + Math.floorMod(id.hashCode(), 80000);
     }
 
     String notiKey() {
@@ -787,14 +955,70 @@ final class DiyNowBarCard {
         return false;
     }
 
+    private static final int[] STAT_ORDER = {
+        STAT_BATTERY,
+        STAT_CPU,
+        STAT_GPU,
+        STAT_SOC_TEMP,
+        STAT_RAM,
+        STAT_NET_SPEED,
+        STAT_NETWORK,
+        STAT_STORAGE,
+        STAT_REFRESH_RATE,
+        STAT_BAT_HEALTH,
+        STAT_UPTIME
+    };
+
+    private static final int[] CONTROL_ORDER = {
+        CONTROL_TORCH,
+        CONTROL_RINGER,
+        CONTROL_AUTO_BRIGHTNESS,
+        CONTROL_WIFI,
+        CONTROL_DATA,
+        CONTROL_BT,
+        CONTROL_POWER_SAVER,
+        CONTROL_REFRESH_RATE,
+        CONTROL_TRIM_RAM
+    };
+
     static List<Integer> enabledStats(int mask) {
+        return enabledStats(mask, true);
+    }
+
+    static List<Integer> enabledStats(int mask, boolean includeRoot) {
         List<Integer> out = new ArrayList<>();
-        int[] order = {STAT_BATTERY, STAT_RAM, STAT_STORAGE, STAT_NETWORK, STAT_UPTIME};
-        for (int bit : order) {
-            if ((mask & bit) != 0) out.add(bit);
+        for (int bit : STAT_ORDER) {
+            if ((mask & bit) != 0 && (includeRoot || !isRootStat(bit))) {
+                out.add(bit);
+            }
         }
         if (out.isEmpty()) out.add(STAT_BATTERY);
         return Collections.unmodifiableList(out);
+    }
+
+    static List<Integer> enabledControls(int mask, boolean includeRoot) {
+        List<Integer> out = new ArrayList<>();
+        for (int bit : CONTROL_ORDER) {
+            if ((mask & bit) != 0 && (includeRoot || !isRootControl(bit))) {
+                out.add(bit);
+            }
+        }
+        if (out.isEmpty()) {
+            out.add(CONTROL_TORCH);
+            out.add(CONTROL_RINGER);
+            out.add(CONTROL_AUTO_BRIGHTNESS);
+        }
+        return Collections.unmodifiableList(out);
+    }
+
+    static int gridRowCount(int itemCount, int columns) {
+        if (itemCount <= 0 || columns <= 0) return 0;
+        return (itemCount + columns - 1) / columns;
+    }
+
+    static int overflowHiddenCount(int itemCount, int columns, int maxVisibleRows) {
+        if (itemCount <= 0 || columns <= 0 || maxVisibleRows <= 0) return 0;
+        return Math.max(0, itemCount - columns * maxVisibleRows);
     }
 
     static String statName(int bit) {
@@ -803,9 +1027,56 @@ final class DiyNowBarCard {
             case STAT_RAM -> "Memory";
             case STAT_STORAGE -> "Storage";
             case STAT_NETWORK -> "Network";
+            case STAT_NET_SPEED -> "Net Speed";
+            case STAT_REFRESH_RATE -> "Display Hz";
+            case STAT_CPU -> "CPU";
+            case STAT_GPU -> "GPU";
+            case STAT_SOC_TEMP -> "SoC Temp";
+            case STAT_BAT_HEALTH -> "Bat Health";
             case STAT_UPTIME -> "Uptime";
             default -> "Stat";
         };
+    }
+
+    static String controlName(int bit) {
+        return switch (bit) {
+            case CONTROL_TORCH -> "Torch";
+            case CONTROL_RINGER -> "Sound";
+            case CONTROL_AUTO_BRIGHTNESS -> "Auto-Bright";
+            case CONTROL_WIFI -> "Wi-Fi";
+            case CONTROL_DATA -> "Data";
+            case CONTROL_BT -> "Bluetooth";
+            case CONTROL_POWER_SAVER -> "Saver";
+            case CONTROL_REFRESH_RATE -> "Refresh Hz";
+            case CONTROL_TRIM_RAM -> "Trim RAM";
+            default -> "Control";
+        };
+    }
+
+    static boolean templateUsesRootTokens(String template) {
+        if (template == null || template.indexOf('{') < 0) return false;
+        String lower = template.toLowerCase(Locale.US);
+        for (String token : ROOT_STAT_TOKENS) {
+            if (lower.contains(token)) return true;
+        }
+        return false;
+    }
+
+    static String formatNetSpeed(long bytesPerSec) {
+        if (bytesPerSec < 0L) return "--";
+        if (bytesPerSec < 1024L) return bytesPerSec + " B/s";
+        double kb = bytesPerSec / 1024.0;
+        if (kb < 10.0) return String.format(Locale.US, "%.1f KB/s", kb);
+        if (kb < 1024.0) return String.format(Locale.US, "%.0f KB/s", kb);
+        double mb = kb / 1024.0;
+        if (mb < 100.0) return String.format(Locale.US, "%.1f MB/s", mb);
+        return String.format(Locale.US, "%.0f MB/s", mb);
+    }
+
+    static String formatFreqMhz(int mhz) {
+        if (mhz <= 0) return "--";
+        if (mhz >= 1000) return String.format(Locale.US, "%.2f GHz", mhz / 1000.0);
+        return mhz + " MHz";
     }
 
     /** Expands live telemetry placeholders in custom Stats pill/subtitle text. */
@@ -820,6 +1091,51 @@ final class DiyNowBarCard {
             long storageTotalBytes,
             String networkLabel,
             long uptimeMs) {
+        return formatStatsTemplate(
+                template,
+                batteryPct,
+                batteryTempC,
+                batteryWatts,
+                ramUsedBytes,
+                ramTotalBytes,
+                storageFreeBytes,
+                storageTotalBytes,
+                networkLabel,
+                uptimeMs,
+                0L,
+                0L,
+                0f,
+                -1,
+                0,
+                -1,
+                0,
+                0f,
+                -1,
+                -1);
+    }
+
+    /** Extended template formatter including network speed, refresh rate, and optional root metrics. */
+    static String formatStatsTemplate(
+            String template,
+            int batteryPct,
+            float batteryTempC,
+            float batteryWatts,
+            long ramUsedBytes,
+            long ramTotalBytes,
+            long storageFreeBytes,
+            long storageTotalBytes,
+            String networkLabel,
+            long uptimeMs,
+            long rxBytesPerSec,
+            long txBytesPerSec,
+            float refreshHz,
+            int cpuPct,
+            int cpuFreqMhz,
+            int gpuPct,
+            int gpuFreqMhz,
+            float socTempC,
+            int batHealthPct,
+            int batCycles) {
         if (template == null || template.isEmpty()) return "";
         if (template.indexOf('{') < 0) return template;
         int ramPct =
@@ -838,17 +1154,44 @@ final class DiyNowBarCard {
         String storageTotal = formatBytesGb(storageTotalBytes);
         String net = networkLabel == null || networkLabel.isEmpty() ? "Offline" : networkLabel;
         String up = formatUptime(uptimeMs);
+        String netDl = formatNetSpeed(rxBytesPerSec);
+        String netUl = formatNetSpeed(txBytesPerSec);
+        String netSpeed =
+                formatNetSpeed(Math.max(0L, rxBytesPerSec) + Math.max(0L, txBytesPerSec));
+        String hz = refreshHz > 0f ? Math.round(refreshHz) + "Hz" : "--Hz";
+        String cpu = cpuPct >= 0 ? cpuPct + "%" : "--%";
+        String cpuFreq = formatFreqMhz(cpuFreqMhz);
+        String gpu =
+                gpuPct >= 0
+                        ? gpuPct + "%"
+                        : (gpuFreqMhz > 0 ? gpuFreqMhz + "MHz" : "--%");
+        String soc =
+                socTempC > 0f
+                        ? String.format(Locale.US, "%.1f\u00B0C", socTempC)
+                        : "--\u00B0C";
+        String health = batHealthPct > 0 ? batHealthPct + "%" : "--%";
+        String cycles = batCycles >= 0 ? batCycles + "c" : "--";
 
-        String out = replaceToken(template, "{bat}", bat);
+        String out = replaceToken(template, "{bat_health}", health);
+        out = replaceToken(out, "{bat}", bat);
         out = replaceToken(out, "{temp}", temp);
         out = replaceToken(out, "{watts}", watts);
-        out = replaceToken(out, "{ram}", ram);
         out = replaceToken(out, "{ram_pct}", ramPct + "%");
         out = replaceToken(out, "{ram_total}", ramTotal);
-        out = replaceToken(out, "{storage}", storage);
+        out = replaceToken(out, "{ram}", ram);
         out = replaceToken(out, "{storage_total}", storageTotal);
+        out = replaceToken(out, "{storage}", storage);
+        out = replaceToken(out, "{net_speed}", netSpeed);
+        out = replaceToken(out, "{net_dl}", netDl);
+        out = replaceToken(out, "{net_ul}", netUl);
         out = replaceToken(out, "{net}", net);
+        out = replaceToken(out, "{hz}", hz);
         out = replaceToken(out, "{uptime}", up);
+        out = replaceToken(out, "{cpu_freq}", cpuFreq);
+        out = replaceToken(out, "{cpu}", cpu);
+        out = replaceToken(out, "{gpu}", gpu);
+        out = replaceToken(out, "{soc_temp}", soc);
+        out = replaceToken(out, "{cycles}", cycles);
         return out;
     }
 
@@ -869,7 +1212,7 @@ final class DiyNowBarCard {
     }
 
     private static int firstStatBit(int mask) {
-        for (int bit : new int[] {STAT_BATTERY, STAT_RAM, STAT_STORAGE, STAT_NETWORK, STAT_UPTIME}) {
+        for (int bit : STAT_ORDER) {
             if ((mask & bit) != 0) return bit;
         }
         return STAT_BATTERY;

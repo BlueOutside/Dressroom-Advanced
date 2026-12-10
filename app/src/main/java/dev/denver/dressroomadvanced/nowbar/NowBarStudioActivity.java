@@ -100,9 +100,30 @@ public final class NowBarStudioActivity extends Activity {
             str(R.string.nowbar_action_open_app),
             str(R.string.nowbar_action_open_url),
             str(R.string.nowbar_action_toggle_flashlight),
-            str(R.string.nowbar_action_open_editor)
+            str(R.string.nowbar_action_open_editor),
+            str(R.string.nowbar_action_toggle_wifi),
+            str(R.string.nowbar_action_toggle_data),
+            str(R.string.nowbar_action_toggle_bt),
+            str(R.string.nowbar_action_toggle_power_saver),
+            str(R.string.nowbar_action_toggle_refresh_rate),
+            str(R.string.nowbar_action_root_shell)
         };
     }
+
+    private static final int[] QUICK_ACTION_VALUES = {
+        DiyNowBarCard.ACTION_NONE,
+        DiyNowBarCard.ACTION_AUTO,
+        DiyNowBarCard.ACTION_OPEN_APP,
+        DiyNowBarCard.ACTION_OPEN_URL,
+        DiyNowBarCard.ACTION_FLASHLIGHT,
+        DiyNowBarCard.ACTION_OPEN_EDITOR,
+        DiyNowBarCard.ACTION_TOGGLE_WIFI,
+        DiyNowBarCard.ACTION_TOGGLE_DATA,
+        DiyNowBarCard.ACTION_TOGGLE_BT,
+        DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER,
+        DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE,
+        DiyNowBarCard.ACTION_ROOT_SHELL
+    };
 
     private String[] tapActionLabels() {
         return new String[] {
@@ -110,7 +131,13 @@ public final class NowBarStudioActivity extends Activity {
             str(R.string.nowbar_action_open_app),
             str(R.string.nowbar_action_open_url),
             str(R.string.nowbar_action_toggle_flashlight),
-            str(R.string.nowbar_action_open_editor)
+            str(R.string.nowbar_action_open_editor),
+            str(R.string.nowbar_action_toggle_wifi),
+            str(R.string.nowbar_action_toggle_data),
+            str(R.string.nowbar_action_toggle_bt),
+            str(R.string.nowbar_action_toggle_power_saver),
+            str(R.string.nowbar_action_toggle_refresh_rate),
+            str(R.string.nowbar_action_root_shell)
         };
     }
 
@@ -119,7 +146,13 @@ public final class NowBarStudioActivity extends Activity {
         DiyNowBarCard.ACTION_OPEN_APP,
         DiyNowBarCard.ACTION_OPEN_URL,
         DiyNowBarCard.ACTION_FLASHLIGHT,
-        DiyNowBarCard.ACTION_OPEN_EDITOR
+        DiyNowBarCard.ACTION_OPEN_EDITOR,
+        DiyNowBarCard.ACTION_TOGGLE_WIFI,
+        DiyNowBarCard.ACTION_TOGGLE_DATA,
+        DiyNowBarCard.ACTION_TOGGLE_BT,
+        DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER,
+        DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE,
+        DiyNowBarCard.ACTION_ROOT_SHELL
     };
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
@@ -139,6 +172,10 @@ public final class NowBarStudioActivity extends Activity {
     private LinearLayout tabBodyHost;
     private StudioActionPicker actionPicker;
     private OnBackInvokedCallback backCallback;
+    private boolean rootChecked;
+    private boolean rootAvailable;
+    private boolean rootChecking;
+    private boolean managerStatsSynced;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -224,6 +261,65 @@ public final class NowBarStudioActivity extends Activity {
         stackOrder = DiyNowBarStore.readStackOrder(this);
         liveStack = DiyNowBarStore.readLiveStack(this);
         labs = DiyNowBarStore.readLabs(this);
+        if (labs.rootFeaturesEnabled && !rootChecked && !rootChecking) {
+            verifyRootAccessAsync(true, false);
+        }
+    }
+
+    private boolean isRootReady() {
+        return labs.rootFeaturesEnabled && rootAvailable;
+    }
+
+    private void showRootRequiredHint() {
+        Toast.makeText(
+                        this,
+                        str(
+                                rootChecked && !rootAvailable
+                                        ? R.string.nowbar_root_unavailable_hint
+                                        : R.string.nowbar_root_enable_hint),
+                        Toast.LENGTH_SHORT)
+                .show();
+    }
+
+    private void verifyRootAccessAsync(boolean enableIfAvailable, boolean showFeedbackToast) {
+        if (rootChecking) return;
+        rootChecking = true;
+        worker.execute(
+                () -> {
+                    Bundle res = DiyNowBarStore.readRootStatus(this, true);
+                    boolean avail = res != null && res.getBoolean("available", false);
+                    runOnUiThread(
+                            () -> {
+                                if (isDestroyed() || isFinishing()) return;
+                                rootChecking = false;
+                                rootChecked = true;
+                                rootAvailable = avail;
+                                boolean changed = false;
+                                if (enableIfAvailable && avail) {
+                                    if (!labs.rootFeaturesEnabled) {
+                                        labs.rootFeaturesEnabled = true;
+                                        changed = true;
+                                    }
+                                } else if (!avail && labs.rootFeaturesEnabled) {
+                                    labs.rootFeaturesEnabled = false;
+                                    changed = true;
+                                }
+                                if (changed) persistLabs();
+                                if (showFeedbackToast && !avail) {
+                                    Toast.makeText(
+                                                    this,
+                                                    str(R.string.nowbar_root_unavailable_hint),
+                                                    Toast.LENGTH_SHORT)
+                                            .show();
+                                }
+                                if (editingCard != null) {
+                                    refreshPreview();
+                                    renderActiveEditorTab();
+                                } else {
+                                    showManager();
+                                }
+                            });
+                });
     }
 
     @Override
@@ -284,19 +380,7 @@ public final class NowBarStudioActivity extends Activity {
                                 "plus",
                                 ui.primaryText,
                                 str(R.string.nowbar_add_card),
-                                () -> {
-                                    if (cards.size() >= DiyNowBarCard.MAX_CARDS) {
-                                        Toast.makeText(
-                                                        this,
-                                                        str(
-                                                                R.string.nowbar_max_cards_reached,
-                                                                DiyNowBarCard.MAX_CARDS),
-                                                        Toast.LENGTH_SHORT)
-                                                .show();
-                                        return;
-                                    }
-                                    showTemplatePickerDialog();
-                                })
+                                this::showTemplatePickerDialog)
                         : null;
         page.addView(ui.toolbar(str(R.string.diy_nowbar_setting_title), this::finish, addIcon));
 
@@ -383,7 +467,7 @@ public final class NowBarStudioActivity extends Activity {
             body.addView(
                     ui.sectionHeader(
                             str(R.string.nowbar_choose_template),
-                            "0 / " + DiyNowBarCard.MAX_CARDS));
+                            str(R.string.nowbar_cards_zero)));
             LinearLayout group = ui.cardGroup();
             for (int i = 0; i < DiyNowBarCard.TYPE_NAMES.length; i++) {
                 final int templateType = i;
@@ -392,7 +476,7 @@ public final class NowBarStudioActivity extends Activity {
                         ui.prefRow(
                                 DiyNowBarCard.typeName(this, i),
                                 templateSummary(i),
-                                false,
+                               false,
                                 () -> createFromTemplate(templateType)));
             }
             body.addView(group);
@@ -401,12 +485,31 @@ public final class NowBarStudioActivity extends Activity {
         }
 
         int activeCount = 0;
-        DiyNowBarPublisher.StatsSnapshot stats = null;
+        boolean hasStats = false;
+        int combinedStatsMask = 0;
         for (DiyNowBarCard c : cards) {
             if (c.enabled) activeCount++;
-            if (c.type == DiyNowBarCard.TYPE_STATS && stats == null) {
-                stats = DiyNowBarPublisher.collectStats(this);
+            if (c.type == DiyNowBarCard.TYPE_STATS) {
+                hasStats = true;
+                combinedStatsMask |= c.statsMask;
             }
+        }
+        DiyNowBarPublisher.StatsSnapshot stats =
+                hasStats ? DiyNowBarTelemetry.cachedSnapshot() : null;
+        if (hasStats && !managerStatsSynced) {
+            managerStatsSynced = true;
+            DiyNowBarTelemetry.collectAsync(
+                    this,
+                    combinedStatsMask,
+                    isRootReady(),
+                    fresh -> {
+                        if (!isDestroyed()
+                                && !isFinishing()
+                                && editingCard == null
+                                && managerTab == 0) {
+                            showManager();
+                        }
+                    });
         }
         LinearLayout cardsHeader =
                 ui.sectionHeader(
@@ -414,8 +517,7 @@ public final class NowBarStudioActivity extends Activity {
                         str(
                                 R.string.nowbar_cards_count_header,
                                 activeCount,
-                                cards.size(),
-                                DiyNowBarCard.MAX_CARDS));
+                                cards.size()));
         if (cardsHeader.getChildCount() >= 2 && cardsHeader.getChildAt(1) instanceof TextView tv) {
             managerCountLabel = tv;
         }
@@ -743,6 +845,52 @@ public final class NowBarStudioActivity extends Activity {
                         }));
         body.addView(intGroup);
 
+        body.addView(
+                ui.sectionHeader(
+                        str(R.string.nowbar_labs_section_root),
+                        isRootReady() ? str(R.string.nowbar_root_active_badge) : null));
+        LinearLayout rootGroup = ui.cardGroup();
+        String rootSummary;
+        if (rootChecking) {
+            rootSummary = str(R.string.nowbar_labs_root_checking);
+        } else if (isRootReady()) {
+            rootSummary = str(R.string.nowbar_labs_root_active_summary);
+        } else if (rootChecked && !rootAvailable) {
+            rootSummary = str(R.string.nowbar_labs_root_unavailable_summary);
+        } else {
+            rootSummary = str(R.string.nowbar_labs_root_enable_summary);
+        }
+        rootGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_labs_root_enable),
+                        rootSummary,
+                        labs.rootFeaturesEnabled,
+                        !rootChecking,
+                        null,
+                        checked -> {
+                            if (checked) {
+                                verifyRootAccessAsync(true, true);
+                                showManager();
+                            } else {
+                                labs.rootFeaturesEnabled = false;
+                                persistLabs();
+                                showManager();
+                            }
+                        }));
+        if (rootChecked && !rootAvailable) {
+            rootGroup.addView(ui.insetDivider());
+            rootGroup.addView(
+                    ui.prefRow(
+                            str(R.string.nowbar_root_recheck),
+                            str(R.string.nowbar_root_recheck_summary),
+                            true,
+                            () -> {
+                                verifyRootAccessAsync(true, true);
+                                showManager();
+                            }));
+        }
+        body.addView(rootGroup);
+
         body.addView(ui.footerNote(str(R.string.nowbar_labs_footer)));
     }
 
@@ -835,8 +983,7 @@ public final class NowBarStudioActivity extends Activity {
                 str(
                         R.string.nowbar_cards_count_header,
                         activeCount,
-                        cards.size(),
-                        DiyNowBarCard.MAX_CARDS));
+                        cards.size()));
     }
 
     private void showCardOverflowMenu(View anchor, DiyNowBarCard card, int index) {
@@ -845,7 +992,7 @@ public final class NowBarStudioActivity extends Activity {
         m.add(0, 1, 0, str(R.string.common_edit));
         if (index > 0) m.add(0, 2, 1, str(R.string.nowbar_menu_move_up));
         if (index + 1 < cards.size()) m.add(0, 3, 2, str(R.string.nowbar_menu_move_down));
-        if (cards.size() < DiyNowBarCard.MAX_CARDS) m.add(0, 4, 3, str(R.string.nowbar_menu_duplicate));
+        m.add(0, 4, 3, str(R.string.nowbar_menu_duplicate));
         m.add(0, 5, 4, str(R.string.common_delete));
         menu.setOnMenuItemClickListener(
                 item -> {
@@ -957,7 +1104,7 @@ public final class NowBarStudioActivity extends Activity {
         previewWrap.setClipChildren(false);
         previewWrap.setClipToPadding(false);
         previewView = new DiyNowBarPreviewView(ui);
-        previewView.bind(editingCard);
+        previewView.bind(editingCard, isRootReady());
         previewWrap.addView(previewView);
         page.addView(previewWrap);
 
@@ -1009,7 +1156,7 @@ public final class NowBarStudioActivity extends Activity {
 
     private void refreshPreview() {
         if (previewView != null && editingCard != null) {
-            previewView.bind(editingCard);
+            previewView.bind(editingCard, isRootReady());
         }
     }
 
@@ -1026,14 +1173,6 @@ public final class NowBarStudioActivity extends Activity {
         if (existingIdx >= 0) {
             cards.set(existingIdx, editingCard.copy());
         } else {
-            if (cards.size() >= DiyNowBarCard.MAX_CARDS) {
-                Toast.makeText(
-                                this,
-                                str(R.string.nowbar_max_cards_reached, DiyNowBarCard.MAX_CARDS),
-                                Toast.LENGTH_SHORT)
-                        .show();
-                return;
-            }
             cards.add(editingCard.copy());
         }
         persistCards();
@@ -1532,12 +1671,16 @@ public final class NowBarStudioActivity extends Activity {
         LinearLayout tokenRow = new LinearLayout(this);
         tokenRow.setOrientation(LinearLayout.HORIZONTAL);
         tokenRow.setPadding(ui.dp(16), ui.dp(2), ui.dp(16), ui.dp(12));
+        boolean rootReady = isRootReady();
         for (int i = 0; i < DiyNowBarCard.STAT_TOKENS.length; i++) {
             String token = DiyNowBarCard.STAT_TOKENS[i];
+            boolean isRootTok = DiyNowBarCard.templateUsesRootTokens(token);
+            boolean tokEnabled = !isRootTok || rootReady;
             TextView tokChip =
                     ui.chip(
                             token,
                             false,
+                            tokEnabled,
                             () -> {
                                 Editable ed = fmtInput.getText();
                                 int start = Math.max(0, fmtInput.getSelectionStart());
@@ -1550,7 +1693,8 @@ public final class NowBarStudioActivity extends Activity {
                                 }
                                 ed.replace(Math.min(start, end), Math.max(start, end), insert);
                                 fmtInput.requestFocus();
-                            });
+                            },
+                            this::showRootRequiredHint);
             LinearLayout.LayoutParams tlp =
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -1572,12 +1716,54 @@ public final class NowBarStudioActivity extends Activity {
                             refreshPreview();
                         }));
 
+        form.addView(ui.insetDivider());
+        LinearLayout refreshWrap = new LinearLayout(this);
+        refreshWrap.setOrientation(LinearLayout.VERTICAL);
+        refreshWrap.setPadding(ui.dp(20), ui.dp(10), ui.dp(20), ui.dp(12));
+        TextView refLbl = new TextView(this);
+        refLbl.setText(str(R.string.nowbar_stats_refresh_interval));
+        refLbl.setTextColor(ui.secondaryText);
+        refLbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        refreshWrap.addView(refLbl);
+
+        LinearLayout refChips = new LinearLayout(this);
+        refChips.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rcLp =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        rcLp.topMargin = ui.dp(8);
+        int[] intervals = {2, 3, 5, 10};
+        for (int i = 0; i < intervals.length; i++) {
+            final int sec = intervals[i];
+            TextView rc =
+                    ui.chip(
+                            sec + "s",
+                            editingCard.statsRefreshSec == sec,
+                            () -> {
+                                editingCard.statsRefreshSec = sec;
+                                refreshPreview();
+                                renderActiveEditorTab();
+                            });
+            LinearLayout.LayoutParams clp =
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            if (i > 0) clp.setMarginStart(ui.dp(6));
+            refChips.addView(rc, clp);
+        }
+        refreshWrap.addView(refChips, rcLp);
+        form.addView(refreshWrap);
+
         int[] bits = {
             DiyNowBarCard.STAT_BATTERY,
             DiyNowBarCard.STAT_RAM,
             DiyNowBarCard.STAT_STORAGE,
             DiyNowBarCard.STAT_NETWORK,
-            DiyNowBarCard.STAT_UPTIME
+            DiyNowBarCard.STAT_NET_SPEED,
+            DiyNowBarCard.STAT_REFRESH_RATE,
+            DiyNowBarCard.STAT_UPTIME,
+            DiyNowBarCard.STAT_CPU,
+            DiyNowBarCard.STAT_GPU,
+            DiyNowBarCard.STAT_SOC_TEMP,
+            DiyNowBarCard.STAT_BAT_HEALTH
         };
         form.addView(ui.insetDivider());
         form.addView(
@@ -1589,41 +1775,49 @@ public final class NowBarStudioActivity extends Activity {
                         editingCard.statsFormat.isEmpty(),
                         () -> {
                             String[] names = new String[bits.length];
+                            boolean[] flags = new boolean[bits.length];
                             int checked = 0;
                             for (int i = 0; i < bits.length; i++) {
-                                names[i] = DiyNowBarCard.statName(this, bits[i]);
+                                boolean isRootBit = DiyNowBarCard.isRootStat(bits[i]);
+                                String base = DiyNowBarCard.statName(this, bits[i]);
+                                names[i] = isRootBit ? base + " (Root)" : base;
+                                flags[i] = !isRootBit || rootReady;
                                 if (bits[i] == editingCard.statsPrimary) checked = i;
                             }
-                            new AlertDialog.Builder(this)
-                                    .setTitle(str(R.string.nowbar_stats_collapsed_metric))
-                                    .setSingleChoiceItems(
-                                            names,
-                                            checked,
-                                            (d, which) -> {
-                                                editingCard.statsPrimary = bits[which];
-                                                editingCard.statsMask |= bits[which];
-                                                d.dismiss();
-                                                refreshPreview();
-                                                renderActiveEditorTab();
-                                            })
-                                    .setNegativeButton(str(R.string.common_cancel), null)
-                                    .show();
+                            actionPicker.showSingleChoiceWithDisabled(
+                                    str(R.string.nowbar_stats_collapsed_metric),
+                                    names,
+                                    flags,
+                                    checked,
+                                    which -> {
+                                        editingCard.statsPrimary = bits[which];
+                                        editingCard.statsMask |= bits[which];
+                                        refreshPreview();
+                                        renderActiveEditorTab();
+                                    },
+                                    this::showRootRequiredHint);
                         }));
 
         for (int bit : bits) {
             form.addView(ui.insetDivider());
-            boolean checked = (editingCard.statsMask & bit) != 0;
+            boolean isRootBit = DiyNowBarCard.isRootStat(bit);
+            boolean bitEnabled = !isRootBit || rootReady;
+            boolean checked = (editingCard.statsMask & bit) != 0 && bitEnabled;
+            String summary = isRootBit ? str(R.string.nowbar_root_required_summary) : null;
             form.addView(
                     ui.switchRow(
                             DiyNowBarCard.statName(this, bit),
-                            null,
+                            summary,
                             checked,
+                            bitEnabled,
+                            this::showRootRequiredHint,
                             isOn -> {
                                 int next =
                                         isOn
                                                 ? (editingCard.statsMask | bit)
                                                 : (editingCard.statsMask & ~bit);
-                                if (next == 0) {
+                                if ((next & (rootReady ? DiyNowBarCard.STAT_ALL : DiyNowBarCard.STAT_NON_ROOT_ALL))
+                                        == 0) {
                                     Toast.makeText(
                                                     this,
                                                     str(R.string.nowbar_stats_keep_one_metric),
@@ -1677,69 +1871,134 @@ public final class NowBarStudioActivity extends Activity {
             case DiyNowBarCard.ACTION_FLASHLIGHT -> str(R.string.nowbar_action_toggle_flashlight);
             case DiyNowBarCard.ACTION_OPEN_URL -> slot.target;
             case DiyNowBarCard.ACTION_OPEN_EDITOR -> str(R.string.diy_nowbar_setting_title);
+            case DiyNowBarCard.ACTION_TOGGLE_WIFI -> str(R.string.nowbar_action_toggle_wifi);
+            case DiyNowBarCard.ACTION_TOGGLE_DATA -> str(R.string.nowbar_action_toggle_data);
+            case DiyNowBarCard.ACTION_TOGGLE_BT -> str(R.string.nowbar_action_toggle_bt);
+            case DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER ->
+                    str(R.string.nowbar_action_toggle_power_saver);
+            case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE ->
+                    str(R.string.nowbar_action_toggle_refresh_rate);
+            case DiyNowBarCard.ACTION_ROOT_SHELL ->
+                    slot.target.isEmpty() ? str(R.string.nowbar_action_root_shell) : slot.target;
             default -> str(R.string.nowbar_shortcut_not_set);
         };
     }
 
     private void showShortcutSlotDialog(int slotIndex) {
+        boolean rootReady = isRootReady();
         String[] choices = {
             str(R.string.nowbar_shortcut_open_app),
             str(R.string.nowbar_shortcut_flashlight_no_unlock),
             str(R.string.nowbar_shortcut_open_url),
             str(R.string.nowbar_shortcut_open_studio),
+            str(R.string.nowbar_action_toggle_wifi),
+            str(R.string.nowbar_action_toggle_data),
+            str(R.string.nowbar_action_toggle_bt),
+            str(R.string.nowbar_action_toggle_power_saver),
+            str(R.string.nowbar_action_toggle_refresh_rate),
+            str(R.string.nowbar_action_root_shell),
             str(R.string.nowbar_shortcut_clear)
         };
-        new AlertDialog.Builder(this)
-                .setTitle(str(R.string.nowbar_shortcut_slot, slotIndex + 1))
-                .setItems(
-                        choices,
-                        (d, which) -> {
-                            DiyNowBarCard.ShortcutSlot slot = editingCard.shortcuts.get(slotIndex);
-                            switch (which) {
-                                case 0 ->
-                                        actionPicker.showApps(
-                                                app -> {
-                                                    slot.action = DiyNowBarCard.ACTION_OPEN_APP;
-                                                    slot.target = app.packageName();
-                                                    slot.label = app.label();
-                                                    refreshPreview();
-                                                    renderActiveEditorTab();
-                                                });
-                                case 1 -> {
-                                    slot.action = DiyNowBarCard.ACTION_FLASHLIGHT;
-                                    slot.label = str(R.string.nowbar_short_torch);
-                                    slot.target = "";
-                                    refreshPreview();
-                                    renderActiveEditorTab();
-                                }
-                                case 2 ->
-                                        actionPicker.showUrl(
-                                                slot.target,
-                                                url -> {
-                                                    slot.action = DiyNowBarCard.ACTION_OPEN_URL;
-                                                    slot.target = url;
-                                                    slot.label = str(R.string.nowbar_short_link);
-                                                    refreshPreview();
-                                                    renderActiveEditorTab();
-                                                });
-                                case 3 -> {
-                                    slot.action = DiyNowBarCard.ACTION_OPEN_EDITOR;
-                                    slot.label = str(R.string.nowbar_short_studio);
-                                    slot.target = "";
-                                    refreshPreview();
-                                    renderActiveEditorTab();
-                                }
-                                default -> {
-                                    slot.action = DiyNowBarCard.ACTION_NONE;
-                                    slot.label = "";
-                                    slot.target = "";
-                                    refreshPreview();
-                                    renderActiveEditorTab();
-                                }
-                            }
-                        })
-                .setNegativeButton(str(R.string.common_cancel), null)
-                .show();
+        boolean[] flags = {
+            true, true, true, true,
+            rootReady, rootReady, rootReady, rootReady, rootReady, rootReady,
+            true
+        };
+        actionPicker.showChoiceListWithDisabled(
+                str(R.string.nowbar_shortcut_slot, slotIndex + 1),
+                choices,
+                flags,
+                which -> {
+                    DiyNowBarCard.ShortcutSlot slot = editingCard.shortcuts.get(slotIndex);
+                    switch (which) {
+                        case 0 ->
+                                actionPicker.showApps(
+                                        app -> {
+                                            slot.action = DiyNowBarCard.ACTION_OPEN_APP;
+                                            slot.target = app.packageName();
+                                            slot.label = app.label();
+                                            refreshPreview();
+                                            renderActiveEditorTab();
+                                        });
+                        case 1 -> {
+                            slot.action = DiyNowBarCard.ACTION_FLASHLIGHT;
+                            slot.label = str(R.string.nowbar_short_torch);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 2 ->
+                                actionPicker.showUrl(
+                                        slot.target,
+                                        url -> {
+                                            slot.action = DiyNowBarCard.ACTION_OPEN_URL;
+                                            slot.target = url;
+                                            slot.label = str(R.string.nowbar_short_link);
+                                            refreshPreview();
+                                            renderActiveEditorTab();
+                                        });
+                        case 3 -> {
+                            slot.action = DiyNowBarCard.ACTION_OPEN_EDITOR;
+                            slot.label = str(R.string.nowbar_short_studio);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 4 -> {
+                            slot.action = DiyNowBarCard.ACTION_TOGGLE_WIFI;
+                            slot.label = str(R.string.nowbar_control_wifi);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 5 -> {
+                            slot.action = DiyNowBarCard.ACTION_TOGGLE_DATA;
+                            slot.label = str(R.string.nowbar_control_data);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 6 -> {
+                            slot.action = DiyNowBarCard.ACTION_TOGGLE_BT;
+                            slot.label = str(R.string.nowbar_control_bluetooth);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 7 -> {
+                            slot.action = DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER;
+                            slot.label = str(R.string.nowbar_control_power_saver);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 8 -> {
+                            slot.action = DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE;
+                            slot.label = str(R.string.nowbar_control_refresh_rate);
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                        case 9 ->
+                                actionPicker.showShellCommand(
+                                        slot.target,
+                                        cmd -> {
+                                            slot.action = DiyNowBarCard.ACTION_ROOT_SHELL;
+                                            slot.target = cmd;
+                                            slot.label = str(R.string.nowbar_short_shell);
+                                            refreshPreview();
+                                            renderActiveEditorTab();
+                                        });
+                        default -> {
+                            slot.action = DiyNowBarCard.ACTION_NONE;
+                            slot.label = "";
+                            slot.target = "";
+                            refreshPreview();
+                            renderActiveEditorTab();
+                        }
+                    }
+                },
+                this::showRootRequiredHint);
     }
 
     private void buildChecklistFields(LinearLayout form) {
@@ -1834,6 +2093,56 @@ public final class NowBarStudioActivity extends Activity {
                         () -> {
                             if (previewView != null) previewView.setExpanded(true);
                         }));
+
+        boolean rootReady = isRootReady();
+        int[] ctrlBits = {
+            DiyNowBarCard.CONTROL_TORCH,
+            DiyNowBarCard.CONTROL_RINGER,
+            DiyNowBarCard.CONTROL_AUTO_BRIGHTNESS,
+            DiyNowBarCard.CONTROL_WIFI,
+            DiyNowBarCard.CONTROL_DATA,
+            DiyNowBarCard.CONTROL_BT,
+            DiyNowBarCard.CONTROL_POWER_SAVER,
+            DiyNowBarCard.CONTROL_REFRESH_RATE,
+            DiyNowBarCard.CONTROL_TRIM_RAM
+        };
+        for (int bit : ctrlBits) {
+            form.addView(ui.insetDivider());
+            boolean isRootBit = DiyNowBarCard.isRootControl(bit);
+            boolean bitEnabled = !isRootBit || rootReady;
+            boolean checked = (editingCard.controlsMask & bit) != 0 && bitEnabled;
+            String summary = isRootBit ? str(R.string.nowbar_root_required_summary) : null;
+            form.addView(
+                    ui.switchRow(
+                            DiyNowBarCard.controlName(this, bit),
+                            summary,
+                            checked,
+                            bitEnabled,
+                            this::showRootRequiredHint,
+                            isOn -> {
+                                if (isOn) {
+                                    editingCard.controlsMask |= bit;
+                                } else {
+                                    int next = editingCard.controlsMask & ~bit;
+                                    int avail =
+                                            rootReady
+                                                    ? DiyNowBarCard.CONTROL_ALL
+                                                    : DiyNowBarCard.CONTROL_NON_ROOT_ALL;
+                                    if ((next & avail) == 0) {
+                                        Toast.makeText(
+                                                        this,
+                                                        str(R.string.nowbar_controls_keep_one),
+                                                        Toast.LENGTH_SHORT)
+                                                .show();
+                                        renderActiveEditorTab();
+                                        return;
+                                    }
+                                    editingCard.controlsMask = next;
+                                }
+                                editingCard.sanitize();
+                                refreshPreview();
+                            }));
+        }
     }
 
     private void showSecondaryIconPickerDialog() {
@@ -2251,27 +2560,33 @@ public final class NowBarStudioActivity extends Activity {
     // -------------------------------------------------------------------------
 
     private void buildActionsTab(LinearLayout host) {
-        String[] quickActionLabels = quickActionLabels();
+        boolean rootReady = isRootReady();
+        String[] quickLabels = quickActionLabels();
+        int quickIdx = 0;
+        boolean[] quickFlags = new boolean[QUICK_ACTION_VALUES.length];
+        for (int i = 0; i < QUICK_ACTION_VALUES.length; i++) {
+            if (QUICK_ACTION_VALUES[i] == editingCard.quickAction) quickIdx = i;
+            quickFlags[i] = !DiyNowBarCard.isRootAction(QUICK_ACTION_VALUES[i]) || rootReady;
+        }
+        final int currentQuickIdx = quickIdx;
         LinearLayout actGroup = ui.cardGroup();
         actGroup.addView(
                 ui.prefRow(
                         str(R.string.nowbar_action_collapsed_quick_button),
-                        quickActionLabels[editingCard.quickAction],
+                        quickLabels[currentQuickIdx],
                         true,
                         () ->
-                                new AlertDialog.Builder(this)
-                                        .setTitle(str(R.string.nowbar_action_collapsed_quick_button))
-                                        .setSingleChoiceItems(
-                                                quickActionLabels,
-                                                editingCard.quickAction,
-                                                (d, which) -> {
-                                                    editingCard.quickAction = which;
-                                                    d.dismiss();
-                                                    refreshPreview();
-                                                    renderActiveEditorTab();
-                                                })
-                                        .setNegativeButton(str(R.string.common_cancel), null)
-                                        .show()));
+                                actionPicker.showSingleChoiceWithDisabled(
+                                        str(R.string.nowbar_action_collapsed_quick_button),
+                                        quickLabels,
+                                        quickFlags,
+                                        currentQuickIdx,
+                                        which -> {
+                                            editingCard.quickAction = QUICK_ACTION_VALUES[which];
+                                            refreshPreview();
+                                            renderActiveEditorTab();
+                                        },
+                                        this::showRootRequiredHint)));
         appendActionTargetRow(
                 actGroup,
                 editingCard.quickAction,
@@ -2285,30 +2600,30 @@ public final class NowBarStudioActivity extends Activity {
 
         actGroup.addView(ui.insetDivider());
         int tapIdx = 0;
+        boolean[] tapFlags = new boolean[TAP_ACTION_VALUES.length];
         for (int i = 0; i < TAP_ACTION_VALUES.length; i++) {
             if (TAP_ACTION_VALUES[i] == editingCard.tapAction) tapIdx = i;
+            tapFlags[i] = !DiyNowBarCard.isRootAction(TAP_ACTION_VALUES[i]) || rootReady;
         }
         final int currentTapIdx = tapIdx;
-        String[] tapActionLabels = tapActionLabels();
+        String[] tapLabels = tapActionLabels();
         actGroup.addView(
                 ui.prefRow(
                         str(R.string.nowbar_action_expanded_tap),
-                        tapActionLabels[currentTapIdx],
+                        tapLabels[currentTapIdx],
                         editingCard.tapAction != DiyNowBarCard.ACTION_NONE,
                         () ->
-                                new AlertDialog.Builder(this)
-                                        .setTitle(str(R.string.nowbar_action_expanded_tap))
-                                        .setSingleChoiceItems(
-                                                tapActionLabels,
-                                                currentTapIdx,
-                                                (d, which) -> {
-                                                    editingCard.tapAction = TAP_ACTION_VALUES[which];
-                                                    d.dismiss();
-                                                    refreshPreview();
-                                                    renderActiveEditorTab();
-                                                })
-                                        .setNegativeButton(str(R.string.common_cancel), null)
-                                        .show()));
+                                actionPicker.showSingleChoiceWithDisabled(
+                                        str(R.string.nowbar_action_expanded_tap),
+                                        tapLabels,
+                                        tapFlags,
+                                        currentTapIdx,
+                                        which -> {
+                                            editingCard.tapAction = TAP_ACTION_VALUES[which];
+                                            refreshPreview();
+                                            renderActiveEditorTab();
+                                        },
+                                        this::showRootRequiredHint)));
         appendActionTargetRow(
                 actGroup,
                 editingCard.tapAction,
@@ -2386,6 +2701,17 @@ public final class NowBarStudioActivity extends Activity {
                             240,
                             false,
                             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI,
+                            onUrlTyped));
+        } else if (action == DiyNowBarCard.ACTION_ROOT_SHELL) {
+            group.addView(ui.insetDivider());
+            group.addView(
+                    ui.inputBlock(
+                            str(R.string.nowbar_target_shell),
+                            str(R.string.nowbar_shell_command_hint),
+                            currentTarget,
+                            240,
+                            false,
+                            InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
                             onUrlTyped));
         }
     }

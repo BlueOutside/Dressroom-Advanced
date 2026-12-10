@@ -59,7 +59,7 @@ final class DiyNowBarStackOrder {
     static final int STYLE_AI_BRIEF = 7;
     static final int STYLE_NOWBRIEF_LOCK = 8;
 
-    static final int MAX_ORDER_SLOTS = 32;
+    static final int MAX_ORDER_SLOTS = 256;
 
     static final class Config {
         boolean enabled;

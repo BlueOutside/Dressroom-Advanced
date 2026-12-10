@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Drives Samsung's real native One UI 9 GPU shader engines inside NowBarOngoingCardView:
@@ -43,6 +44,8 @@ final class DiyNowBarNativeShaders {
 
     private static final Map<ClassLoader, NativeHandles> handleCache =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Resources, ConcurrentHashMap<String, Integer>> viewIdCache =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     static final class CardNativeState {
         int activeEngine = DiyNowBarCard.EFFECT_NONE;
@@ -51,6 +54,7 @@ final class DiyNowBarNativeShaders {
         float lastRadiusPx = -1f;
         int lastW;
         int lastH;
+        int lastVisibleState = -1;
         View aiContainer;
         View aiView;
         FrameLayout nudgeContainer;
@@ -363,9 +367,12 @@ final class DiyNowBarNativeShaders {
         if (cardView == null || state == null || state.activeEngine == DiyNowBarCard.EFFECT_NONE) {
             return;
         }
+        int nextState = (darkAmount < 0.25f && cardDepth == 0) ? 1 : 0;
+        if (state.lastVisibleState == nextState) return;
         NativeHandles h = handlesFor(cardView.getClass().getClassLoader());
         if (h == null) return;
-        boolean visible = darkAmount < 0.25f && cardDepth == 0;
+        boolean visible = nextState == 1;
+        state.lastVisibleState = nextState;
         try {
             switch (state.activeEngine) {
                 case DiyNowBarCard.EFFECT_AI_MESH_WARP -> {
@@ -541,6 +548,7 @@ final class DiyNowBarNativeShaders {
                 state.aiContainer.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
             }
             state.aiView.setVisibility(visible ? View.VISIBLE : View.INVISIBLE);
+            state.lastVisibleState = visible ? 1 : 0;
             if (visible) h.aiStart.invoke(state.aiView);
             else h.aiPause.invoke(state.aiView);
             state.aiView.invalidate();
@@ -656,6 +664,7 @@ final class DiyNowBarNativeShaders {
                 h.guidingSetSize.invoke(state.guidingLightEffect, w, hPx);
             }
             state.nudgeContainer.setVisibility(visible ? View.VISIBLE : View.GONE);
+            state.lastVisibleState = visible ? 1 : 0;
             if (visible) {
                 h.guidingShow.invoke(state.guidingLightEffect, h.guidingShowAnim);
             } else if (h.guidingHide != null && h.guidingHideAnim != null) {
@@ -719,6 +728,7 @@ final class DiyNowBarNativeShaders {
         state.lastRadiusPx = -1f;
         state.lastW = 0;
         state.lastH = 0;
+        state.lastVisibleState = -1;
     }
 
     // -------------------------------------------------------------------------
@@ -977,9 +987,20 @@ final class DiyNowBarNativeShaders {
     private static View findAodView(View root, String idName) {
         if (root == null) return null;
         Resources res = root.getResources();
-        int id = res.getIdentifier(idName, "id", PKG_AOD);
-        if (id == 0) {
-            id = res.getIdentifier(idName, "id", root.getContext().getPackageName());
+        ConcurrentHashMap<String, Integer> cache;
+        synchronized (viewIdCache) {
+            cache = viewIdCache.computeIfAbsent(res, ignored -> new ConcurrentHashMap<>());
+        }
+        Integer cached = cache.get(idName);
+        int id;
+        if (cached != null) {
+            id = cached;
+        } else {
+            id = res.getIdentifier(idName, "id", PKG_AOD);
+            if (id == 0) {
+                id = res.getIdentifier(idName, "id", root.getContext().getPackageName());
+            }
+            cache.putIfAbsent(idName, id);
         }
         return id == 0 ? null : root.findViewById(id);
     }

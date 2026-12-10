@@ -415,6 +415,189 @@ public final class DiyNowBarLogicTest {
         verifyFormattersAndCopy();
         verifyStackOrder();
         verifyLabsAndExtraFlags();
+        verifyMaskedDisplayName();
+        verifyUncappedCardsAndExtendedTelemetry();
+        verifyRootParsersAndActions();
         System.out.println("DiyNowBar logic tests: " + checks + " checks passed");
+    }
+
+    private static void verifyUncappedCardsAndExtendedTelemetry() {
+        List<DiyNowBarCard> many = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            DiyNowBarCard c = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_CUSTOM, 1000L + i);
+            c.id = "card_" + i;
+            c.title = "Card " + i;
+            many.add(c);
+        }
+        List<DiyNowBarCard> parsed = DiyNowBarStore.fromJson(DiyNowBarStore.toJson(many));
+        check(parsed.size() == 20, "Uncapped store must preserve all 20 cards: " + parsed.size());
+        check("Card 19".equals(parsed.get(19).title), "20th card title preserved");
+
+        DiyNowBarStackOrder.Config orderCfg = new DiyNowBarStackOrder.Config();
+        for (int i = 0; i < 45; i++) orderCfg.order.add("diy:card_" + i);
+        orderCfg.sanitize();
+        check(orderCfg.order.size() == 45, "Stack order must preserve >32 slots");
+
+        check(DiyNowBarCard.isRootStat(DiyNowBarCard.STAT_CPU), "CPU is root stat");
+        check(DiyNowBarCard.isRootStat(DiyNowBarCard.STAT_GPU), "GPU is root stat");
+        check(DiyNowBarCard.isRootStat(DiyNowBarCard.STAT_SOC_TEMP), "SoC temp is root stat");
+        check(DiyNowBarCard.isRootStat(DiyNowBarCard.STAT_BAT_HEALTH), "Bat health is root stat");
+        check(!DiyNowBarCard.isRootStat(DiyNowBarCard.STAT_NET_SPEED), "Net speed is non-root");
+        check(!DiyNowBarCard.isRootStat(DiyNowBarCard.STAT_REFRESH_RATE), "Refresh rate is non-root");
+
+        int allMask = DiyNowBarCard.STAT_ALL;
+        List<Integer> filteredNoRoot = DiyNowBarCard.enabledStats(allMask, false);
+        for (int bit : filteredNoRoot) {
+            check(!DiyNowBarCard.isRootStat(bit), "Non-root filter excluded root bit " + bit);
+        }
+        check(
+                DiyNowBarCard.enabledStats(DiyNowBarCard.STAT_ROOT_ALL, false)
+                        .equals(List.of(DiyNowBarCard.STAT_BATTERY)),
+                "Root-only mask falls back to Battery when root off");
+
+        check(DiyNowBarCard.templateUsesRootTokens("CPU {cpu} @ {cpu_freq}"), "Detects root token");
+        check(!DiyNowBarCard.templateUsesRootTokens("{net_speed} {hz}"), "Non-root tokens return false");
+        check("512 B/s".equals(DiyNowBarCard.formatNetSpeed(512L)), "Net speed B/s");
+        check("4.5 KB/s".equals(DiyNowBarCard.formatNetSpeed(4608L)), "Net speed KB/s");
+        check("2.5 MB/s".equals(DiyNowBarCard.formatNetSpeed(2621440L)), "Net speed MB/s");
+        check("2.40 GHz".equals(DiyNowBarCard.formatFreqMhz(2400)), "Freq GHz");
+        check("680 MHz".equals(DiyNowBarCard.formatFreqMhz(680)), "Freq MHz");
+
+        String ext =
+                DiyNowBarCard.formatStatsTemplate(
+                        "{net_dl} {net_ul} {hz} {cpu}/{cpu_freq} {gpu} {soc_temp} {bat_health} {cycles}",
+                        80,
+                        30.0f,
+                        0f,
+                        4L * 1024 * 1024 * 1024,
+                        8L * 1024 * 1024 * 1024,
+                        50L * 1024 * 1024 * 1024,
+                        128L * 1024 * 1024 * 1024,
+                        "Wi-Fi",
+                        60_000L,
+                        1024L * 1024L,
+                        2048L,
+                        120f,
+                        34,
+                        2850,
+                        42,
+                        650,
+                        41.5f,
+                        97,
+                        123);
+        check(
+                "1.0 MB/s 2.0 KB/s 120Hz 34%/2.85 GHz 42% 41.5\u00B0C 97% 123c".equals(ext),
+                "Extended stats template mismatch: " + ext);
+
+        DiyNowBarCard ctrlCard = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_CONTROLS, 1000L);
+        ctrlCard.controlsMask = DiyNowBarCard.CONTROL_ALL;
+        ctrlCard.statsRefreshSec = 1;
+        ctrlCard.sanitize();
+        check(ctrlCard.statsRefreshSec == 2, "Refresh clamps to >= 2s");
+        ctrlCard.statsRefreshSec = 99;
+        ctrlCard.sanitize();
+        check(ctrlCard.statsRefreshSec == 30, "Refresh clamps to <= 30s");
+        check(
+                DiyNowBarCard.enabledControls(DiyNowBarCard.CONTROL_ALL, false)
+                        .equals(
+                                List.of(
+                                        DiyNowBarCard.CONTROL_TORCH,
+                                        DiyNowBarCard.CONTROL_RINGER,
+                                        DiyNowBarCard.CONTROL_AUTO_BRIGHTNESS)),
+                "Controls filter excludes root pills when root off");
+        check(
+                DiyNowBarCard.enabledControls(DiyNowBarCard.CONTROL_ALL, true).size() == 9,
+                "Controls list includes all 9 toggles when root active");
+        check(
+                DiyNowBarCard.enabledStats(DiyNowBarCard.STAT_ALL, true).size() == 11,
+                "Stats list includes all 11 metrics when root active");
+        check(DiyNowBarCard.gridRowCount(0, 2) == 0, "gridRowCount 0 items");
+        check(DiyNowBarCard.gridRowCount(6, 2) == 3, "gridRowCount 6 items 2 cols");
+        check(DiyNowBarCard.gridRowCount(11, 2) == 6, "gridRowCount 11 items 2 cols");
+        check(DiyNowBarCard.gridRowCount(9, 3) == 3, "gridRowCount 9 items 3 cols");
+        check(DiyNowBarCard.overflowHiddenCount(6, 2, 3) == 0, "overflowHiddenCount stats 6");
+        check(DiyNowBarCard.overflowHiddenCount(7, 2, 3) == 1, "overflowHiddenCount stats 7");
+        check(DiyNowBarCard.overflowHiddenCount(11, 2, 3) == 5, "overflowHiddenCount stats 11");
+        check(DiyNowBarCard.overflowHiddenCount(6, 3, 2) == 0, "overflowHiddenCount ctrl 6");
+        check(DiyNowBarCard.overflowHiddenCount(9, 3, 2) == 3, "overflowHiddenCount ctrl 9");
+        String sig1 = ctrlCard.configSignature();
+        String sig2 = ctrlCard.copy().configSignature();
+        check(sig1.equals(sig2), "configSignature deterministic across copies");
+        ctrlCard.controlsMask = DiyNowBarCard.CONTROL_TORCH;
+        check(!sig1.equals(ctrlCard.configSignature()), "configSignature reflects controlsMask change");
+
+        DiyNowBarCard round =
+                DiyNowBarStore.fromJson(DiyNowBarStore.toJson(List.of(ctrlCard))).get(0);
+        check(
+                round.controlsMask == DiyNowBarCard.CONTROL_TORCH && round.statsRefreshSec == 30,
+                "Store round-trip preserves controlsMask and statsRefreshSec");
+
+        DiyNowBarLabs rootLabs = new DiyNowBarLabs();
+        check(!rootLabs.rootFeaturesEnabled, "rootFeaturesEnabled defaults false");
+        rootLabs.rootFeaturesEnabled = true;
+        DiyNowBarLabs labsRound =
+                DiyNowBarStore.labsFromJson(DiyNowBarStore.labsToJson(rootLabs));
+        check(labsRound.rootFeaturesEnabled && rootLabs.sameContent(labsRound), "Labs root flag round-trip");
+    }
+
+    private static void verifyRootParsersAndActions() {
+        check(DiyNowBarCard.isRootAction(DiyNowBarCard.ACTION_ROOT_SHELL), "Root shell is root action");
+        check(DiyNowBarCard.isRootAction(DiyNowBarCard.ACTION_TOGGLE_WIFI), "Wi-Fi toggle is root action");
+        check(DiyNowBarCard.isRootAction(DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE), "Hz toggle is root action");
+        check(!DiyNowBarCard.isRootAction(DiyNowBarCard.ACTION_FLASHLIGHT), "Flashlight is non-root action");
+
+        long[] t1 = DiyNowBarRoot.parseProcStatTotals("cpu  1000 100 500 8000 400 0 0 0 0 0");
+        long[] t2 = DiyNowBarRoot.parseProcStatTotals("STAT:cpu  1200 100 600 8600 500 0 0 0 0 0");
+        check(t1 != null && t1[0] == 10000L && t1[1] == 8400L, "Proc stat parse t1");
+        check(t2 != null && t2[0] == 11000L && t2[1] == 9100L, "Proc stat parse t2");
+        check(
+                DiyNowBarRoot.computeCpuPercent(t1[0], t1[1], t2[0], t2[1]) == 30,
+                "CPU delta 300/1000 == 30%");
+        check(DiyNowBarRoot.computeCpuPercent(0, 0, 100, 50) == -1, "First sample returns -1");
+        check(DiyNowBarRoot.parseProcStatTotals("cpu0 1 2 3 4") == null, "Reject cpu0 per-core line");
+
+        check(DiyNowBarRoot.parseFreqToMhz("2841600") == 2841, "kHz -> MHz parse");
+        check(DiyNowBarRoot.parseFreqToMhz("680000000") == 680, "Hz -> MHz parse");
+        check(DiyNowBarRoot.parseFreqToMhz("770 MHz") == 770, "MHz -> MHz parse");
+        check(DiyNowBarRoot.parseGpuBusyPercent(" 47 %") == 47, "KGSL gpu_busy parse");
+        check(DiyNowBarRoot.parseGpuBusyPercent("0.35") == 35, "Decimal gpu_busy parse");
+        check(
+                Math.abs(DiyNowBarRoot.parseTempCelsius("43200") - 43.2f) < 0.05f,
+                "milli-C thermal parse");
+        check(
+                Math.abs(DiyNowBarRoot.parseTempCelsius("415") - 41.5f) < 0.05f,
+                "deci-C thermal parse");
+        check(DiyNowBarRoot.parseTempCelsius("999999") == 0f, "Out-of-range thermal rejected");
+        check(DiyNowBarRoot.parsePositiveInt("142") == 142, "Positive int parse");
+
+        check(DiyNowBarRoot.controlCommandForOp("wifi", true) != null, "Allowlisted wifi command");
+        check(DiyNowBarRoot.controlCommandForOp("refresh_rate", false) != null, "Allowlisted Hz command");
+        check(DiyNowBarRoot.controlCommandForOp("unknown_op", true) == null, "Unknown op rejected");
+    }
+
+    private static void verifyMaskedDisplayName() {
+        check(
+                "Dressroom Advanced".equals(DiyNowBarCard.DISPLAY_APP_NAME),
+                "display app name must match user-facing app label");
+        check(
+                !DiyNowBarCard.DISPLAY_APP_NAME.equals(DiyNowBarCard.PACKAGE_ID),
+                "display app name must not equal raw package id");
+        check(
+                "Dressroom Advanced"
+                        .equals(DiyNowBarCard.normalizeDisplayAppName("Dressroom Advanced")),
+                "normalize preserves app label");
+        check(
+                "Dressroom Advanced"
+                        .equals(DiyNowBarCard.normalizeDisplayAppName(DiyNowBarCard.PACKAGE_ID)),
+                "normalize rejects raw package id");
+        check(
+                "Dressroom Advanced".equals(DiyNowBarCard.normalizeDisplayAppName("")),
+                "normalize falls back on empty string");
+        check(
+                "Dressroom Advanced".equals(DiyNowBarCard.normalizeDisplayAppName(null)),
+                "normalize falls back on null");
+        check(
+                "Custom Label".equals(DiyNowBarCard.normalizeDisplayAppName("  Custom Label  ")),
+                "normalize trims valid custom label");
     }
 }

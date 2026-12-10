@@ -476,15 +476,14 @@
     <!-- DIY Now Bar Studio: Tabs & Manager -->
     <string name="nowbar_navigate_up">Navigate up</string>
     <string name="nowbar_add_card">Add card</string>
-    <!-- %1$d is the maximum card count -->
-    <string name="nowbar_max_cards_reached">Maximum of %1$d cards reached</string>
     <string name="nowbar_tab_cards">Cards</string>
     <string name="nowbar_tab_stack_order">Stack order</string>
     <string name="nowbar_tab_labs">Labs</string>
     <string name="nowbar_choose_template">Choose a template</string>
     <string name="nowbar_empty_footer">Cards appear immediately in your Lock screen and Always On Display Now Bar stack.</string>
-    <!-- %1$d is active count, %2$d is total count, %3$d is max count -->
-    <string name="nowbar_cards_count_header">%1$d active &#183; %2$d / %3$d</string>
+    <string name="nowbar_cards_zero">0 cards</string>
+    <!-- %1$d is active count, %2$d is total count -->
+    <string name="nowbar_cards_count_header">%1$d active &#183; %2$d total</string>
     <string name="nowbar_cards_footer">Tap a card to customize it. Toggle switches sync live to Lock screen and AOD without restarting SystemUI.</string>
     <string name="nowbar_card_options">Card options</string>
     <string name="nowbar_menu_move_up">Move up</string>
@@ -573,6 +572,18 @@
     <string name="nowbar_labs_section_studio">Studio integration</string>
     <string name="nowbar_labs_long_press_studio">Long-press Settings opens Studio</string>
     <string name="nowbar_labs_long_press_studio_summary">Tapping Settings on a long-pressed DIY card jumps straight to its editor</string>
+    <string name="nowbar_labs_section_root">Root enhancements</string>
+    <string name="nowbar_labs_root_enable">Enable root (su) enhancements</string>
+    <string name="nowbar_labs_root_enable_summary">Opt in to CPU, GPU, SoC thermal, battery health, root quick toggles, and shell commands via su</string>
+    <string name="nowbar_labs_root_checking">Checking root (su) access...</string>
+    <string name="nowbar_labs_root_active_summary">Root (su) access verified. Persistent shell and hardware controls active.</string>
+    <string name="nowbar_labs_root_unavailable_summary">Root (su) unavailable or denied. Root-only features stay grayed out.</string>
+    <string name="nowbar_root_active_badge">Active</string>
+    <string name="nowbar_root_recheck">Recheck root (su) access</string>
+    <string name="nowbar_root_recheck_summary">Retry su authorization after granting root in Magisk or KernelSU</string>
+    <string name="nowbar_root_enable_hint">Enable Root enhancements in Labs to unlock this option</string>
+    <string name="nowbar_root_unavailable_hint">Root (su) is unavailable on this device</string>
+    <string name="nowbar_root_required_summary">Requires Root enhancements (su)</string>
     <string name="nowbar_labs_footer">Native Battery, Contact Info, and GPU shader overrides sync live to your Lock screen and AOD. Reopen Samsung Now Bar Settings after toggling Finance or Commute.</string>
 
     <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
@@ -647,11 +658,26 @@
     <string name="nowbar_goal_step_size">Step size (+ / -)</string>
     <string name="nowbar_stats_custom_pill_text">Custom pill text (optional)</string>
     <string name="nowbar_stats_custom_pill_text_hint">Blank = primary metric, or e.g. {bat} &#183; {temp} &#183; {ram}</string>
+    <string name="nowbar_stats_refresh_interval">Live refresh interval</string>
     <string name="nowbar_stats_sparkline">Live sparkline graph</string>
     <string name="nowbar_stats_sparkline_summary">Render a real-time Canvas telemetry chart inside the expanded card</string>
     <string name="nowbar_stats_collapsed_metric">Collapsed pill metric</string>
     <string name="nowbar_stats_custom_text_active">Custom pill text active</string>
     <string name="nowbar_stats_keep_one_metric">Keep at least one metric enabled</string>
+    <string name="nowbar_stats_metrics_header">Stats grid tiles</string>
+    <string name="nowbar_controls_toggles_header">Quick toggle pills</string>
+    <string name="nowbar_controls_max_six">Maximum of 6 toggle pills selected</string>
+    <string name="nowbar_controls_keep_one">Keep at least one toggle pill enabled</string>
+    <string name="nowbar_control_wifi">Wi-Fi</string>
+    <string name="nowbar_control_data">Data</string>
+    <string name="nowbar_control_bluetooth">Bluetooth</string>
+    <string name="nowbar_control_power_saver">Saver</string>
+    <string name="nowbar_control_refresh_rate">Refresh Hz</string>
+    <string name="nowbar_control_hz_120">120 Hz</string>
+    <string name="nowbar_control_hz_60">60 Hz</string>
+    <string name="nowbar_control_trim_ram">Trim RAM</string>
+    <string name="nowbar_controls_auto_brightness">Auto-Bright</string>
+    <string name="nowbar_control_trimmed">Trimmed</string>
     <!-- %1$d is 1-based shortcut slot number -->
     <string name="nowbar_shortcut_slot">Shortcut %1$d</string>
     <string name="nowbar_shortcut_not_set">Not set</string>
@@ -698,6 +724,16 @@
     <string name="nowbar_action_open_url">Open URL</string>
     <string name="nowbar_action_toggle_flashlight">Toggle flashlight</string>
     <string name="nowbar_action_open_editor">Open editor</string>
+    <string name="nowbar_action_root_shell">Run root command (Root)</string>
+    <string name="nowbar_action_toggle_wifi">Toggle Wi-Fi (Root)</string>
+    <string name="nowbar_action_toggle_data">Toggle Mobile Data (Root)</string>
+    <string name="nowbar_action_toggle_bt">Toggle Bluetooth (Root)</string>
+    <string name="nowbar_action_toggle_power_saver">Toggle Power Saver (Root)</string>
+    <string name="nowbar_action_toggle_refresh_rate">Toggle 120Hz / 60Hz (Root)</string>
+    <string name="nowbar_short_shell">Command</string>
+    <string name="nowbar_target_shell">Root shell command</string>
+    <string name="nowbar_shell_command_title">Root shell command</string>
+    <string name="nowbar_shell_command_hint">e.g. input keyevent 26</string>
     <string name="nowbar_action_collapsed_quick_button">Collapsed quick button</string>
     <string name="nowbar_action_expanded_tap">Expanded card tap action</string>
     <string name="nowbar_behavior_section">Behavior</string>
@@ -773,12 +809,26 @@
     <string name="nowbar_stat_memory">Memory</string>
     <string name="nowbar_stat_storage">Storage</string>
     <string name="nowbar_stat_network">Network</string>
+    <string name="nowbar_stat_net_speed">Net Speed</string>
+    <string name="nowbar_stat_refresh_rate">Display Hz</string>
+    <string name="nowbar_stat_cpu">CPU</string>
+    <string name="nowbar_stat_gpu">GPU</string>
+    <string name="nowbar_stat_soc_temp">SoC Temp</string>
+    <string name="nowbar_stat_bat_health">Bat Health</string>
     <string name="nowbar_stat_uptime">Uptime</string>
     <string name="nowbar_stat_generic">Stat</string>
     <string name="nowbar_stat_bat_pct" formatted="false">Bat %</string>
     <string name="nowbar_stat_power">Power</string>
     <string name="nowbar_stat_temp">Temp</string>
     <string name="nowbar_stat_ram_pct" formatted="false">RAM %</string>
+    <string name="nowbar_stat_net_short">Net</string>
+    <string name="nowbar_stat_cpu_pct" formatted="false">CPU %</string>
+    <string name="nowbar_stat_gpu_pct" formatted="false">GPU %</string>
+    <string name="nowbar_stat_soc_short">SoC</string>
+    <!-- %1$d is number of additional rows/items accessible by scrolling -->
+    <string name="nowbar_scroll_more">Scroll for %1$d more</string>
+    <!-- %1$d is battery charge cycle count -->
+    <string name="nowbar_stat_cycles_short">%1$d cyc</string>
     <!-- %1$s is formatted gigabytes, e.g. 42.5 GB free -->
     <string name="nowbar_stat_storage_free">%1$s free</string>
     <!-- %1$s is formatted device uptime, e.g. Up 3h 20m -->

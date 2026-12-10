@@ -265,6 +265,8 @@ final class DiyNowBarAuraView extends View {
                     + "    return half4(col * half(a), half(a));\n"
                     + "}\n";
 
+    private static final long FRAME_INTERVAL_MS = 33L;
+
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private RuntimeShader shader;
     private DiyOuterGlowShader originalOuterGlow;
@@ -274,6 +276,7 @@ final class DiyNowBarAuraView extends View {
     private float cornerRadiusPx;
     private float insetPx;
     private float darkAmount;
+    private boolean animationAllowed = true;
     private boolean animating;
     private long startUptimeMs = SystemClock.uptimeMillis();
 
@@ -286,7 +289,7 @@ final class DiyNowBarAuraView extends View {
                         return;
                     }
                     invalidate();
-                    postOnAnimation(this);
+                    postOnAnimationDelayed(this, FRAME_INTERVAL_MS);
                 }
             };
 
@@ -299,12 +302,23 @@ final class DiyNowBarAuraView extends View {
     }
 
     void configure(int effectMode, int primaryColor, int secondaryColor, float radiusPx, float outerInsetPx) {
+        float clampedRadius = Math.max(0f, radiusPx);
+        float clampedInset = Math.max(0f, outerInsetPx);
         boolean modeChanged = this.mode != effectMode;
+        if (!modeChanged
+                && shader != null
+                && this.color1 == primaryColor
+                && this.color2 == secondaryColor
+                && Math.abs(this.cornerRadiusPx - clampedRadius) < 0.5f
+                && Math.abs(this.insetPx - clampedInset) < 0.5f) {
+            syncAnimationState();
+            return;
+        }
         this.mode = effectMode;
         this.color1 = primaryColor;
         this.color2 = secondaryColor;
-        this.cornerRadiusPx = Math.max(0f, radiusPx);
-        this.insetPx = Math.max(0f, outerInsetPx);
+        this.cornerRadiusPx = clampedRadius;
+        this.insetPx = clampedInset;
         if (modeChanged || shader == null) {
             originalOuterGlow = null;
             shader = buildShader(effectMode);
@@ -312,6 +326,7 @@ final class DiyNowBarAuraView extends View {
             setRenderEffect(originalOuterGlow == null ? null : originalOuterGlow.blur());
             startUptimeMs = SystemClock.uptimeMillis();
         }
+        setAlpha(computeOpacity(darkAmount));
         setVisibility(shader == null ? GONE : VISIBLE);
         syncAnimationState();
         invalidate();
@@ -325,10 +340,23 @@ final class DiyNowBarAuraView extends View {
 
     void setDarkAmount(float amount) {
         float clamped = Math.max(0f, Math.min(1f, amount));
-        if (Math.abs(this.darkAmount - clamped) < 0.01f) return;
+        if (Math.abs(this.darkAmount - clamped) < 0.005f) return;
         this.darkAmount = clamped;
+        float opacity = computeOpacity(clamped);
+        if (Math.abs(getAlpha() - opacity) >= 0.005f) {
+            setAlpha(opacity);
+        }
         syncAnimationState();
-        invalidate();
+    }
+
+    void setAnimationAllowed(boolean allowed) {
+        if (this.animationAllowed == allowed) return;
+        this.animationAllowed = allowed;
+        syncAnimationState();
+    }
+
+    private static float computeOpacity(float dark) {
+        return Math.max(0f, 1f - dark * 3.2f);
     }
 
     private RuntimeShader buildShader(int effectMode) {
@@ -354,11 +382,12 @@ final class DiyNowBarAuraView extends View {
     }
 
     private boolean shouldAnimate() {
-        return shader != null
+        return animationAllowed
+                && shader != null
                 && isAttachedToWindow()
                 && isShown()
                 && getWindowVisibility() == VISIBLE
-                && darkAmount < 0.25f;
+                && darkAmount < 0.05f;
     }
 
     private void syncAnimationState() {
@@ -400,24 +429,22 @@ final class DiyNowBarAuraView extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (shader == null) return;
+        if (shader == null || getAlpha() <= 0.01f) return;
         int w = getWidth();
         int h = getHeight();
         if (w <= 0 || h <= 0) return;
-        float opacity = Math.max(0f, 1f - darkAmount * 3.2f);
-        if (opacity <= 0.01f) return;
         float elapsedSec = (SystemClock.uptimeMillis() - startUptimeMs) / 1000f;
         try {
             if (originalOuterGlow != null) {
                 originalOuterGlow.draw(canvas, paint, w, h, elapsedSec, cornerRadiusPx,
-                        insetPx, color1, color2, opacity,
+                        insetPx, color1, color2, 1f,
                         getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE);
                 return;
             }
             shader.setFloatUniform("uRes", w, h);
             shader.setFloatUniform("uTime", elapsedSec);
             shader.setFloatUniform("uRadius", cornerRadiusPx);
-            shader.setFloatUniform("uOpacity", opacity);
+            shader.setFloatUniform("uOpacity", 1f);
             shader.setFloatUniform(
                     "uColor1",
                     Color.red(color1) / 255f,

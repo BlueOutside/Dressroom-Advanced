@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.InputType;
@@ -14,10 +15,13 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
+import android.widget.CheckedTextView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ListView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -30,6 +34,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 
 /** App/URL selection UI. The activity retains worker lifetime and card-edit ownership. */
 final class StudioActionPicker {
@@ -69,6 +74,144 @@ final class StudioActionPicker {
                         })
                 .setNegativeButton(str(R.string.common_cancel), null)
                 .show();
+    }
+
+    void showShellCommand(String existing, Consumer<String> onOk) {
+        EditText edit =
+                ui.rawInput(
+                        str(R.string.nowbar_shell_command_hint),
+                        existing,
+                        240,
+                        false,
+                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                        null);
+        edit.setTypeface(Typeface.MONOSPACE);
+        FrameLayout wrap = new FrameLayout(activity);
+        wrap.setPadding(ui.dp(22), ui.dp(12), ui.dp(22), 0);
+        wrap.addView(edit);
+        new AlertDialog.Builder(activity)
+                .setTitle(str(R.string.nowbar_shell_command_title))
+                .setView(wrap)
+                .setPositiveButton(
+                        str(R.string.common_save),
+                        (d, which) -> {
+                            String v = edit.getText().toString().trim();
+                            if (!v.isEmpty()) onOk.accept(v);
+                        })
+                .setNegativeButton(str(R.string.common_cancel), null)
+                .show();
+    }
+
+    void showSingleChoiceWithDisabled(
+            String title,
+            String[] labels,
+            boolean[] enabledFlags,
+            int checkedIndex,
+            IntConsumer onPick,
+            Runnable onDisabledTap) {
+        ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(
+                        activity, android.R.layout.simple_list_item_single_choice, labels) {
+                    @Override
+                    public boolean isEnabled(int position) {
+                        return enabledFlags == null
+                                || position < 0
+                                || position >= enabledFlags.length
+                                || enabledFlags[position];
+                    }
+
+                    @Override
+                    public View getView(int position, View convertView, ViewGroup parent) {
+                        View v = super.getView(position, convertView, parent);
+                        boolean enabled = isEnabled(position);
+                        if (v instanceof CheckedTextView ctv) {
+                            ctv.setChecked(position == checkedIndex);
+                        }
+                        v.setAlpha(enabled ? 1f : 0.42f);
+                        return v;
+                    }
+                };
+        AlertDialog dialog =
+                new AlertDialog.Builder(activity)
+                        .setTitle(title)
+                        .setSingleChoiceItems(adapter, checkedIndex, null)
+                        .setNegativeButton(str(R.string.common_cancel), null)
+                        .create();
+        dialog.setOnShowListener(
+                d -> {
+                    ListView lv = dialog.getListView();
+                    if (lv == null) return;
+                    lv.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+                    if (checkedIndex >= 0 && checkedIndex < labels.length) {
+                        lv.setItemChecked(checkedIndex, true);
+                    }
+                    lv.setOnItemClickListener(
+                            (parent, view, position, id) -> {
+                                boolean enabled =
+                                        enabledFlags == null
+                                                || position < 0
+                                                || position >= enabledFlags.length
+                                                || enabledFlags[position];
+                                if (!enabled) {
+                                    if (checkedIndex >= 0 && checkedIndex < labels.length) {
+                                        lv.setItemChecked(checkedIndex, true);
+                                    }
+                                    if (onDisabledTap != null) onDisabledTap.run();
+                                    return;
+                                }
+                                dialog.dismiss();
+                                if (onPick != null) onPick.accept(position);
+                            });
+                });
+        dialog.show();
+    }
+
+    void showChoiceListWithDisabled(
+            String title,
+            String[] labels,
+            boolean[] enabledFlags,
+            IntConsumer onPick,
+            Runnable onDisabledTap) {
+        ArrayAdapter<String> adapter =
+                new ArrayAdapter<>(activity, android.R.layout.select_dialog_item, labels) {
+                    @Override
+                    public View getView(int position, View convertView, ViewGroup parent) {
+                        View v = super.getView(position, convertView, parent);
+                        boolean enabled =
+                                enabledFlags == null
+                                        || position < 0
+                                        || position >= enabledFlags.length
+                                        || enabledFlags[position];
+                        v.setAlpha(enabled ? 1f : 0.42f);
+                        return v;
+                    }
+                };
+        AlertDialog dialog =
+                new AlertDialog.Builder(activity)
+                        .setTitle(title)
+                        .setAdapter(adapter, null)
+                        .setNegativeButton(str(R.string.common_cancel), null)
+                        .create();
+        dialog.setOnShowListener(
+                d -> {
+                    ListView lv = dialog.getListView();
+                    if (lv == null) return;
+                    lv.setOnItemClickListener(
+                            (parent, view, position, id) -> {
+                                boolean enabled =
+                                        enabledFlags == null
+                                                || position < 0
+                                                || position >= enabledFlags.length
+                                                || enabledFlags[position];
+                                if (!enabled) {
+                                    if (onDisabledTap != null) onDisabledTap.run();
+                                    return;
+                                }
+                                dialog.dismiss();
+                                if (onPick != null) onPick.accept(position);
+                            });
+                });
+        dialog.show();
     }
 
     void showApps(Consumer<AppEntry> onSelect) {

@@ -29,6 +29,9 @@ final class DiyNowBarStore {
     static final String METHOD_READ_LIVE_STACK = "readLiveNowBarStack";
     static final String METHOD_READ_LABS = "readNowBarLabs";
     static final String METHOD_COMMIT_LABS = "commitNowBarLabs";
+    static final String METHOD_ROOT_STATUS = "readDiyRootStatus";
+    static final String METHOD_ROOT_TELEMETRY = "readDiyRootTelemetry";
+    static final String METHOD_ROOT_CONTROL = "execDiyRootControl";
     private static final String PREFS = "committed_diy_nowbar_cards";
     private static final String KEY_CARDS = "cards_json";
     private static final String KEY_CONFIGURED = "configured";
@@ -156,6 +159,86 @@ final class DiyNowBarStore {
         }
     }
 
+    static Bundle readRootStatus(Context context, boolean forceCheck) {
+        if (context == null) return Bundle.EMPTY;
+        try {
+            Bundle arg = new Bundle();
+            arg.putBoolean("force", forceCheck);
+            Bundle result =
+                    context.getContentResolver()
+                            .call(SettingsProvider.URI, METHOD_ROOT_STATUS, null, arg);
+            return result == null ? Bundle.EMPTY : result;
+        } catch (RuntimeException error) {
+            return Bundle.EMPTY;
+        }
+    }
+
+    static Bundle readRootTelemetry(Context context, boolean includeHealth) {
+        if (context == null) return Bundle.EMPTY;
+        try {
+            Bundle arg = new Bundle();
+            arg.putBoolean("includeHealth", includeHealth);
+            Bundle result =
+                    context.getContentResolver()
+                            .call(SettingsProvider.URI, METHOD_ROOT_TELEMETRY, null, arg);
+            return result == null ? Bundle.EMPTY : result;
+        } catch (RuntimeException error) {
+            return Bundle.EMPTY;
+        }
+    }
+
+    static Bundle executeRootControl(
+            Context context, String op, boolean enable, String command) {
+        if (context == null || op == null || op.isEmpty()) return Bundle.EMPTY;
+        try {
+            Bundle payload = new Bundle();
+            payload.putString("op", op);
+            payload.putBoolean("enable", enable);
+            if (command != null && !command.isEmpty()) {
+                payload.putString("command", command);
+            }
+            Bundle result =
+                    context.getContentResolver()
+                            .call(SettingsProvider.URI, METHOD_ROOT_CONTROL, null, payload);
+            return result == null ? Bundle.EMPTY : result;
+        } catch (RuntimeException error) {
+            return Bundle.EMPTY;
+        }
+    }
+
+    static boolean isRootFeaturesEnabledLocal(Context context) {
+        if (context == null) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        return labsFromJson(prefs.getString(KEY_LABS, "")).rootFeaturesEnabled;
+    }
+
+    static boolean isAuthorizedShellCommandLocal(Context context, String command) {
+        if (context == null || command == null) return false;
+        String trimmed = command.trim();
+        if (trimmed.isEmpty()) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
+        List<DiyNowBarCard> cards = fromJson(prefs.getString(KEY_CARDS, "[]"));
+        for (DiyNowBarCard card : cards) {
+            if (card == null || !card.enabled) continue;
+            if (card.quickAction == DiyNowBarCard.ACTION_ROOT_SHELL
+                    && trimmed.equals(card.quickActionTarget.trim())) {
+                return true;
+            }
+            if (card.tapAction == DiyNowBarCard.ACTION_ROOT_SHELL
+                    && trimmed.equals(card.tapActionTarget.trim())) {
+                return true;
+            }
+            for (DiyNowBarCard.ShortcutSlot slot : card.shortcuts) {
+                if (slot != null
+                        && slot.action == DiyNowBarCard.ACTION_ROOT_SHELL
+                        && trimmed.equals(slot.target.trim())) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     /** Called inside SettingsProvider's own process. */
     static Bundle handleProviderCall(Context context, String method, Bundle extras) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, 0);
@@ -251,6 +334,9 @@ final class DiyNowBarStore {
             DiyNowBarLabs next = labsFromJson(raw);
             next.revision = Math.max(existing.revision + 1L, System.currentTimeMillis());
             boolean ok = prefs.edit().putString(KEY_LABS, labsToJson(next)).commit();
+            if (existing.rootFeaturesEnabled && !next.rootFeaturesEnabled) {
+                DiyNowBarRoot.shutdownShell();
+            }
             if (ok) context.getContentResolver().notifyChange(SettingsProvider.URI, null);
             Bundle out = new Bundle();
             out.putBoolean("saved", ok);
@@ -342,7 +428,7 @@ final class DiyNowBarStore {
     static String toJson(List<DiyNowBarCard> cards) {
         JSONArray array = new JSONArray();
         if (cards != null) {
-            int limit = Math.min(cards.size(), DiyNowBarCard.MAX_CARDS);
+            int limit = Math.min(cards.size(), DiyNowBarCard.MAX_CARDS_SAFETY);
             for (int i = 0; i < limit; i++) {
                 DiyNowBarCard card = cards.get(i);
                 if (card == null) continue;
@@ -361,7 +447,7 @@ final class DiyNowBarStore {
         if (raw == null || raw.isEmpty()) return out;
         try {
             JSONArray array = new JSONArray(raw);
-            int limit = Math.min(array.length(), DiyNowBarCard.MAX_CARDS);
+            int limit = Math.min(array.length(), DiyNowBarCard.MAX_CARDS_SAFETY);
             for (int i = 0; i < limit; i++) {
                 JSONObject obj = array.optJSONObject(i);
                 if (obj != null) out.add(cardFromJson(obj));
@@ -412,6 +498,8 @@ final class DiyNowBarStore {
         j.put("statsMask", c.statsMask);
         j.put("statsPrimary", c.statsPrimary);
         j.put("statsFormat", c.statsFormat);
+        j.put("statsRefreshSec", c.statsRefreshSec);
+        j.put("controlsMask", c.controlsMask);
 
         JSONArray checkArr = new JSONArray();
         for (DiyNowBarCard.CheckItem item : c.checklist) {
@@ -475,6 +563,8 @@ final class DiyNowBarStore {
         c.statsMask = j.optInt("statsMask", DiyNowBarCard.STAT_BATTERY | DiyNowBarCard.STAT_RAM);
         c.statsPrimary = j.optInt("statsPrimary", DiyNowBarCard.STAT_BATTERY);
         c.statsFormat = j.optString("statsFormat", "");
+        c.statsRefreshSec = j.optInt("statsRefreshSec", 3);
+        c.controlsMask = j.optInt("controlsMask", DiyNowBarCard.CONTROL_DEFAULT);
 
         JSONArray checkArr = j.optJSONArray("checklist");
         if (checkArr != null) {
@@ -598,6 +688,7 @@ final class DiyNowBarStore {
             j.put("unlockNaverSports", c.unlockNaverSports);
             j.put("geminiCommuteRecap", c.geminiCommuteRecap);
             j.put("budsInMusicCard", c.budsInMusicCard);
+            j.put("rootFeaturesEnabled", c.rootFeaturesEnabled);
             j.put("globalCardShader", c.globalCardShader);
             j.put("globalColor1", c.globalColor1);
             j.put("globalColor2", c.globalColor2);
@@ -622,6 +713,7 @@ final class DiyNowBarStore {
             c.unlockNaverSports = j.optBoolean("unlockNaverSports", false);
             c.geminiCommuteRecap = j.optBoolean("geminiCommuteRecap", false);
             c.budsInMusicCard = j.optBoolean("budsInMusicCard", false);
+            c.rootFeaturesEnabled = j.optBoolean("rootFeaturesEnabled", false);
             c.globalCardShader = j.optInt("globalCardShader", DiyNowBarCard.EFFECT_NONE);
             c.globalColor1 = j.optInt("globalColor1", 0xFF4E8CFF);
             c.globalColor2 = j.optInt("globalColor2", 0xFFA86BFF);

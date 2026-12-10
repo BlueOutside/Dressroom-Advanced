@@ -36,6 +36,7 @@ final class DiyNowBarLabs {
     boolean unlockNaverSports;
     boolean geminiCommuteRecap;
     boolean budsInMusicCard;
+    boolean rootFeaturesEnabled;
     int globalCardShader = DiyNowBarCard.EFFECT_NONE;
     int globalColor1 = 0xFF4E8CFF;
     int globalColor2 = 0xFFA86BFF;
@@ -53,6 +54,7 @@ final class DiyNowBarLabs {
         c.unlockNaverSports = unlockNaverSports;
         c.geminiCommuteRecap = geminiCommuteRecap;
         c.budsInMusicCard = budsInMusicCard;
+        c.rootFeaturesEnabled = rootFeaturesEnabled;
         c.globalCardShader = globalCardShader;
         c.globalColor1 = globalColor1;
         c.globalColor2 = globalColor2;
@@ -85,6 +87,7 @@ final class DiyNowBarLabs {
                 && unlockNaverSports == other.unlockNaverSports
                 && geminiCommuteRecap == other.geminiCommuteRecap
                 && budsInMusicCard == other.budsInMusicCard
+                && rootFeaturesEnabled == other.rootFeaturesEnabled
                 && globalCardShader == other.globalCardShader
                 && globalColor1 == other.globalColor1
                 && globalColor2 == other.globalColor2

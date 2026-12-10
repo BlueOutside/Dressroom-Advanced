@@ -244,6 +244,23 @@ public final class SettingsProvider extends ContentProvider {
             checkDiyMutator();
             return DiyNowBarStore.handleProviderCall(getContext(), method, extras);
         }
+        if (DiyNowBarStore.METHOD_ROOT_STATUS.equals(method)) {
+            boolean force = extras != null && extras.getBoolean("force", false);
+            if (force && Binder.getCallingUid() != android.os.Process.myUid()) {
+                throw new SecurityException("Only module UI may trigger root check");
+            }
+            checkCaller(false);
+            return DiyNowBarRoot.checkStatusLocal(force);
+        }
+        if (DiyNowBarStore.METHOD_ROOT_TELEMETRY.equals(method)) {
+            checkDiyMutator();
+            boolean includeHealth = extras != null && extras.getBoolean("includeHealth", false);
+            return DiyNowBarRoot.readTelemetryLocal(getContext(), includeHealth);
+        }
+        if (DiyNowBarStore.METHOD_ROOT_CONTROL.equals(method)) {
+            checkDiyMutator();
+            return DiyNowBarRoot.executeControlLocal(getContext(), Binder.getCallingUid(), extras);
+        }
         boolean write =
                 "commit".equals(method)
                         || "commitWidgets".equals(method)

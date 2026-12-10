@@ -3,6 +3,8 @@ package dev.denver.dressroomadvanced;
 import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -12,18 +14,16 @@ import android.graphics.Color;
 import android.graphics.drawable.Icon;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
-import android.os.BatteryManager;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
-import android.os.StatFs;
 import android.os.SystemClock;
+import android.provider.Settings;
+import android.view.Display;
 import android.view.View;
 import android.widget.RemoteViews;
 
@@ -36,6 +36,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Publishes active DIY Now Bar cards into Samsung's FaceWidgetNotificationControllerWrapper
@@ -152,6 +154,13 @@ final class DiyNowBarPublisher {
     }
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ExecutorService SYNC_IO =
+            Executors.newSingleThreadExecutor(
+                    r -> {
+                        Thread t = new Thread(r, "Dressroom-nowbar-pub");
+                        t.setDaemon(true);
+                        return t;
+                    });
     private static final Map<String, Object> publishedItems = new LinkedHashMap<>();
     private static final Map<String, String> publishedSignatures = new LinkedHashMap<>();
 
@@ -160,8 +169,13 @@ final class DiyNowBarPublisher {
     private static ClassLoader hostLoader;
     private static boolean receiversBound;
     private static boolean torchOn;
-    private static boolean needsPeriodicTick;
-    private static boolean hasStatsCard;
+    private static volatile boolean needsPeriodicTick;
+    private static volatile boolean hasStatsCard;
+    private static volatile boolean storeLoaded;
+    private static List<DiyNowBarCard> cachedCards = Collections.emptyList();
+    private static DiyNowBarLabs cachedLabs = new DiyNowBarLabs();
+
+    private static final long SCREEN_ON_SYNC_DELAY_MS = 750L;
 
     private static final Runnable liveTick =
             new Runnable() {
@@ -170,11 +184,13 @@ final class DiyNowBarPublisher {
                     if (!needsPeriodicTick || appContext == null) return;
                     PowerManager pm = appContext.getSystemService(PowerManager.class);
                     if (pm != null && pm.isInteractive()) {
-                        syncInternal(false);
+                        scheduleSync(false, false);
                         MAIN.postDelayed(this, LIVE_TICK_MS);
                     }
                 }
             };
+
+    private static final Runnable batterySyncRunnable = () -> scheduleSync(false, false);
 
     private DiyNowBarPublisher() {}
 
@@ -185,6 +201,7 @@ final class DiyNowBarPublisher {
     static synchronized void resetHost() {
         publishedItems.clear();
         publishedSignatures.clear();
+        storeLoaded = false;
     }
 
     static void sync(Object host, Context context, ClassLoader loader) {
@@ -195,7 +212,11 @@ final class DiyNowBarPublisher {
             hostLoader = loader;
             ensureReceivers(appContext);
         }
-        syncInternal(false);
+        scheduleSync(false, true);
+    }
+
+    private static void scheduleSync(boolean force, boolean reloadStore) {
+        SYNC_IO.execute(() -> syncInternal(force, reloadStore));
     }
 
     /**
@@ -238,6 +259,7 @@ final class DiyNowBarPublisher {
                 Context.RECEIVER_NOT_EXPORTED);
 
         IntentFilter sysFilter = new IntentFilter();
+        sysFilter.addAction(Intent.ACTION_SCREEN_OFF);
         sysFilter.addAction(Intent.ACTION_SCREEN_ON);
         sysFilter.addAction(Intent.ACTION_BATTERY_CHANGED);
         ctx.registerReceiver(
@@ -245,13 +267,24 @@ final class DiyNowBarPublisher {
                     @Override
                     public void onReceive(Context c, Intent intent) {
                         String action = intent == null ? "" : intent.getAction();
-                        if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                        if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                            MAIN.removeCallbacks(liveTick);
+                            MAIN.removeCallbacks(batterySyncRunnable);
+                        } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                            DiyNowBarTelemetry.invalidateNetwork();
                             if (needsPeriodicTick) {
                                 MAIN.removeCallbacks(liveTick);
-                                MAIN.post(liveTick);
+                                MAIN.postDelayed(liveTick, SCREEN_ON_SYNC_DELAY_MS);
                             }
-                        } else if (Intent.ACTION_BATTERY_CHANGED.equals(action) && hasStatsCard) {
-                            MAIN.post(() -> syncInternal(false));
+                        } else if (Intent.ACTION_BATTERY_CHANGED.equals(action)) {
+                            DiyNowBarTelemetry.updateBatteryFromIntent(intent);
+                            if (hasStatsCard) {
+                                PowerManager pm = c.getSystemService(PowerManager.class);
+                                if (pm == null || pm.isInteractive()) {
+                                    MAIN.removeCallbacks(batterySyncRunnable);
+                                    MAIN.postDelayed(batterySyncRunnable, 2000L);
+                                }
+                            }
                         }
                     }
                 },
@@ -268,10 +301,87 @@ final class DiyNowBarPublisher {
             toggleFlashlight(context);
             return;
         }
-        if (cardId != null && !cardId.isEmpty() && op != null && !op.isEmpty()) {
-            boolean changed = DiyNowBarStore.mutate(context, cardId, op, index);
-            if (changed) MAIN.post(() -> syncInternal(true));
+        if (op != null && op.startsWith("root_")) {
+            String cmd = intent.getStringExtra("command");
+            SYNC_IO.execute(() -> handleRootAction(context, op, cmd));
+            return;
         }
+        if (cardId != null && !cardId.isEmpty() && op != null && !op.isEmpty()) {
+            SYNC_IO.execute(
+                    () -> {
+                        boolean changed = DiyNowBarStore.mutate(context, cardId, op, index);
+                        if (changed) syncInternal(true, true);
+                    });
+        }
+    }
+
+    private static void handleRootAction(Context ctx, String op, String command) {
+        if (ctx == null || op == null) return;
+        switch (op) {
+            case "root_shell" -> DiyNowBarStore.executeRootControl(ctx, "shell", true, command);
+            case "root_wifi" ->
+                    DiyNowBarStore.executeRootControl(ctx, "wifi", !isWifiEnabled(ctx), null);
+            case "root_data" ->
+                    DiyNowBarStore.executeRootControl(ctx, "data", !isMobileDataEnabled(ctx), null);
+            case "root_bt" ->
+                    DiyNowBarStore.executeRootControl(
+                            ctx, "bluetooth", !isBluetoothEnabled(ctx), null);
+            case "root_power_saver" ->
+                    DiyNowBarStore.executeRootControl(
+                            ctx, "power_saver", !isPowerSaverEnabled(ctx), null);
+            case "root_refresh_rate" ->
+                    DiyNowBarStore.executeRootControl(
+                            ctx, "refresh_rate", !isHighRefreshRate(ctx), null);
+            default -> {}
+        }
+    }
+
+    private static boolean isWifiEnabled(Context ctx) {
+        try {
+            WifiManager wm = ctx.getSystemService(WifiManager.class);
+            if (wm != null) return wm.isWifiEnabled();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isMobileDataEnabled(Context ctx) {
+        try {
+            return Settings.Global.getInt(ctx.getContentResolver(), "mobile_data", 1) == 1;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isBluetoothEnabled(Context ctx) {
+        try {
+            BluetoothManager bm = ctx.getSystemService(BluetoothManager.class);
+            BluetoothAdapter adapter = bm == null ? null : bm.getAdapter();
+            if (adapter != null) return adapter.isEnabled();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isPowerSaverEnabled(Context ctx) {
+        try {
+            PowerManager pm = ctx.getSystemService(PowerManager.class);
+            if (pm != null) return pm.isPowerSaveMode();
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static boolean isHighRefreshRate(Context ctx) {
+        try {
+            DisplayManager dm = ctx.getSystemService(DisplayManager.class);
+            if (dm != null) {
+                Display d = dm.getDisplay(Display.DEFAULT_DISPLAY);
+                if (d != null) return d.getRefreshRate() >= 90f;
+            }
+        } catch (Throwable ignored) {
+        }
+        return true;
     }
 
     private static void toggleFlashlight(Context context) {
@@ -294,16 +404,35 @@ final class DiyNowBarPublisher {
         }
     }
 
-    private static synchronized void syncInternal(boolean force) {
-        Object host = hostRef.get();
-        Context ctx = appContext;
-        ClassLoader loader = hostLoader;
+    private static void syncInternal(boolean force, boolean reloadStore) {
+        final Object host;
+        final Context ctx;
+        final ClassLoader loader;
+        synchronized (DiyNowBarPublisher.class) {
+            host = hostRef.get();
+            ctx = appContext;
+            loader = hostLoader;
+        }
         if (host == null || ctx == null || loader == null) return;
         try {
-            List<DiyNowBarCard> allCards = DiyNowBarStore.read(ctx);
+            List<DiyNowBarCard> allCards;
+            DiyNowBarLabs labs;
+            synchronized (DiyNowBarPublisher.class) {
+                if (reloadStore || !storeLoaded) {
+                    cachedCards = DiyNowBarStore.read(ctx);
+                    cachedLabs = DiyNowBarStore.readLabs(ctx);
+                    storeLoaded = true;
+                }
+                allCards = new ArrayList<>(cachedCards);
+                labs = cachedLabs;
+            }
+
+            boolean rootEnabled = labs != null && labs.rootFeaturesEnabled;
             List<DiyNowBarCard> active = new ArrayList<>();
             boolean wantsTick = false;
             boolean statsPresent = false;
+            int combinedStatsMask = 0;
+            boolean rootTemplateUsed = false;
             long now = System.currentTimeMillis();
             for (DiyNowBarCard card : allCards) {
                 if (card == null || !card.enabled) continue;
@@ -312,8 +441,11 @@ final class DiyNowBarPublisher {
                 if (card.type == DiyNowBarCard.TYPE_STATS) {
                     wantsTick = true;
                     statsPresent = true;
-                } else if (card.type == DiyNowBarCard.TYPE_CONTROLS) {
-                    wantsTick = true;
+                    combinedStatsMask |= card.statsMask;
+                    if (DiyNowBarCard.templateUsesRootTokens(card.statsFormat)
+                            || DiyNowBarCard.templateUsesRootTokens(card.subtitle)) {
+                        rootTemplateUsed = true;
+                    }
                 } else if (card.type == DiyNowBarCard.TYPE_TIMER
                         && card.timerMode == DiyNowBarCard.TIMER_COUNTDOWN
                         && !card.useLiveChronometer(now)) {
@@ -325,53 +457,105 @@ final class DiyNowBarPublisher {
             MAIN.removeCallbacks(liveTick);
             if (wantsTick) MAIN.postDelayed(liveTick, LIVE_TICK_MS);
 
-            StatsSnapshot stats = statsPresent ? collectStats(ctx) : null;
-            if (stats != null) DiyNowBarLiveViews.recordTelemetrySample(stats);
-            Set<String> keepIds = new LinkedHashSet<>();
+            int requestMask =
+                    rootTemplateUsed
+                            ? (combinedStatsMask | DiyNowBarCard.STAT_ROOT_ALL)
+                            : combinedStatsMask;
+            StatsSnapshot stats =
+                    statsPresent
+                            ? DiyNowBarTelemetry.collect(ctx, requestMask, rootEnabled)
+                            : null;
             Class<?> itemClass =
                     Class.forName(
                             "com.android.systemui.plugins.keyguardstatusview.NowBarItem",
                             false,
                             loader);
 
+            Map<String, String> snapshotSigs;
+            Set<String> existingIds;
+            synchronized (DiyNowBarPublisher.class) {
+                snapshotSigs = new LinkedHashMap<>(publishedSignatures);
+                existingIds = new LinkedHashSet<>(publishedItems.keySet());
+            }
+
+            Set<String> keepIds = new LinkedHashSet<>();
+            List<Object[]> updates = new ArrayList<>();
             for (DiyNowBarCard card : active) {
                 keepIds.add(card.id);
-                String sig = buildSignature(card, stats, now);
-                if (!force && sig.equals(publishedSignatures.get(card.id))) continue;
-                Object item = buildNowBarItem(ctx, itemClass, card, stats, now);
-                Object previous = publishedItems.get(card.id);
-                publishedItems.put(card.id, item);
-                try {
-                    Reflect.call(host, "updateItem", item);
-                    publishedSignatures.put(card.id, sig);
-                } catch (ReflectiveOperationException | RuntimeException error) {
-                    if (previous != null) publishedItems.put(card.id, previous);
-                    else publishedItems.remove(card.id);
-                    throw error;
-                }
+                String sig = buildSignature(card, stats, now, rootEnabled);
+                if (!force && sig.equals(snapshotSigs.get(card.id))) continue;
+                Object item = buildNowBarItem(ctx, itemClass, card, stats, now, rootEnabled);
+                updates.add(new Object[] {card.id, item, sig});
             }
 
             List<String> stale = new ArrayList<>();
-            for (String existingId : publishedItems.keySet()) {
+            for (String existingId : existingIds) {
                 if (!keepIds.contains(existingId)) stale.add(existingId);
             }
-            for (String id : stale) {
-                Object old = publishedItems.remove(id);
-                publishedSignatures.remove(id);
-                if (old != null) {
-                    try {
-                        Reflect.call(host, "removeItem", old);
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
+
+            if (updates.isEmpty() && stale.isEmpty()) return;
+
+            MAIN.post(
+                    () -> {
+                        synchronized (DiyNowBarPublisher.class) {
+                            if (host != hostRef.get()) return;
+                            for (Object[] upd : updates) {
+                                String id = (String) upd[0];
+                                Object item = upd[1];
+                                String sig = (String) upd[2];
+                                Object prev = publishedItems.get(id);
+                                publishedItems.put(id, item);
+                                try {
+                                    Reflect.call(host, "updateItem", item);
+                                    publishedSignatures.put(id, sig);
+                                } catch (ReflectiveOperationException | RuntimeException err) {
+                                    if (prev != null) publishedItems.put(id, prev);
+                                    else publishedItems.remove(id);
+                                    android.util.Log.w(
+                                            DressroomModule.TAG,
+                                            "DIY Now Bar updateItem failed",
+                                            err);
+                                }
+                            }
+                            for (String id : stale) {
+                                Object old = publishedItems.remove(id);
+                                publishedSignatures.remove(id);
+                                if (old != null) {
+                                    try {
+                                        Reflect.call(host, "removeItem", old);
+                                    } catch (Throwable ignored) {
+                                    }
+                                }
+                            }
+                        }
+                    });
         } catch (Throwable error) {
             android.util.Log.w(DressroomModule.TAG, "DIY Now Bar sync unavailable", error);
         }
     }
 
+    private static String resolveDisplayAppName(Context ctx) {
+        if (ctx != null) {
+            try {
+                android.content.pm.PackageManager pm = ctx.getPackageManager();
+                if (pm != null) {
+                    android.content.pm.ApplicationInfo ai =
+                            pm.getApplicationInfo(DiyNowBarCard.PACKAGE_ID, 0);
+                    return DiyNowBarCard.normalizeDisplayAppName(pm.getApplicationLabel(ai));
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return DiyNowBarCard.DISPLAY_APP_NAME;
+    }
+
     private static Object buildNowBarItem(
-            Context ctx, Class<?> itemClass, DiyNowBarCard card, StatsSnapshot stats, long now)
+            Context ctx,
+            Class<?> itemClass,
+            DiyNowBarCard card,
+            StatsSnapshot stats,
+            long now,
+            boolean rootEnabled)
             throws ReflectiveOperationException {
         Object item = itemClass.getConstructor().newInstance();
         int userId = android.os.Process.myUid() / 100000;
@@ -382,7 +566,7 @@ final class DiyNowBarPublisher {
 
         Reflect.call(item, "setNotiID", card.notiKey());
         Reflect.call(item, "setNowBarKey", card.nowBarKey());
-        Reflect.call(item, "setNowBarPackage", DiyNowBarCard.PACKAGE_ID);
+        Reflect.call(item, "setNowBarPackage", resolveDisplayAppName(ctx));
         Reflect.call(item, "setNowBarViewStyle", 0); // UNDEFINED -> NowBarOngoingCardView
         Reflect.call(item, "setUserId", userId);
         Reflect.call(item, "setCardIcon", icon);
@@ -396,6 +580,7 @@ final class DiyNowBarPublisher {
 
         Bundle extra = new Bundle();
         extra.putInt("nowbar_key_screen_type", 3);
+        extra.putString("nowbar_key_actual_package_name", DiyNowBarCard.PACKAGE_ID);
         if (card.iconShape == DiyNowBarCard.SHAPE_SQUIRCLE) {
             extra.putString("nowbar_key_nowbar_icon_type", "squircle");
         }
@@ -442,6 +627,9 @@ final class DiyNowBarPublisher {
         extra.putBoolean(DiyNowBarCard.EXTRA_FULLSCREEN, useFullscreen);
         extra.putInt(DiyNowBarCard.EXTRA_STATS_MASK, card.statsMask);
         extra.putInt(DiyNowBarCard.EXTRA_STATS_PRIMARY, card.statsPrimary);
+        extra.putInt(DiyNowBarCard.EXTRA_STATS_REFRESH_SEC, card.statsRefreshSec);
+        extra.putInt(DiyNowBarCard.EXTRA_CONTROLS_MASK, card.controlsMask);
+        extra.putBoolean(DiyNowBarCard.EXTRA_ROOT_ENABLED, rootEnabled);
         extra.putString(DiyNowBarCard.EXTRA_CARD_TITLE, card.title);
         extra.putString(DiyNowBarCard.EXTRA_CARD_SUBTITLE, card.subtitle);
 
@@ -495,7 +683,7 @@ final class DiyNowBarPublisher {
 
         // Expanded RemoteViews
         if (card.expandable && res != null && res.layoutExpand != 0) {
-            RemoteViews expandRv = buildExpandedRemoteViews(ctx, res, card, stats, now);
+            RemoteViews expandRv = buildExpandedRemoteViews(ctx, res, card, stats, now, rootEnabled);
             Reflect.call(item, "setOngoingExpandView", expandRv);
         }
 
@@ -504,7 +692,12 @@ final class DiyNowBarPublisher {
     }
 
     private static RemoteViews buildExpandedRemoteViews(
-            Context ctx, DiyRes res, DiyNowBarCard card, StatsSnapshot stats, long now) {
+            Context ctx,
+            DiyRes res,
+            DiyNowBarCard card,
+            StatsSnapshot stats,
+            long now,
+            boolean rootEnabled) {
         RemoteViews rv = new RemoteViews(DiyNowBarCard.PACKAGE_ID, res.layoutExpand);
         rv.setImageViewBitmap(res.idExpandIcon, DiyNowBarIcons.renderBadgeBitmap(ctx, card, 108));
         rv.setTextViewText(res.idExpandTitle, card.title);
@@ -534,7 +727,7 @@ final class DiyNowBarPublisher {
             case DiyNowBarCard.TYPE_CUSTOM -> bindCustomExpanded(ctx, res, rv, card);
             case DiyNowBarCard.TYPE_TIMER -> bindTimerExpanded(ctx, res, rv, card, now);
             case DiyNowBarCard.TYPE_GOAL -> bindGoalExpanded(ctx, res, rv, card);
-            case DiyNowBarCard.TYPE_STATS -> bindStatsExpanded(res, rv, card, stats);
+            case DiyNowBarCard.TYPE_STATS -> bindStatsExpanded(res, rv, card, stats, rootEnabled);
             case DiyNowBarCard.TYPE_LAUNCHER -> bindLauncherExpanded(ctx, res, rv, card);
             case DiyNowBarCard.TYPE_CHECKLIST -> bindChecklistExpanded(ctx, res, rv, card);
             case DiyNowBarCard.TYPE_CONTROLS -> bindControlsExpanded(ctx, res, rv, card);
@@ -671,9 +864,9 @@ final class DiyNowBarPublisher {
     }
 
     private static void bindStatsExpanded(
-            DiyRes res, RemoteViews rv, DiyNowBarCard card, StatsSnapshot stats) {
+            DiyRes res, RemoteViews rv, DiyNowBarCard card, StatsSnapshot stats, boolean rootEnabled) {
         if (stats == null) return;
-        List<Integer> enabled = DiyNowBarCard.enabledStats(card.statsMask);
+        List<Integer> enabled = DiyNowBarCard.enabledStats(card.statsMask, rootEnabled);
         rv.setViewVisibility(res.idStatsGrid, View.VISIBLE);
         rv.setViewVisibility(
                 res.idStatsRow2, enabled.size() > 2 ? View.VISIBLE : View.GONE);
@@ -862,8 +1055,14 @@ final class DiyNowBarPublisher {
         if (pi == null) return null;
         String glyph =
                 switch (card.quickAction) {
-                    case DiyNowBarCard.ACTION_FLASHLIGHT -> "bolt";
+                    case DiyNowBarCard.ACTION_FLASHLIGHT,
+                            DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER -> "bolt";
                     case DiyNowBarCard.ACTION_OPEN_EDITOR -> "edit";
+                    case DiyNowBarCard.ACTION_ROOT_SHELL -> "terminal";
+                    case DiyNowBarCard.ACTION_TOGGLE_WIFI,
+                            DiyNowBarCard.ACTION_TOGGLE_DATA,
+                            DiyNowBarCard.ACTION_TOGGLE_BT -> "wifi";
+                    case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE -> "sliders";
                     default -> "open";
                 };
         boolean auth = !card.ignoreBouncer && card.quickAction != DiyNowBarCard.ACTION_FLASHLIGHT;
@@ -880,13 +1079,22 @@ final class DiyNowBarPublisher {
 
     private static PendingIntent internalBroadcastPi(
             Context ctx, String cardId, String op, int index, int slotCode) {
+        return internalBroadcastPi(ctx, cardId, op, index, slotCode, null);
+    }
+
+    private static PendingIntent internalBroadcastPi(
+            Context ctx, String cardId, String op, int index, int slotCode, String command) {
         Intent intent =
                 new Intent(ACTION_INTERNAL)
                         .setPackage(ctx.getPackageName())
                         .putExtra(EXTRA_CARD_ID, cardId)
                         .putExtra(EXTRA_OP, op)
                         .putExtra(EXTRA_INDEX, index);
-        int reqCode = Math.abs((cardId + ":" + op + ":" + index + ":" + slotCode).hashCode());
+        if (command != null && !command.isEmpty()) {
+            intent.putExtra("command", command);
+        }
+        int reqCode =
+                Math.abs((cardId + ":" + op + ":" + index + ":" + slotCode + ":" + command).hashCode());
         return PendingIntent.getBroadcast(
                 ctx, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -922,6 +1130,21 @@ final class DiyNowBarPublisher {
         return switch (action) {
             case DiyNowBarCard.ACTION_FLASHLIGHT ->
                     internalBroadcastPi(ctx, card.id, "flashlight", -1, slotCode);
+            case DiyNowBarCard.ACTION_ROOT_SHELL -> {
+                if (target == null || target.trim().isEmpty()) yield null;
+                yield internalBroadcastPi(
+                        ctx, card.id, "root_shell", slotCode, slotCode, target.trim());
+            }
+            case DiyNowBarCard.ACTION_TOGGLE_WIFI ->
+                    internalBroadcastPi(ctx, card.id, "root_wifi", slotCode, slotCode);
+            case DiyNowBarCard.ACTION_TOGGLE_DATA ->
+                    internalBroadcastPi(ctx, card.id, "root_data", slotCode, slotCode);
+            case DiyNowBarCard.ACTION_TOGGLE_BT ->
+                    internalBroadcastPi(ctx, card.id, "root_bt", slotCode, slotCode);
+            case DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER ->
+                    internalBroadcastPi(ctx, card.id, "root_power_saver", slotCode, slotCode);
+            case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE ->
+                    internalBroadcastPi(ctx, card.id, "root_refresh_rate", slotCode, slotCode);
             case DiyNowBarCard.ACTION_OPEN_EDITOR -> editCardPendingIntent(ctx, card.id);
             case DiyNowBarCard.ACTION_OPEN_APP -> {
                 if (target == null || target.isEmpty()) yield null;
@@ -949,6 +1172,18 @@ final class DiyNowBarPublisher {
         return switch (action) {
             case DiyNowBarCard.ACTION_FLASHLIGHT ->
                     ModuleStrings.getOrFallback(ctx, R.string.nowbar_short_torch, "Torch");
+            case DiyNowBarCard.ACTION_ROOT_SHELL ->
+                    ModuleStrings.getOrFallback(ctx, R.string.nowbar_short_shell, "Command");
+            case DiyNowBarCard.ACTION_TOGGLE_WIFI ->
+                    ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_wifi, "Wi-Fi");
+            case DiyNowBarCard.ACTION_TOGGLE_DATA ->
+                    ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_data, "Data");
+            case DiyNowBarCard.ACTION_TOGGLE_BT ->
+                    ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_bluetooth, "Bluetooth");
+            case DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER ->
+                    ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_power_saver, "Saver");
+            case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE ->
+                    ModuleStrings.getOrFallback(ctx, R.string.nowbar_control_refresh_rate, "Hz");
             case DiyNowBarCard.ACTION_OPEN_EDITOR ->
                     ModuleStrings.getOrFallback(ctx, R.string.common_edit, "Edit");
             case DiyNowBarCard.ACTION_OPEN_APP -> {
@@ -1070,11 +1305,12 @@ final class DiyNowBarPublisher {
         return elapsedNow + card.countdownRemainingMs(nowEpochMs);
     }
 
-    private static String buildSignature(DiyNowBarCard card, StatsSnapshot stats, long now) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(DiyNowBarStore.toJson(Collections.singletonList(card)));
+    private static String buildSignature(
+            DiyNowBarCard card, StatsSnapshot stats, long now, boolean rootEnabled) {
+        StringBuilder sb = new StringBuilder(160);
+        sb.append(card.configSignature()).append("|r:").append(rootEnabled ? 1 : 0);
         if (card.type == DiyNowBarCard.TYPE_STATS && stats != null) {
-            sb.append("|stats:").append(stats.signature());
+            sb.append("|stats:").append(stats.signatureForCard(card, rootEnabled));
         } else if (card.type == DiyNowBarCard.TYPE_TIMER && !card.useLiveChronometer(now)) {
             sb.append("|t:").append(card.countdownRemainingMs(now) / 60_000L);
         }
@@ -1096,6 +1332,17 @@ final class DiyNowBarPublisher {
         final long storageTotalBytes;
         final String networkLabel;
         final long uptimeMs;
+        final long rxBytesPerSec;
+        final long txBytesPerSec;
+        final float refreshHz;
+        final int cpuPct;
+        final int cpuFreqMhz;
+        final int gpuPct;
+        final int gpuFreqMhz;
+        final float socTempC;
+        final int batHealthPct;
+        final int batCycles;
+        final boolean rootDataValid;
 
         StatsSnapshot(
                 int batteryPct,
@@ -1108,6 +1355,52 @@ final class DiyNowBarPublisher {
                 long storageTotalBytes,
                 String networkLabel,
                 long uptimeMs) {
+            this(
+                    batteryPct,
+                    batteryTempC,
+                    batteryWatts,
+                    charging,
+                    ramUsedBytes,
+                    ramTotalBytes,
+                    storageFreeBytes,
+                    storageTotalBytes,
+                    networkLabel,
+                    uptimeMs,
+                    0L,
+                    0L,
+                    60f,
+                    -1,
+                    0,
+                    -1,
+                    0,
+                    0f,
+                    -1,
+                    -1,
+                    false);
+        }
+
+        StatsSnapshot(
+                int batteryPct,
+                float batteryTempC,
+                float batteryWatts,
+                boolean charging,
+                long ramUsedBytes,
+                long ramTotalBytes,
+                long storageFreeBytes,
+                long storageTotalBytes,
+                String networkLabel,
+                long uptimeMs,
+                long rxBytesPerSec,
+                long txBytesPerSec,
+                float refreshHz,
+                int cpuPct,
+                int cpuFreqMhz,
+                int gpuPct,
+                int gpuFreqMhz,
+                float socTempC,
+                int batHealthPct,
+                int batCycles,
+                boolean rootDataValid) {
             this.batteryPct = batteryPct;
             this.batteryTempC = batteryTempC;
             this.batteryWatts = batteryWatts;
@@ -1118,6 +1411,17 @@ final class DiyNowBarPublisher {
             this.storageTotalBytes = storageTotalBytes;
             this.networkLabel = networkLabel;
             this.uptimeMs = uptimeMs;
+            this.rxBytesPerSec = rxBytesPerSec;
+            this.txBytesPerSec = txBytesPerSec;
+            this.refreshHz = refreshHz;
+            this.cpuPct = cpuPct;
+            this.cpuFreqMhz = cpuFreqMhz;
+            this.gpuPct = gpuPct;
+            this.gpuFreqMhz = gpuFreqMhz;
+            this.socTempC = socTempC;
+            this.batHealthPct = batHealthPct;
+            this.batCycles = batCycles;
+            this.rootDataValid = rootDataValid;
         }
 
         String format(String template) {
@@ -1131,7 +1435,17 @@ final class DiyNowBarPublisher {
                     storageFreeBytes,
                     storageTotalBytes,
                     networkLabel,
-                    uptimeMs);
+                    uptimeMs,
+                    rxBytesPerSec,
+                    txBytesPerSec,
+                    refreshHz,
+                    cpuPct,
+                    cpuFreqMhz,
+                    gpuPct,
+                    gpuFreqMhz,
+                    socTempC,
+                    batHealthPct,
+                    batCycles);
         }
 
         String compact(int bit) {
@@ -1159,6 +1473,29 @@ final class DiyNowBarPublisher {
                                 "%1$s free",
                                 DiyNowBarCard.formatBytesGb(storageFreeBytes));
                 case DiyNowBarCard.STAT_NETWORK -> networkLabel;
+                case DiyNowBarCard.STAT_NET_SPEED ->
+                        DiyNowBarCard.formatNetSpeed(
+                                Math.max(0L, rxBytesPerSec) + Math.max(0L, txBytesPerSec));
+                case DiyNowBarCard.STAT_REFRESH_RATE ->
+                        refreshHz > 0f ? Math.round(refreshHz) + " Hz" : "-- Hz";
+                case DiyNowBarCard.STAT_CPU -> {
+                    String s = cpuPct >= 0 ? cpuPct + "%" : "--%";
+                    if (cpuFreqMhz > 0) s += " \u00B7 " + DiyNowBarCard.formatFreqMhz(cpuFreqMhz);
+                    yield s;
+                }
+                case DiyNowBarCard.STAT_GPU -> {
+                    if (gpuPct >= 0 && gpuFreqMhz > 0) yield gpuPct + "% \u00B7 " + gpuFreqMhz + " MHz";
+                    if (gpuPct >= 0) yield gpuPct + "%";
+                    if (gpuFreqMhz > 0) yield gpuFreqMhz + " MHz";
+                    yield "--";
+                }
+                case DiyNowBarCard.STAT_SOC_TEMP ->
+                        socTempC > 0f ? String.format(Locale.US, "%.1f\u00B0C", socTempC) : "--\u00B0C";
+                case DiyNowBarCard.STAT_BAT_HEALTH -> {
+                    String h = batHealthPct > 0 ? batHealthPct + "%" : "--%";
+                    if (batCycles >= 0) h += " \u00B7 " + batCycles + "c";
+                    yield h;
+                }
                 case DiyNowBarCard.STAT_UPTIME ->
                         ModuleStrings.getOrFallback(
                                 ctx,
@@ -1194,6 +1531,39 @@ final class DiyNowBarPublisher {
                                 "%1$s free",
                                 DiyNowBarCard.formatBytesGb(storageFreeBytes));
                 case DiyNowBarCard.STAT_NETWORK -> networkLabel;
+                case DiyNowBarCard.STAT_NET_SPEED ->
+                        "\u2193 "
+                                + DiyNowBarCard.formatNetSpeed(rxBytesPerSec)
+                                + " \u2191 "
+                                + DiyNowBarCard.formatNetSpeed(txBytesPerSec);
+                case DiyNowBarCard.STAT_REFRESH_RATE ->
+                        refreshHz > 0f ? Math.round(refreshHz) + " Hz" : "-- Hz";
+                case DiyNowBarCard.STAT_CPU -> {
+                    String s = cpuPct >= 0 ? cpuPct + "%" : "--%";
+                    if (cpuFreqMhz > 0) s += " \u00B7 " + DiyNowBarCard.formatFreqMhz(cpuFreqMhz);
+                    yield s;
+                }
+                case DiyNowBarCard.STAT_GPU -> {
+                    if (gpuPct >= 0 && gpuFreqMhz > 0) yield gpuPct + "% \u00B7 " + gpuFreqMhz + " MHz";
+                    if (gpuPct >= 0) yield gpuPct + "%";
+                    if (gpuFreqMhz > 0) yield gpuFreqMhz + " MHz";
+                    yield "--";
+                }
+                case DiyNowBarCard.STAT_SOC_TEMP ->
+                        socTempC > 0f ? String.format(Locale.US, "%.1f\u00B0C", socTempC) : "--\u00B0C";
+                case DiyNowBarCard.STAT_BAT_HEALTH -> {
+                    String h = batHealthPct > 0 ? batHealthPct + "%" : "--%";
+                    if (batCycles >= 0) {
+                        h +=
+                                " \u00B7 "
+                                        + ModuleStrings.getOrFallback(
+                                                ctx,
+                                                R.string.nowbar_stat_cycles_short,
+                                                "%1$d cyc",
+                                                batCycles);
+                    }
+                    yield h;
+                }
                 case DiyNowBarCard.STAT_UPTIME -> DiyNowBarCard.formatUptime(uptimeMs);
                 default -> "-";
             };
@@ -1214,97 +1584,57 @@ final class DiyNowBarPublisher {
                     + ":"
                     + (uptimeMs / 60_000L);
         }
+
+        String signatureForCard(DiyNowBarCard card, boolean rootEnabled) {
+            if (card == null) return signature();
+            int mask = card.statsMask | card.statsPrimary;
+            if (card.liveExpandedView) {
+                return batteryPct
+                        + ":" + Math.round(batteryTempC * 10f)
+                        + ":" + Math.round(batteryWatts)
+                        + ":" + (ramUsedBytes / (64 * 1024 * 1024L))
+                        + ":" + (rxBytesPerSec / 1024L)
+                        + ":" + Math.round(refreshHz)
+                        + ":" + networkLabel
+                        + ":" + (rootEnabled ? (cpuPct + ":" + gpuPct + ":" + Math.round(socTempC)) : "0");
+            }
+            StringBuilder sb = new StringBuilder();
+            if ((mask & DiyNowBarCard.STAT_BATTERY) != 0) {
+                sb.append("b:").append(batteryPct).append(':').append(Math.round(batteryTempC * 10f));
+            }
+            if ((mask & DiyNowBarCard.STAT_RAM) != 0) {
+                sb.append("r:").append(ramUsedBytes / (64 * 1024 * 1024L));
+            }
+            if ((mask & DiyNowBarCard.STAT_STORAGE) != 0) {
+                sb.append("s:").append(storageFreeBytes / (256 * 1024 * 1024L));
+            }
+            if ((mask & DiyNowBarCard.STAT_NETWORK) != 0) {
+                sb.append("n:").append(networkLabel);
+            }
+            if ((mask & DiyNowBarCard.STAT_NET_SPEED) != 0) {
+                sb.append("ns:").append(rxBytesPerSec / 4096L).append(':').append(txBytesPerSec / 4096L);
+            }
+            if ((mask & DiyNowBarCard.STAT_REFRESH_RATE) != 0) {
+                sb.append("hz:").append(Math.round(refreshHz));
+            }
+            if ((mask & DiyNowBarCard.STAT_UPTIME) != 0) {
+                sb.append("u:").append(uptimeMs / 60_000L);
+            }
+            if (rootEnabled && DiyNowBarCard.hasRootStats(mask)) {
+                sb.append("root:")
+                        .append(cpuPct)
+                        .append(':')
+                        .append(gpuPct)
+                        .append(':')
+                        .append(Math.round(socTempC))
+                        .append(':')
+                        .append(batHealthPct);
+            }
+            return sb.toString();
+        }
     }
 
     static StatsSnapshot collectStats(Context ctx) {
-        int pct = 0;
-        float tempC = 0f;
-        float watts = 0f;
-        boolean charging = false;
-        try {
-            Intent bat = ctx.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-            if (bat != null) {
-                int level = bat.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-                int scale = bat.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-                if (level >= 0 && scale > 0) pct = Math.round(level * 100f / scale);
-                tempC = bat.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
-                int voltMv = bat.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0);
-                int plugged = bat.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
-                charging = plugged != 0;
-                BatteryManager bm = ctx.getSystemService(BatteryManager.class);
-                if (bm != null && voltMv > 0) {
-                    int currentUa = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
-                    if (currentUa != Integer.MIN_VALUE && currentUa != 0) {
-                        // Normalize microamps or milliamps into Watts
-                        float amps = Math.abs(currentUa) > 10_000 ? currentUa / 1_000_000f : currentUa / 1000f;
-                        watts = (voltMv / 1000f) * amps;
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-
-        long ramUsed = 0L;
-        long ramTotal = 0L;
-        try {
-            ActivityManager am = ctx.getSystemService(ActivityManager.class);
-            if (am != null) {
-                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
-                am.getMemoryInfo(mi);
-                ramTotal = mi.totalMem;
-                ramUsed = Math.max(0L, mi.totalMem - mi.availMem);
-            }
-        } catch (Throwable ignored) {
-        }
-
-        long storageFree = 0L;
-        long storageTotal = 0L;
-        try {
-            StatFs sf = new StatFs(Environment.getDataDirectory().getPath());
-            storageFree = sf.getAvailableBytes();
-            storageTotal = sf.getTotalBytes();
-        } catch (Throwable ignored) {
-        }
-
-        String net = ModuleStrings.getOrFallback(ctx, R.string.nowbar_net_offline, "Offline");
-        try {
-            ConnectivityManager cm = ctx.getSystemService(ConnectivityManager.class);
-            if (cm != null) {
-                Network active = cm.getActiveNetwork();
-                NetworkCapabilities caps = active == null ? null : cm.getNetworkCapabilities(active);
-                if (caps != null) {
-                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        net = ModuleStrings.getOrFallback(ctx, R.string.nowbar_net_wifi, "Wi-Fi");
-                    } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                        net = ModuleStrings.getOrFallback(ctx, R.string.nowbar_net_mobile, "Mobile Data");
-                    } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-                        net = ModuleStrings.getOrFallback(ctx, R.string.nowbar_net_ethernet, "Ethernet");
-                    } else {
-                        net = ModuleStrings.getOrFallback(ctx, R.string.nowbar_net_connected, "Connected");
-                    }
-                    if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                        net =
-                                ModuleStrings.getOrFallback(
-                                        ctx,
-                                        R.string.nowbar_net_with_vpn,
-                                        "%1$s \u00B7 VPN",
-                                        net);
-                    }
-                }
-            }
-        } catch (Throwable ignored) {
-        }
-
-        return new StatsSnapshot(
-                pct,
-                tempC,
-                watts,
-                charging,
-                ramUsed,
-                ramTotal,
-                storageFree,
-                storageTotal,
-                net,
-                SystemClock.elapsedRealtime());
+        return DiyNowBarTelemetry.collect(ctx, DiyNowBarCard.STAT_NON_ROOT_ALL, false);
     }
 }

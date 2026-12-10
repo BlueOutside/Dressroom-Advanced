@@ -13,9 +13,12 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.Icon;
+import android.util.LruCache;
 
 /** Crisp procedural icons, emoji badges, app icons, and cropped photos for DIY Now Bar cards. */
 final class DiyNowBarIcons {
+    private static final LruCache<String, Bitmap> BITMAP_CACHE = new LruCache<>(64);
+
     private DiyNowBarIcons() {}
 
     static Icon pillIcon(Context context, DiyNowBarCard card) {
@@ -29,6 +32,12 @@ final class DiyNowBarIcons {
 
     static Bitmap renderBadgeBitmap(Context context, DiyNowBarCard card, int sizePx) {
         int s = Math.max(32, sizePx);
+        String cacheKey =
+                "badge:" + s + ":" + card.iconType + ":" + card.iconShape + ":"
+                        + card.accentColor + ":" + card.iconValue;
+        Bitmap cached = BITMAP_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) return cached;
+
         Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         boolean squircle = card.iconShape == DiyNowBarCard.SHAPE_SQUIRCLE;
@@ -38,8 +47,10 @@ final class DiyNowBarIcons {
             Bitmap photo = DiyNowBarStore.loadPhotoIcon(context, card.iconValue);
             if (photo != null) {
                 drawClippedBitmap(canvas, photo, s, radius);
+                BITMAP_CACHE.put(cacheKey, out);
                 return out;
             }
+            return out;
         }
         if (card.iconType == DiyNowBarCard.ICON_APP && !card.iconValue.isEmpty()) {
             Drawable appIcon = loadAppIcon(context, card.iconValue);
@@ -47,6 +58,7 @@ final class DiyNowBarIcons {
                 Bitmap appBmp = drawableToBitmap(appIcon, s);
                 drawClippedBitmap(canvas, appBmp, s, radius);
                 appBmp.recycle();
+                BITMAP_CACHE.put(cacheKey, out);
                 return out;
             }
         }
@@ -61,13 +73,17 @@ final class DiyNowBarIcons {
             Bitmap glyph = drawSymbolGlyph(card.iconValue, Math.round(s * 0.62f), Color.WHITE);
             float offset = (s - glyph.getWidth()) * 0.5f;
             canvas.drawBitmap(glyph, offset, offset, null);
-            glyph.recycle();
         }
+        BITMAP_CACHE.put(cacheKey, out);
         return out;
     }
 
     static Bitmap renderShortcutBitmap(Context context, DiyNowBarCard.ShortcutSlot slot, int accent, int sizePx) {
         int s = Math.max(32, sizePx);
+        String cacheKey = "sc:" + s + ":" + slot.action + ":" + accent + ":" + slot.target;
+        Bitmap cached = BITMAP_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) return cached;
+
         if (slot.action == DiyNowBarCard.ACTION_OPEN_APP && !slot.target.isEmpty()) {
             Drawable d = loadAppIcon(context, slot.target);
             if (d != null) {
@@ -76,14 +92,21 @@ final class DiyNowBarIcons {
                 Bitmap raw = drawableToBitmap(d, s);
                 drawClippedBitmap(canvas, raw, s, s * 0.26f);
                 raw.recycle();
+                BITMAP_CACHE.put(cacheKey, out);
                 return out;
             }
         }
         String glyphKey =
                 switch (slot.action) {
-                    case DiyNowBarCard.ACTION_FLASHLIGHT -> "bolt";
+                    case DiyNowBarCard.ACTION_FLASHLIGHT,
+                            DiyNowBarCard.ACTION_TOGGLE_POWER_SAVER -> "bolt";
                     case DiyNowBarCard.ACTION_OPEN_URL -> "rocket";
                     case DiyNowBarCard.ACTION_OPEN_EDITOR -> "edit";
+                    case DiyNowBarCard.ACTION_ROOT_SHELL -> "terminal";
+                    case DiyNowBarCard.ACTION_TOGGLE_WIFI,
+                            DiyNowBarCard.ACTION_TOGGLE_DATA,
+                            DiyNowBarCard.ACTION_TOGGLE_BT -> "wifi";
+                    case DiyNowBarCard.ACTION_TOGGLE_REFRESH_RATE -> "sliders";
                     default -> "sparkles";
                 };
         Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
@@ -94,7 +117,7 @@ final class DiyNowBarIcons {
         Bitmap g = drawSymbolGlyph(glyphKey, Math.round(s * 0.58f), Color.WHITE);
         float off = (s - g.getWidth()) * 0.5f;
         canvas.drawBitmap(g, off, off, null);
-        g.recycle();
+        BITMAP_CACHE.put(cacheKey, out);
         return out;
     }
 
@@ -125,7 +148,6 @@ final class DiyNowBarIcons {
         Bitmap glyph = drawSymbolGlyph(sym, Math.round(s * 0.58f), Color.WHITE);
         float off = (s - glyph.getWidth()) * 0.5f;
         canvas.drawBitmap(glyph, off, off, null);
-        glyph.recycle();
         return out;
     }
 
@@ -159,6 +181,9 @@ final class DiyNowBarIcons {
 
     static Bitmap drawCheckbox(boolean checked, int accentColor, int sizePx) {
         int s = Math.max(24, sizePx);
+        String cacheKey = "cb:" + s + ":" + (checked ? 1 : 0) + ":" + accentColor;
+        Bitmap cached = BITMAP_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) return cached;
         Bitmap bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         float stroke = Math.max(2f, s * 0.1f);
@@ -187,11 +212,17 @@ final class DiyNowBarIcons {
             p.setColor(0xB3FFFFFF);
             c.drawRoundRect(box, r, r, p);
         }
+        BITMAP_CACHE.put(cacheKey, bmp);
         return bmp;
     }
 
     static Bitmap drawSymbolGlyph(String key, int sizePx, int color) {
         int s = Math.max(24, sizePx);
+        String k = key == null ? "sparkles" : key;
+        String cacheKey = "sym:" + s + ":" + color + ":" + k;
+        Bitmap cached = BITMAP_CACHE.get(cacheKey);
+        if (cached != null && !cached.isRecycled()) return cached;
+
         Bitmap bmp = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
         Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -208,7 +239,6 @@ final class DiyNowBarIcons {
         float cx = s * 0.5f;
         float cy = s * 0.5f;
         float u = s / 24f;
-        String k = key == null ? "sparkles" : key;
         Path p = new Path();
 
         switch (k) {
@@ -478,11 +508,25 @@ final class DiyNowBarIcons {
                 c.drawCircle(15.5f * u, 12 * u, 2.3f * u, fill);
                 c.drawCircle(10.5f * u, 17 * u, 2.3f * u, fill);
             }
+            case "terminal" -> {
+                c.drawRoundRect(new RectF(3.5f * u, 5f * u, 20.5f * u, 19f * u), 2.5f * u, 2.5f * u, stroke);
+                p.moveTo(7.2f * u, 9.5f * u);
+                p.lineTo(10.5f * u, 12f * u);
+                p.lineTo(7.2f * u, 14.5f * u);
+                c.drawPath(p, stroke);
+                c.drawLine(12.2f * u, 14.5f * u, 16.5f * u, 14.5f * u, stroke);
+            }
+            case "wifi" -> {
+                c.drawArc(new RectF(3f * u, 5.5f * u, 21f * u, 22f * u), 225, 90, false, stroke);
+                c.drawArc(new RectF(6.5f * u, 9.5f * u, 17.5f * u, 20f * u), 225, 90, false, stroke);
+                c.drawCircle(cx, 17.2f * u, 1.8f * u, fill);
+            }
             default -> { // sparkles (Galaxy AI style 4-point star + companion spark)
                 drawFourPointStar(c, fill, 10.8f * u, 12.2f * u, 7.6f * u);
                 drawFourPointStar(c, fill, 18.2f * u, 6.2f * u, 3.4f * u);
             }
         }
+        BITMAP_CACHE.put(cacheKey, bmp);
         return bmp;
     }
 

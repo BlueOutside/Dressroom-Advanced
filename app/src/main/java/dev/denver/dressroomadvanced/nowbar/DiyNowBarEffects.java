@@ -13,6 +13,7 @@ import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
@@ -23,6 +24,7 @@ import android.widget.ImageView;
 import io.github.libxposed.api.XposedInterface;
 
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -32,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -68,6 +71,7 @@ final class DiyNowBarEffects {
     private static final String ITEM_CLASS =
             "com.android.systemui.plugins.keyguardstatusview.NowBarItem";
     private static final int TAG_ORIG_SETTINGS_CLICK = 0x5A3D1102;
+    private static final long WAKE_SETTLE_MS = 320L;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService IO =
@@ -85,6 +89,8 @@ final class DiyNowBarEffects {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Object, ManagerState> trackedManagers =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<Resources, ConcurrentHashMap<String, Integer>> viewIdCache =
+            Collections.synchronizedMap(new WeakHashMap<>());
 
     private static volatile DiyNowBarStackOrder.Config stackConfig =
             new DiyNowBarStackOrder.Config();
@@ -95,6 +101,13 @@ final class DiyNowBarEffects {
     private static volatile String lastReportedLiveSig = "";
     private static volatile boolean lastKnownPlugged;
     private static volatile boolean pluggedSeeded;
+    private static volatile boolean screenInteractive = true;
+    private static volatile boolean wakeTransitionActive = false;
+    private static final Runnable clearWakeTransition =
+            () -> {
+                wakeTransitionActive = false;
+                syncAllAttachedDarkAndDepth();
+            };
 
     private static final class ManagerHandle {
         final Field rawListField;
@@ -138,6 +151,7 @@ final class DiyNowBarEffects {
     private static final class AuraAttachment {
         final DiyNowBarNativeShaders.CardNativeState nativeState =
                 new DiyNowBarNativeShaders.CardNativeState();
+        WeakReference<Object> boundItemRef = new WeakReference<>(null);
         DiyNowBarAuraView innerView;
         DiyNowBarAuraView outerView;
         View liveView;
@@ -151,6 +165,11 @@ final class DiyNowBarEffects {
         int color1;
         int color2;
         boolean usingNativeShader;
+        boolean expectsLiveView;
+        boolean lastHiddenSensitive;
+        float lastDarkAmount = -1f;
+        int lastCardDepth = -1;
+        boolean lastInteractive = true;
     }
 
     private DiyNowBarEffects() {}
@@ -770,9 +789,15 @@ final class DiyNowBarEffects {
         synchronized (DiyNowBarEffects.class) {
             if (stackObserverBound) return;
             stackObserverBound = true;
-            Context appCtx = ctx.getApplicationContext();
+            Context resolved = resolveStackContext(null, null);
+            Context appCtx = resolved != null ? resolved : ctx.getApplicationContext();
             Context targetCtx = appCtx != null ? appCtx : ctx;
             if (stackHostContext == null) stackHostContext = targetCtx;
+            try {
+                PowerManager pm = targetCtx.getSystemService(PowerManager.class);
+                if (pm != null) screenInteractive = pm.isInteractive();
+            } catch (Throwable ignored) {
+            }
             reloadConfigsAsync(targetCtx, true);
             try {
                 targetCtx
@@ -792,6 +817,7 @@ final class DiyNowBarEffects {
             try {
                 IntentFilter sysFilter = new IntentFilter();
                 sysFilter.addAction(Intent.ACTION_SCREEN_OFF);
+                sysFilter.addAction(Intent.ACTION_SCREEN_ON);
                 sysFilter.addAction(Intent.ACTION_POWER_CONNECTED);
                 sysFilter.addAction(Intent.ACTION_POWER_DISCONNECTED);
                 targetCtx.registerReceiver(
@@ -800,6 +826,10 @@ final class DiyNowBarEffects {
                             public void onReceive(Context c, Intent intent) {
                                 String action = intent == null ? "" : intent.getAction();
                                 if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                                    MAIN.removeCallbacks(clearWakeTransition);
+                                    screenInteractive = false;
+                                    wakeTransitionActive = false;
+                                    MAIN.post(DiyNowBarEffects::syncAllAttachedDarkAndDepth);
                                     DiyNowBarStackOrder.Config cfg = stackConfig;
                                     if (cfg == null || !cfg.enabled || !cfg.resetOnScreenOff) return;
                                     synchronized (trackedManagers) {
@@ -807,6 +837,12 @@ final class DiyNowBarEffects {
                                             if (st != null) st.lastItemSignature = "";
                                         }
                                     }
+                                } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                                    screenInteractive = true;
+                                    wakeTransitionActive = true;
+                                    MAIN.post(DiyNowBarEffects::syncAllAttachedDarkAndDepth);
+                                    MAIN.removeCallbacks(clearWakeTransition);
+                                    MAIN.postDelayed(clearWakeTransition, WAKE_SETTLE_MS);
                                 } else if (Intent.ACTION_POWER_CONNECTED.equals(action)
                                         || Intent.ACTION_POWER_DISCONNECTED.equals(action)) {
                                     lastKnownPlugged =
@@ -1304,7 +1340,7 @@ final class DiyNowBarEffects {
                             Object res = chain.proceed();
                             if (chain.getThisObject() instanceof View view
                                     && ongoing.isInstance(view)) {
-                                syncCard(view);
+                                onCardColorChanged(view);
                             }
                             return res;
                         });
@@ -1407,6 +1443,50 @@ final class DiyNowBarEffects {
         return item;
     }
 
+    private static void syncAllAttachedDarkAndDepth() {
+        List<View> views;
+        synchronized (attachments) {
+            views = new ArrayList<>(attachments.keySet());
+        }
+        for (View v : views) {
+            if (v != null && v.isAttachedToWindow()) {
+                syncDarkAndDepth(v);
+            }
+        }
+    }
+
+    private static void onCardColorChanged(View cardView) {
+        try {
+            Object item = readCardItem(cardView);
+            if (item == null) {
+                if (attachments.containsKey(cardView)) {
+                    clearAttachment(cardView);
+                }
+                return;
+            }
+            AuraAttachment state = attachments.get(cardView);
+            if (state == null || state.boundItemRef.get() != item) {
+                syncCard(cardView);
+                return;
+            }
+            boolean hiddenNow =
+                    state.expectsLiveView
+                            && DiyNowBarLiveViews.isHiddenExpandedPlaceholder(cardView);
+            boolean needsLiveResync =
+                    state.expectsLiveView
+                            && (hiddenNow != state.lastHiddenSensitive
+                                    || (!hiddenNow
+                                            && (state.liveView == null
+                                                    || state.liveView.getParent() == null)));
+            if (needsLiveResync) {
+                syncCard(cardView);
+                return;
+            }
+            syncDarkAndDepth(cardView);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static void syncCard(View cardView) {
         try {
             Object item = readCardItem(cardView);
@@ -1457,6 +1537,11 @@ final class DiyNowBarEffects {
                 state = new AuraAttachment();
                 attachments.put(cardView, state);
             }
+            state.boundItemRef = new WeakReference<>(item);
+            state.expectsLiveView = isDiy && DiyNowBarLiveViews.wantsLiveExpandedView(extra);
+            state.lastHiddenSensitive =
+                    state.expectsLiveView
+                            && DiyNowBarLiveViews.isHiddenExpandedPlaceholder(cardView);
 
             if (isDiy) {
                 int iconShape =
@@ -1492,6 +1577,8 @@ final class DiyNowBarEffects {
                 DiyNowBarNativeShaders.release(cardView, state.nativeState);
                 state.usingNativeShader = false;
                 clearAuraViewsOnly(state);
+                state.lastDarkAmount = -1f;
+                state.lastCardDepth = -1;
                 syncDarkAndDepth(cardView);
                 return;
             }
@@ -1566,6 +1653,8 @@ final class DiyNowBarEffects {
             }
 
             bindLayoutTracker(cardView, container, state, outerInset);
+            state.lastDarkAmount = -1f;
+            state.lastCardDepth = -1;
             syncDarkAndDepth(cardView);
         } catch (Throwable error) {
             DressroomModule.note("DIY Now Bar shader sync failed", error);
@@ -1727,20 +1816,33 @@ final class DiyNowBarEffects {
         try {
             float dark = readDarkAmount(cardView);
             int depth = readCardDepth(cardView);
+            boolean animAllowed = screenInteractive && !wakeTransitionActive;
+            if (Math.abs(dark - state.lastDarkAmount) < 0.005f
+                    && depth == state.lastCardDepth
+                    && animAllowed == state.lastInteractive) {
+                return;
+            }
+            state.lastDarkAmount = dark;
+            state.lastCardDepth = depth;
+            state.lastInteractive = animAllowed;
             int vis = depth == 0 ? View.VISIBLE : View.INVISIBLE;
             if (state.usingNativeShader) {
-                DiyNowBarNativeShaders.syncVisibility(cardView, state.nativeState, dark, depth);
+                DiyNowBarNativeShaders.syncVisibility(
+                        cardView, state.nativeState, animAllowed ? dark : 1f, depth);
             }
             if (state.innerView != null) {
                 state.innerView.setDarkAmount(dark);
-                state.innerView.setVisibility(vis);
+                state.innerView.setAnimationAllowed(animAllowed);
+                if (state.innerView.getVisibility() != vis) state.innerView.setVisibility(vis);
             }
             if (state.outerView != null) {
                 state.outerView.setDarkAmount(dark);
-                state.outerView.setVisibility(vis);
+                state.outerView.setAnimationAllowed(animAllowed);
+                if (state.outerView.getVisibility() != vis) state.outerView.setVisibility(vis);
             }
             if (state.liveView != null) {
                 DiyNowBarLiveViews.applyDarkAmount(state.liveView, dark);
+                DiyNowBarLiveViews.setScreenInteractive(state.liveView, screenInteractive);
             }
         } catch (Throwable ignored) {
         }
@@ -1763,11 +1865,23 @@ final class DiyNowBarEffects {
     private static void detachCard(View cardView) {
         AuraAttachment state = attachments.get(cardView);
         if (state == null) return;
+        state.lastDarkAmount = 1f;
+        state.lastCardDepth = 1;
+        state.lastInteractive = false;
         if (state.usingNativeShader) {
             DiyNowBarNativeShaders.syncVisibility(cardView, state.nativeState, 1f, 1);
         }
-        if (state.innerView != null) state.innerView.setDarkAmount(1f);
-        if (state.outerView != null) state.outerView.setDarkAmount(1f);
+        if (state.innerView != null) {
+            state.innerView.setDarkAmount(1f);
+            state.innerView.setAnimationAllowed(false);
+        }
+        if (state.outerView != null) {
+            state.outerView.setDarkAmount(1f);
+            state.outerView.setAnimationAllowed(false);
+        }
+        if (state.liveView != null) {
+            DiyNowBarLiveViews.setScreenInteractive(state.liveView, false);
+        }
     }
 
     private static void applyCollapsedIconShape(
@@ -1819,9 +1933,20 @@ final class DiyNowBarEffects {
 
     private static View findAodView(View root, String idName) {
         Resources res = root.getResources();
-        int id = res.getIdentifier(idName, "id", PKG_AOD);
-        if (id == 0) {
-            id = res.getIdentifier(idName, "id", root.getContext().getPackageName());
+        ConcurrentHashMap<String, Integer> cache;
+        synchronized (viewIdCache) {
+            cache = viewIdCache.computeIfAbsent(res, ignored -> new ConcurrentHashMap<>());
+        }
+        Integer cached = cache.get(idName);
+        int id;
+        if (cached != null) {
+            id = cached;
+        } else {
+            id = res.getIdentifier(idName, "id", PKG_AOD);
+            if (id == 0) {
+                id = res.getIdentifier(idName, "id", root.getContext().getPackageName());
+            }
+            cache.putIfAbsent(idName, id);
         }
         return id == 0 ? null : root.findViewById(id);
     }
