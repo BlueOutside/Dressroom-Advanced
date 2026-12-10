@@ -16,6 +16,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ArrayAdapter;
+import android.widget.CheckBox;
 import android.widget.CheckedTextView;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -29,9 +30,11 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
@@ -232,6 +235,24 @@ final class StudioActionPicker {
                 });
     }
 
+    void showMultiApps(Set<String> preselected, Consumer<List<String>> onSave) {
+        if (cachedApps != null) {
+            presentMultiAppPickerDialog(cachedApps, preselected, onSave);
+            return;
+        }
+        Toast.makeText(activity, str(R.string.nowbar_loading_apps), Toast.LENGTH_SHORT).show();
+        worker.execute(
+                () -> {
+                    List<AppEntry> loaded = queryInstalledApps();
+                    activity.runOnUiThread(
+                            () -> {
+                                if (activity.isDestroyed()) return;
+                                cachedApps = loaded;
+                                presentMultiAppPickerDialog(loaded, preselected, onSave);
+                            });
+                });
+    }
+
     private List<AppEntry> queryInstalledApps() {
         PackageManager pm = activity.getPackageManager();
         Intent query = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
@@ -340,6 +361,161 @@ final class StudioActionPicker {
 
                     @Override
                     public void afterTextChanged(Editable s) {}
+                });
+        dialog.show();
+    }
+
+    private void presentMultiAppPickerDialog(
+            List<AppEntry> apps, Set<String> preselected, Consumer<List<String>> onSave) {
+        Set<String> selected = new LinkedHashSet<>();
+        if (preselected != null) selected.addAll(preselected);
+
+        LinearLayout content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(8));
+
+        EditText search =
+                ui.rawInput(
+                        str(R.string.nowbar_search_apps_hint),
+                        "",
+                        60,
+                        false,
+                        InputType.TYPE_CLASS_TEXT,
+                        null);
+        content.addView(search);
+
+        ScrollView scroll = new ScrollView(activity);
+        LinearLayout listLayout = new LinearLayout(activity);
+        listLayout.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(listLayout);
+        content.addView(
+                scroll,
+                new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(340)));
+
+        AlertDialog dialog =
+                new AlertDialog.Builder(activity)
+                        .setTitle(str(R.string.nowbar_noti_pick_apps_title))
+                        .setView(content)
+                        .setNeutralButton(str(R.string.common_clear), null)
+                        .setNegativeButton(str(R.string.common_cancel), null)
+                        .setPositiveButton(
+                                str(R.string.common_save),
+                                (d, which) -> {
+                                    List<String> out = new ArrayList<>(selected);
+                                    out.sort(String::compareTo);
+                                    if (onSave != null) onSave.accept(out);
+                                })
+                        .create();
+
+        Runnable populate =
+                () -> {
+                    listLayout.removeAllViews();
+                    String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
+                    List<AppEntry> ordered = new ArrayList<>(apps.size());
+                    if (q.isEmpty()) {
+                        for (AppEntry app : apps) {
+                            if (selected.contains(app.packageName())) ordered.add(app);
+                        }
+                        for (AppEntry app : apps) {
+                            if (!selected.contains(app.packageName())) ordered.add(app);
+                        }
+                    } else {
+                        for (AppEntry app : apps) {
+                            if (app.label().toLowerCase(Locale.ROOT).contains(q)
+                                    || app.packageName().toLowerCase(Locale.ROOT).contains(q)) {
+                                ordered.add(app);
+                            }
+                        }
+                    }
+                    for (AppEntry app : ordered) {
+                        LinearLayout row = new LinearLayout(activity);
+                        row.setOrientation(LinearLayout.HORIZONTAL);
+                        row.setGravity(Gravity.CENTER_VERTICAL);
+                        row.setPadding(ui.dp(6), ui.dp(10), ui.dp(6), ui.dp(10));
+                        row.setBackground(ui.listRowRecoil());
+                        row.setClickable(true);
+                        ui.applyRecoil(row, "sesl_recoil_list_selector", 0.99f);
+
+                        ImageView iv = new ImageView(activity);
+                        if (app.icon() != null) iv.setImageDrawable(app.icon());
+                        row.addView(iv, new LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)));
+
+                        LinearLayout texts = new LinearLayout(activity);
+                        texts.setOrientation(LinearLayout.VERTICAL);
+                        LinearLayout.LayoutParams tlp =
+                                new LinearLayout.LayoutParams(
+                                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                        tlp.setMarginStart(ui.dp(12));
+                        tlp.setMarginEnd(ui.dp(8));
+
+                        TextView tv = new TextView(activity);
+                        tv.setText(app.label());
+                        tv.setTextColor(ui.primaryText);
+                        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                        tv.setSingleLine(true);
+                        tv.setEllipsize(TextUtils.TruncateAt.END);
+                        texts.addView(tv);
+
+                        TextView pkgTv = new TextView(activity);
+                        pkgTv.setText(app.packageName());
+                        pkgTv.setTextColor(ui.secondaryText);
+                        pkgTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+                        pkgTv.setSingleLine(true);
+                        pkgTv.setEllipsize(TextUtils.TruncateAt.END);
+                        texts.addView(pkgTv);
+                        row.addView(texts, tlp);
+
+                        CheckBox cb = new CheckBox(activity);
+                        cb.setClickable(false);
+                        cb.setFocusable(false);
+                        cb.setChecked(selected.contains(app.packageName()));
+                        row.addView(
+                                cb,
+                                new LinearLayout.LayoutParams(
+                                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                                        ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                        row.setOnClickListener(
+                                v -> {
+                                    String pkg = app.packageName();
+                                    boolean nowSelected;
+                                    if (selected.contains(pkg)) {
+                                        selected.remove(pkg);
+                                        nowSelected = false;
+                                    } else {
+                                        selected.add(pkg);
+                                        nowSelected = true;
+                                    }
+                                    cb.setChecked(nowSelected);
+                                });
+                        listLayout.addView(row);
+                    }
+                };
+        populate.run();
+        search.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {
+                        populate.run();
+                    }
+
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
+        dialog.setOnShowListener(
+                d -> {
+                    View clearBtn = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                    if (clearBtn != null) {
+                        clearBtn.setOnClickListener(
+                                v -> {
+                                    selected.clear();
+                                    populate.run();
+                                });
+                    }
                 });
         dialog.show();
     }

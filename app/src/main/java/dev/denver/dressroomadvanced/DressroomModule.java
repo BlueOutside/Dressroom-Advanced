@@ -1611,6 +1611,7 @@ public final class DressroomModule extends XposedModule {
                                 && processName.equals("com.android.systemui")
                                 && android.os.Build.VERSION.SDK_INT >= 36) {
                             ClassLoader classes = param.getClassLoader();
+                            DiyNowBarNotifications.install(this, classes);
                             MediaArtworkUncap.install(this, classes);
                             MediaCoverWakefulness.install(this, classes);
                             BuiltInWallpaperMotion.install(this, classes);

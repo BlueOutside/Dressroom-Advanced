@@ -32,6 +32,17 @@ final class DiyNowBarCard {
     static final int TYPE_LAUNCHER = 4;
     static final int TYPE_CHECKLIST = 5;
     static final int TYPE_CONTROLS = 6;
+    static final int TYPE_NOTIFICATIONS = 7;
+
+    static final int NOTI_FILTER_ALL = 0;
+    static final int NOTI_FILTER_INCLUDE = 1;
+    static final int NOTI_FILTER_EXCLUDE = 2;
+    static final int NOTI_MAX_ITEMS_DEFAULT = 10;
+    static final int NOTI_PILL_BADGE_RIGHT = 0;
+    static final int NOTI_PILL_BADGE_SUBTITLE = 1;
+    static final int NOTI_PILL_BADGE_NONE = 2;
+    static final int NOTI_PILL_LATEST = 0;
+    static final int NOTI_PILL_SUMMARY = 1;
 
     static final int ICON_SYMBOL = 0;
     static final int ICON_EMOJI = 1;
@@ -175,9 +186,21 @@ final class DiyNowBarCard {
     static final String EXTRA_ROOT_ENABLED = "dressroom_diy_root_enabled";
     static final String EXTRA_CARD_TITLE = "dressroom_diy_card_title";
     static final String EXTRA_CARD_SUBTITLE = "dressroom_diy_card_subtitle";
+    static final String EXTRA_NOTI_FILTER_MODE = "dressroom_diy_noti_filter_mode";
+    static final String EXTRA_NOTI_PACKAGES = "dressroom_diy_noti_packages";
+    static final String EXTRA_NOTI_INCLUDE_ONGOING = "dressroom_diy_noti_include_ongoing";
+    static final String EXTRA_NOTI_SHOW_REMOTE_VIEWS = "dressroom_diy_noti_show_remote_views";
+    static final String EXTRA_NOTI_MASK_SENSITIVE = "dressroom_diy_noti_mask_sensitive";
+    static final String EXTRA_NOTI_MAX_ITEMS = "dressroom_diy_noti_max_items";
+    static final String EXTRA_NOTI_COUNT = "dressroom_diy_noti_count";
+    static final String EXTRA_NOTI_LIVE_COUNT = "dressroom_diy_noti_live_count";
+    static final String EXTRA_NOTI_PILL_BADGE = "dressroom_diy_noti_pill_badge";
+    static final String EXTRA_NOTI_GROUP_BY_APP = "dressroom_diy_noti_group_by_app";
+    static final String EXTRA_NOTI_PILL_MARQUEE = "dressroom_diy_noti_pill_marquee";
+    static final String EXTRA_LOCK_EXPANDED_SWIPE = "dressroom_diy_lock_expanded_swipe";
 
     static final String[] TYPE_NAMES = {
-        "Custom", "Timer", "Goal", "Stats", "Launcher", "Checklist", "Controls"
+        "Custom", "Timer", "Goal", "Stats", "Launcher", "Checklist", "Controls", "Notifications"
     };
 
     static final String[] EFFECT_NAMES = {
@@ -223,6 +246,7 @@ final class DiyNowBarCard {
                     case TYPE_LAUNCHER -> R.string.nowbar_type_launcher;
                     case TYPE_CHECKLIST -> R.string.nowbar_type_checklist;
                     case TYPE_CONTROLS -> R.string.nowbar_type_controls;
+                    case TYPE_NOTIFICATIONS -> R.string.nowbar_type_notifications;
                     default -> R.string.nowbar_type_custom;
                 };
         return ModuleStrings.getOrFallback(context, res, TYPE_NAMES[clamped]);
@@ -352,6 +376,10 @@ final class DiyNowBarCard {
                 c.title = ModuleStrings.getOrFallback(context, R.string.nowbar_default_title_live_controls, c.title);
                 c.subtitle = ModuleStrings.getOrFallback(context, R.string.nowbar_default_subtitle_brightness_volume, c.subtitle);
             }
+            case TYPE_NOTIFICATIONS -> {
+                c.title = ModuleStrings.getOrFallback(context, R.string.nowbar_default_title_notifications, c.title);
+                c.subtitle = ModuleStrings.getOrFallback(context, R.string.nowbar_default_subtitle_notifications, c.subtitle);
+            }
             default -> {
                 c.title = ModuleStrings.getOrFallback(context, R.string.nowbar_default_title_custom, c.title);
                 c.subtitle = ModuleStrings.getOrFallback(context, R.string.nowbar_default_subtitle_tap_expand, c.subtitle);
@@ -425,6 +453,7 @@ final class DiyNowBarCard {
     boolean ignoreBouncer = false;
     boolean fullscreenExpand = false;
     boolean liveExpandedView = true;
+    boolean lockExpandedSwipe = false;
     String secondaryIcon = "";
 
     int quickAction = ACTION_AUTO;
@@ -457,6 +486,20 @@ final class DiyNowBarCard {
     // Live Controls fields
     int controlsMask = CONTROL_DEFAULT;
 
+    // Live Notifications fields
+    int notiFilterMode = NOTI_FILTER_ALL;
+    final List<String> notiPackages = new ArrayList<>();
+    boolean notiIncludeOngoing = true;
+    boolean notiShowRemoteViews = true;
+    boolean notiAutoHideEmpty = true;
+    boolean notiHideLockscreenCards = false;
+    boolean notiMaskSensitive = true;
+    int notiMaxItems = NOTI_MAX_ITEMS_DEFAULT;
+    int notiPillBadge = NOTI_PILL_BADGE_RIGHT;
+    int notiPillMode = NOTI_PILL_LATEST;
+    boolean notiGroupByApp = true;
+    boolean notiPillMarquee = true;
+
     // Checklist items & Quick launcher slots
     final List<CheckItem> checklist = new ArrayList<>();
     final List<ShortcutSlot> shortcuts = new ArrayList<>();
@@ -465,7 +508,7 @@ final class DiyNowBarCard {
         DiyNowBarCard c = new DiyNowBarCard();
         c.id = generateId();
         c.enabled = true;
-        c.type = clamp(type, TYPE_CUSTOM, TYPE_CONTROLS);
+        c.type = clamp(type, TYPE_CUSTOM, TYPE_NOTIFICATIONS);
         c.iconShape = SHAPE_SQUIRCLE;
         c.expandable = true;
         c.liveExpandedView = true;
@@ -542,6 +585,29 @@ final class DiyNowBarCard {
                 c.effectColor1 = 0xFF00E5FF;
                 c.effectColor2 = 0xFF8B5CF6;
                 c.ignoreBouncer = true;
+                c.lockExpandedSwipe = true;
+            }
+            case TYPE_NOTIFICATIONS -> {
+                c.title = "Notifications";
+                c.subtitle = "Live inbox";
+                c.iconValue = "bell";
+                c.accentColor = 0xFF3B82F6;
+                c.effect = EFFECT_RADIAL_GLOW;
+                c.effectColor1 = 0xFF4E8CFF;
+                c.effectColor2 = 0xFFA86BFF;
+                c.notiFilterMode = NOTI_FILTER_ALL;
+                c.notiIncludeOngoing = true;
+                c.notiShowRemoteViews = true;
+                c.notiAutoHideEmpty = true;
+                c.notiHideLockscreenCards = false;
+                c.notiMaskSensitive = true;
+                c.notiMaxItems = NOTI_MAX_ITEMS_DEFAULT;
+                c.notiPillBadge = NOTI_PILL_BADGE_RIGHT;
+                c.notiPillMode = NOTI_PILL_LATEST;
+                c.notiGroupByApp = true;
+                c.notiPillMarquee = true;
+                c.lockExpandedSwipe = true;
+                c.quickAction = ACTION_NONE;
             }
             default -> {
                 c.title = "My Now Bar";
@@ -582,6 +648,7 @@ final class DiyNowBarCard {
         c.ignoreBouncer = ignoreBouncer;
         c.fullscreenExpand = fullscreenExpand;
         c.liveExpandedView = liveExpandedView;
+        c.lockExpandedSwipe = lockExpandedSwipe;
         c.secondaryIcon = secondaryIcon;
         c.quickAction = quickAction;
         c.quickActionTarget = quickActionTarget;
@@ -604,6 +671,18 @@ final class DiyNowBarCard {
         c.statsFormat = statsFormat;
         c.statsRefreshSec = statsRefreshSec;
         c.controlsMask = controlsMask;
+        c.notiFilterMode = notiFilterMode;
+        c.notiPackages.addAll(notiPackages);
+        c.notiIncludeOngoing = notiIncludeOngoing;
+        c.notiShowRemoteViews = notiShowRemoteViews;
+        c.notiAutoHideEmpty = notiAutoHideEmpty;
+        c.notiHideLockscreenCards = notiHideLockscreenCards;
+        c.notiMaskSensitive = notiMaskSensitive;
+        c.notiMaxItems = notiMaxItems;
+        c.notiPillBadge = notiPillBadge;
+        c.notiPillMode = notiPillMode;
+        c.notiGroupByApp = notiGroupByApp;
+        c.notiPillMarquee = notiPillMarquee;
         for (CheckItem item : checklist) c.checklist.add(item.copy());
         for (ShortcutSlot slot : shortcuts) c.shortcuts.add(slot.copy());
         return c;
@@ -612,7 +691,7 @@ final class DiyNowBarCard {
     DiyNowBarCard sanitize() {
         id = cleanId(id);
         if (id.isEmpty()) id = generateId();
-        type = clamp(type, TYPE_CUSTOM, TYPE_CONTROLS);
+        type = clamp(type, TYPE_CUSTOM, TYPE_NOTIFICATIONS);
         title = cleanText(title, 60);
         if (title.isEmpty()) title = TYPE_NAMES[type];
         subtitle = cleanText(subtitle, 80);
@@ -648,6 +727,18 @@ final class DiyNowBarCard {
         statsRefreshSec = clamp(statsRefreshSec, 2, 30);
         controlsMask &= CONTROL_ALL;
         if (controlsMask == 0) controlsMask = CONTROL_DEFAULT;
+        notiFilterMode = clamp(notiFilterMode, NOTI_FILTER_ALL, NOTI_FILTER_EXCLUDE);
+        notiMaxItems = clamp(notiMaxItems, 3, 25);
+        notiPillBadge = clamp(notiPillBadge, NOTI_PILL_BADGE_RIGHT, NOTI_PILL_BADGE_NONE);
+        notiPillMode = clamp(notiPillMode, NOTI_PILL_LATEST, NOTI_PILL_SUMMARY);
+        List<String> cleanPkgs = new ArrayList<>();
+        for (String rawPkg : notiPackages) {
+            if (rawPkg == null) continue;
+            String p = rawPkg.trim();
+            if (!p.isEmpty() && !cleanPkgs.contains(p)) cleanPkgs.add(p);
+        }
+        notiPackages.clear();
+        notiPackages.addAll(cleanPkgs);
         while (checklist.size() > MAX_CHECKLIST) checklist.remove(checklist.size() - 1);
         for (int i = checklist.size() - 1; i >= 0; i--) {
             CheckItem item = checklist.get(i);
@@ -703,7 +794,22 @@ final class DiyNowBarCard {
                 .append('|').append(timerStartedAtMs).append('|').append(timerAccumulatedMs)
                 .append('|').append(statsMask).append('|').append(statsPrimary)
                 .append('|').append(statsFormat).append('|').append(statsRefreshSec)
-                .append('|').append(controlsMask);
+                .append('|').append(controlsMask)
+                .append('|').append(notiFilterMode)
+                .append('|').append(notiIncludeOngoing ? 1 : 0)
+                .append('|').append(notiShowRemoteViews ? 1 : 0)
+                .append('|').append(notiAutoHideEmpty ? 1 : 0)
+                .append('|').append(notiHideLockscreenCards ? 1 : 0)
+                .append('|').append(notiMaskSensitive ? 1 : 0)
+                .append('|').append(notiMaxItems)
+                .append('|').append(notiPillBadge)
+                .append('|').append(notiPillMode)
+                .append('|').append(notiGroupByApp ? 1 : 0)
+                .append('|').append(notiPillMarquee ? 1 : 0)
+                .append('|').append(lockExpandedSwipe ? 1 : 0);
+        for (String pkg : notiPackages) {
+            sb.append("|np:").append(pkg);
+        }
         for (CheckItem item : checklist) {
             sb.append("|c:").append(item.done ? 1 : 0).append(':').append(item.text);
         }
@@ -1019,6 +1125,104 @@ final class DiyNowBarCard {
     static int overflowHiddenCount(int itemCount, int columns, int maxVisibleRows) {
         if (itemCount <= 0 || columns <= 0 || maxVisibleRows <= 0) return 0;
         return Math.max(0, itemCount - columns * maxVisibleRows);
+    }
+
+    static boolean shouldIgnoreNotification(
+            String pkg,
+            int flags,
+            boolean hasMediaSession,
+            boolean hasSamsungOngoingStyle,
+            boolean isSystemSilentOngoing) {
+        if (pkg == null || pkg.isEmpty() || PACKAGE_ID.equals(pkg)) return true;
+        if ((flags & 0x00000200) != 0) return true; // Notification.FLAG_GROUP_SUMMARY
+        return hasMediaSession || hasSamsungOngoingStyle || isSystemSilentOngoing;
+    }
+
+    static boolean matchesNotificationFilter(
+            String pkg,
+            boolean ongoing,
+            boolean hasProgress,
+            boolean usesChronometer,
+            int filterMode,
+            List<String> packages,
+            boolean includeOngoing) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        if (!includeOngoing && ongoing && !hasProgress && !usesChronometer) return false;
+        if (filterMode == NOTI_FILTER_INCLUDE) {
+            return packages != null && packages.contains(pkg);
+        }
+        if (filterMode == NOTI_FILTER_EXCLUDE) {
+            return packages == null || !packages.contains(pkg);
+        }
+        return true;
+    }
+
+    static int notificationPriorityTier(
+            boolean hasProgress, boolean usesChronometer, boolean ongoing) {
+        if (hasProgress || usesChronometer) return 0;
+        return ongoing ? 2 : 1;
+    }
+
+    static int compareNotifications(
+            boolean hasProgressA,
+            boolean chronoA,
+            boolean ongoingA,
+            long timeA,
+            boolean hasProgressB,
+            boolean chronoB,
+            boolean ongoingB,
+            long timeB) {
+        int tierCmp =
+                Integer.compare(
+                        notificationPriorityTier(hasProgressA, chronoA, ongoingA),
+                        notificationPriorityTier(hasProgressB, chronoB, ongoingB));
+        if (tierCmp != 0) return tierCmp;
+        return Long.compare(timeB, timeA);
+    }
+
+    static String formatRelativeAge(long postTimeMs, long nowMs) {
+        long delta = Math.max(0L, nowMs - postTimeMs);
+        if (delta < 60_000L) return "now";
+        if (delta < 3_600_000L) return (delta / 60_000L) + "m";
+        if (delta < 86_400_000L) return (delta / 3_600_000L) + "h";
+        return (delta / 86_400_000L) + "d";
+    }
+
+    static String formatProgressPercent(int progress, int max, boolean indeterminate) {
+        if (indeterminate) return "Live";
+        if (max <= 0) return "";
+        return clamp(Math.round(progress * 100f / max), 0, 100) + "%";
+    }
+
+    static int normalizeNotificationAccent(int rawColor, int fallbackAccent) {
+        if (rawColor == 0) return opaque(fallbackAccent, 0xFF3B82F6);
+        int r = (rawColor >> 16) & 0xFF;
+        int g = (rawColor >> 8) & 0xFF;
+        int b = rawColor & 0xFF;
+        float luma = (0.299f * r + 0.587f * g + 0.114f * b) / 255f;
+        int maxC = Math.max(r, Math.max(g, b));
+        int minC = Math.min(r, Math.min(g, b));
+        float sat = maxC == 0 ? 0f : (maxC - minC) / (float) maxC;
+        if (luma < 0.22f || (sat < 0.14f && (luma < 0.30f || luma > 0.82f))) {
+            return opaque(fallbackAccent, 0xFF3B82F6);
+        }
+        if (luma < 0.38f) {
+            r = clamp(r + Math.round((255 - r) * 0.25f), 0, 255);
+            g = clamp(g + Math.round((255 - g) * 0.25f), 0, 255);
+            b = clamp(b + Math.round((255 - b) * 0.25f), 0, 255);
+        }
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
+    }
+
+    static boolean shouldShowNotificationFilterChips(
+            int totalCount, int distinctApps, boolean hasActiveFilter) {
+        return hasActiveFilter || distinctApps >= 3 || (distinctApps >= 2 && totalCount >= 4);
+    }
+
+    static String formatNotificationPillCountBadge(int totalCount) {
+        if (totalCount <= 1) return "";
+        if (totalCount >= 10) return "9+";
+        return String.valueOf(totalCount);
     }
 
     static String statName(int bit) {

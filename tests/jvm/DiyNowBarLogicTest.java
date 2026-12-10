@@ -12,7 +12,7 @@ public final class DiyNowBarLogicTest {
 
     private static void verifyDefaultsAndSanitize() {
         long now = 1_700_000_000_000L;
-        for (int t = DiyNowBarCard.TYPE_CUSTOM; t <= DiyNowBarCard.TYPE_CONTROLS; t++) {
+        for (int t = DiyNowBarCard.TYPE_CUSTOM; t <= DiyNowBarCard.TYPE_NOTIFICATIONS; t++) {
             DiyNowBarCard c = DiyNowBarCard.defaultForType(t, now);
             check(!c.id.isEmpty(), "Card id must be generated for type " + t);
             check(c.enabled, "New card should default to enabled");
@@ -42,8 +42,8 @@ public final class DiyNowBarLogicTest {
         }
         dirty.sanitize();
         check("abc123".equals(dirty.id), "ID must be lowercased and stripped: " + dirty.id);
-        check(dirty.type == DiyNowBarCard.TYPE_CONTROLS, "Type must clamp to max");
-        check("Controls".equals(dirty.title), "Blank title falls back to type name");
+        check(dirty.type == DiyNowBarCard.TYPE_NOTIFICATIONS, "Type must clamp to max");
+        check("Notifications".equals(dirty.title), "Blank title falls back to type name");
         check("sparkles".equals(dirty.iconValue), "Invalid symbol falls back to sparkles");
         check("".equals(dirty.secondaryIcon), "Invalid secondaryIcon clears to empty");
         check(dirty.accentColor == 0xFF3B82F6, "Zero accent falls back to blue");
@@ -418,6 +418,7 @@ public final class DiyNowBarLogicTest {
         verifyMaskedDisplayName();
         verifyUncappedCardsAndExtendedTelemetry();
         verifyRootParsersAndActions();
+        verifyNotificationCardLogic();
         System.out.println("DiyNowBar logic tests: " + checks + " checks passed");
     }
 
@@ -599,5 +600,270 @@ public final class DiyNowBarLogicTest {
         check(
                 "Custom Label".equals(DiyNowBarCard.normalizeDisplayAppName("  Custom Label  ")),
                 "normalize trims valid custom label");
+    }
+
+    private static void verifyNotificationCardLogic() {
+        long now = 1_700_000_000_000L;
+        DiyNowBarCard noti = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_NOTIFICATIONS, now);
+        check(
+                noti.type == DiyNowBarCard.TYPE_NOTIFICATIONS,
+                "Notification card type must match");
+        check(
+                noti.notiFilterMode == DiyNowBarCard.NOTI_FILTER_ALL,
+                "Default filter mode is ALL");
+        check(noti.notiIncludeOngoing, "Default includes ongoing notifications");
+        check(noti.notiShowRemoteViews, "Default enables custom RemoteViews");
+        check(noti.notiAutoHideEmpty, "Default enables auto-hide when empty");
+        check(!noti.notiHideLockscreenCards, "Default keeps stock lockscreen cards");
+        check(noti.notiMaskSensitive, "Default enables maskSensitive");
+        check(
+                noti.notiMaxItems == DiyNowBarCard.NOTI_MAX_ITEMS_DEFAULT,
+                "Default max items matches constant");
+        check(
+                noti.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_RIGHT,
+                "Default pill count badge uses right capsule");
+        check(
+                noti.notiPillMode == DiyNowBarCard.NOTI_PILL_LATEST,
+                "Default pill mode shows latest notification");
+        check(noti.notiGroupByApp, "Default enables app grouping");
+        check(noti.liveExpandedView, "Default enables live interactive hub");
+
+        noti.notiFilterMode = DiyNowBarCard.NOTI_FILTER_INCLUDE;
+        noti.notiPackages.add(" com.whatsapp ");
+        noti.notiPackages.add("com.whatsapp");
+        noti.notiPackages.add("org.telegram.messenger");
+        noti.notiHideLockscreenCards = true;
+        noti.notiAutoHideEmpty = false;
+        noti.notiIncludeOngoing = false;
+        noti.notiShowRemoteViews = false;
+        noti.notiMaskSensitive = false;
+        noti.notiMaxItems = 15;
+        noti.notiPillBadge = DiyNowBarCard.NOTI_PILL_BADGE_SUBTITLE;
+        noti.notiPillMode = DiyNowBarCard.NOTI_PILL_SUMMARY;
+        noti.notiGroupByApp = false;
+        noti.sanitize();
+
+        check(noti.notiPackages.size() == 2, "Packages trimmed and deduplicated");
+        check("com.whatsapp".equals(noti.notiPackages.get(0)), "Trimmed package preserved");
+
+        DiyNowBarCard copy = noti.copy();
+        copy.notiPackages.add("com.slack");
+        check(noti.notiPackages.size() == 2, "copy() deep-copies notiPackages");
+        check(
+                copy.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_SUBTITLE
+                        && copy.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY
+                        && !copy.notiGroupByApp,
+                "copy() preserves new notification pill & grouping flags");
+
+        String sigBefore = noti.configSignature();
+        noti.notiHideLockscreenCards = false;
+        check(!sigBefore.equals(noti.configSignature()), "configSignature tracks noti flags");
+        String sigBeforeBadge = noti.configSignature();
+        noti.notiPillBadge = DiyNowBarCard.NOTI_PILL_BADGE_NONE;
+        check(
+                !sigBeforeBadge.equals(noti.configSignature()),
+                "configSignature tracks notiPillBadge");
+
+        DiyNowBarCard clamp = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_NOTIFICATIONS, now);
+        clamp.notiFilterMode = -5;
+        clamp.notiMaxItems = 1;
+        clamp.notiPillBadge = -3;
+        clamp.notiPillMode = -1;
+        clamp.sanitize();
+        check(clamp.notiFilterMode == DiyNowBarCard.NOTI_FILTER_ALL, "Filter clamps >= ALL");
+        check(clamp.notiMaxItems == 3, "Max items clamps >= 3");
+        check(
+                clamp.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_RIGHT,
+                "Pill badge clamps >= RIGHT");
+        check(
+                clamp.notiPillMode == DiyNowBarCard.NOTI_PILL_LATEST,
+                "Pill mode clamps >= LATEST");
+
+        clamp.notiFilterMode = 99;
+        clamp.notiMaxItems = 999;
+        clamp.notiPillBadge = 99;
+        clamp.notiPillMode = 99;
+        clamp.sanitize();
+        check(
+                clamp.notiFilterMode == DiyNowBarCard.NOTI_FILTER_EXCLUDE,
+                "Filter clamps <= EXCLUDE");
+        check(clamp.notiMaxItems == 25, "Max items clamps <= 25");
+        check(
+                clamp.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_NONE,
+                "Pill badge clamps <= NONE");
+        check(
+                clamp.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY,
+                "Pill mode clamps <= SUMMARY");
+
+        DiyNowBarCard rt =
+                DiyNowBarStore.fromJson(DiyNowBarStore.toJson(List.of(copy))).get(0);
+        check(
+                rt.notiFilterMode == copy.notiFilterMode
+                        && rt.notiPackages.equals(copy.notiPackages)
+                        && rt.notiIncludeOngoing == copy.notiIncludeOngoing
+                        && rt.notiShowRemoteViews == copy.notiShowRemoteViews
+                        && rt.notiAutoHideEmpty == copy.notiAutoHideEmpty
+                        && rt.notiHideLockscreenCards == copy.notiHideLockscreenCards
+                        && rt.notiMaskSensitive == copy.notiMaskSensitive
+                        && rt.notiMaxItems == copy.notiMaxItems
+                        && rt.notiPillBadge == copy.notiPillBadge
+                        && rt.notiPillMode == copy.notiPillMode
+                        && rt.notiGroupByApp == copy.notiGroupByApp,
+                "Store JSON round-trips all notification fields");
+
+        check(
+                DiyNowBarCard.shouldIgnoreNotification(
+                        DiyNowBarCard.PACKAGE_ID, 0, false, false, false),
+                "Ignore own package notifications");
+        check(
+                DiyNowBarCard.shouldIgnoreNotification("com.whatsapp", 0x200, false, false, false),
+                "Ignore group summary notifications");
+        check(
+                DiyNowBarCard.shouldIgnoreNotification("com.spotify", 0, true, false, false),
+                "Ignore media session notifications");
+        check(
+                DiyNowBarCard.shouldIgnoreNotification("com.ubercab.eats", 0, false, true, false),
+                "Ignore native ongoing activity style notifications");
+        check(
+                DiyNowBarCard.shouldIgnoreNotification("android", 2, false, false, true),
+                "Ignore system silent ongoing notifications");
+        check(
+                !DiyNowBarCard.shouldIgnoreNotification("com.whatsapp", 0, false, false, false),
+                "Accept regular app notifications");
+
+        List<String> filterPkgs = List.of("com.whatsapp", "com.ubercab.eats");
+        check(
+                DiyNowBarCard.matchesNotificationFilter(
+                        "com.slack", false, false, false, DiyNowBarCard.NOTI_FILTER_ALL, filterPkgs, true),
+                "ALL matches any app");
+        check(
+                DiyNowBarCard.matchesNotificationFilter(
+                        "com.whatsapp", false, false, false, DiyNowBarCard.NOTI_FILTER_INCLUDE, filterPkgs, true),
+                "INCLUDE accepts selected app");
+        check(
+                !DiyNowBarCard.matchesNotificationFilter(
+                        "com.slack", false, false, false, DiyNowBarCard.NOTI_FILTER_INCLUDE, filterPkgs, true),
+                "INCLUDE rejects unselected app");
+        check(
+                !DiyNowBarCard.matchesNotificationFilter(
+                        "com.whatsapp", false, false, false, DiyNowBarCard.NOTI_FILTER_EXCLUDE, filterPkgs, true),
+                "EXCLUDE rejects excluded app");
+        check(
+                DiyNowBarCard.matchesNotificationFilter(
+                        "com.slack", false, false, false, DiyNowBarCard.NOTI_FILTER_EXCLUDE, filterPkgs, true),
+                "EXCLUDE accepts other app");
+        check(
+                !DiyNowBarCard.matchesNotificationFilter(
+                        "com.slack", true, false, false, DiyNowBarCard.NOTI_FILTER_ALL, filterPkgs, false),
+                "includeOngoing=false filters plain ongoing");
+        check(
+                DiyNowBarCard.matchesNotificationFilter(
+                        "com.ubercab.eats", true, true, false, DiyNowBarCard.NOTI_FILTER_ALL, filterPkgs, false),
+                "Live progress notifications remain visible even when plain ongoing disabled");
+
+        check(
+                DiyNowBarCard.compareNotifications(
+                                true, false, true, 100L, false, false, false, 999L)
+                        < 0,
+                "Live progress notification sorts ahead of standard notification");
+        check(
+                DiyNowBarCard.compareNotifications(
+                                false, false, false, 100L, false, false, true, 999L)
+                        < 0,
+                "Standard notification sorts ahead of plain ongoing");
+        check(
+                DiyNowBarCard.compareNotifications(
+                                false, false, false, 500L, false, false, false, 200L)
+                        < 0,
+                "Newer postTime sorts first within same tier");
+
+        check("now".equals(DiyNowBarCard.formatRelativeAge(1_000_000L, 1_030_000L)), "Age <1m");
+        check("5m".equals(DiyNowBarCard.formatRelativeAge(1_000_000L, 1_300_000L)), "Age minutes");
+        check("2h".equals(DiyNowBarCard.formatRelativeAge(1_000_000L, 8_200_000L)), "Age hours");
+        check("3d".equals(DiyNowBarCard.formatRelativeAge(1_000_000L, 260_200_000L)), "Age days");
+
+        check("72%".equals(DiyNowBarCard.formatProgressPercent(72, 100, false)), "Determinate %");
+        check("Live".equals(DiyNowBarCard.formatProgressPercent(0, 0, true)), "Indeterminate label");
+        check("".equals(DiyNowBarCard.formatProgressPercent(0, 0, false)), "Zero max empty");
+
+        check(
+                DiyNowBarCard.normalizeNotificationAccent(0, 0xFF3B82F6) == 0xFF3B82F6,
+                "Zero raw accent falls back");
+        check(
+                DiyNowBarCard.normalizeNotificationAccent(0xFF000000, 0xFF3B82F6) == 0xFF3B82F6,
+                "Near-black accent falls back");
+        check(
+                DiyNowBarCard.normalizeNotificationAccent(0xFFF8F8F8, 0xFF3B82F6) == 0xFF3B82F6,
+                "Pale white accent falls back");
+        check(
+                DiyNowBarCard.normalizeNotificationAccent(0xFF25D366, 0xFF3B82F6) == 0xFF25D366,
+                "Vibrant green accent preserved");
+        int liftedNavy = DiyNowBarCard.normalizeNotificationAccent(0xFF284890, 0xFF3B82F6);
+        check(
+                liftedNavy != 0xFF3B82F6 && liftedNavy != 0xFF284890,
+                "Dim navy color gets lifted for readability on dark glass");
+
+        check(
+                !DiyNowBarCard.shouldShowNotificationFilterChips(2, 2, false),
+                "Hide filter bar for 2 notifications across 2 apps");
+        check(
+                !DiyNowBarCard.shouldShowNotificationFilterChips(3, 2, false),
+                "Hide filter bar for 3 notifications across 2 apps");
+        check(
+                DiyNowBarCard.shouldShowNotificationFilterChips(4, 2, false),
+                "Show filter bar for >=4 notifications across 2 apps");
+        check(
+                DiyNowBarCard.shouldShowNotificationFilterChips(3, 3, false),
+                "Show filter bar for >=3 distinct apps");
+        check(
+                DiyNowBarCard.shouldShowNotificationFilterChips(1, 1, true),
+                "Always show filter bar while a filter is active");
+
+        check(
+                "".equals(DiyNowBarCard.formatNotificationPillCountBadge(0)),
+                "Badge empty for 0");
+        check(
+                "".equals(DiyNowBarCard.formatNotificationPillCountBadge(1)),
+                "Badge empty for 1");
+        check(
+                "2".equals(DiyNowBarCard.formatNotificationPillCountBadge(2)),
+                "Badge displays 2");
+        check(
+                "9".equals(DiyNowBarCard.formatNotificationPillCountBadge(9)),
+                "Badge displays 9");
+        check(
+                "9+".equals(DiyNowBarCard.formatNotificationPillCountBadge(10)),
+                "Badge caps at 9+ for 10");
+        check(
+                "9+".equals(DiyNowBarCard.formatNotificationPillCountBadge(42)),
+                "Badge caps at 9+ for 42");
+
+        DiyNowBarCard notiCard = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_NOTIFICATIONS, 1000L);
+        check(notiCard.notiPillMarquee, "Collapsed pill marquee enabled by default for notifications");
+        DiyNowBarCard notiCopy = notiCard.copy();
+        check(notiCopy.notiPillMarquee, "copy() preserves notiPillMarquee");
+        String sigBeforeMarquee = notiCard.configSignature();
+        notiCopy.notiPillMarquee = false;
+        check(!notiCopy.copy().notiPillMarquee, "copy() preserves disabled notiPillMarquee");
+        check(!sigBeforeMarquee.equals(notiCopy.configSignature()), "configSignature() includes notiPillMarquee");
+
+        DiyNowBarCard controlsCard = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_CONTROLS, 1000L);
+        DiyNowBarCard customCard = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_CUSTOM, 1000L);
+        check(notiCard.lockExpandedSwipe, "Notification card defaults to lockExpandedSwipe=true");
+        check(controlsCard.lockExpandedSwipe, "Controls card defaults to lockExpandedSwipe=true");
+        check(!customCard.lockExpandedSwipe, "Custom card defaults to lockExpandedSwipe=false");
+        DiyNowBarCard swipeCopy = customCard.copy();
+        swipeCopy.lockExpandedSwipe = true;
+        check(swipeCopy.copy().lockExpandedSwipe, "copy() preserves lockExpandedSwipe");
+        check(
+                !customCard.configSignature().equals(swipeCopy.configSignature()),
+                "configSignature() includes lockExpandedSwipe");
+
+        DiyNowBarLabs labsA = new DiyNowBarLabs();
+        check(!labsA.lockExpandedCardSwipe, "Global lockExpandedCardSwipe defaults to false");
+        DiyNowBarLabs labsB = labsA.copy();
+        labsB.lockExpandedCardSwipe = true;
+        check(labsB.copy().lockExpandedCardSwipe, "DiyNowBarLabs.copy() preserves lockExpandedCardSwipe");
+        check(!labsA.sameContent(labsB), "DiyNowBarLabs.sameContent detects lockExpandedCardSwipe");
     }
 }

@@ -594,6 +594,7 @@
     <string name="nowbar_type_launcher">Launcher</string>
     <string name="nowbar_type_checklist">Checklist</string>
     <string name="nowbar_type_controls">Controls</string>
+    <string name="nowbar_type_notifications">Notifications</string>
     <string name="nowbar_template_summary_custom">Icon, text, notes &amp; optional progress bar</string>
     <string name="nowbar_template_summary_timer">Live ticking D-Day countdown or stopwatch</string>
     <string name="nowbar_template_summary_goal">Daily goal counter with lockscreen +step button</string>
@@ -601,6 +602,7 @@
     <string name="nowbar_template_summary_launcher">Up to 4 app shortcuts, URLs &amp; flashlight toggle</string>
     <string name="nowbar_template_summary_checklist">Check off up to 6 tasks directly on lock screen</string>
     <string name="nowbar_template_summary_controls">Live brightness &amp; volume sliders plus quick toggles</string>
+    <string name="nowbar_template_summary_notifications">Live notification hub with progress, timers, custom views &amp; actions</string>
 
     <string name="nowbar_effect_clean_glass">Clean Glass</string>
     <string name="nowbar_effect_radial_glow">Radial Glow</string>
@@ -859,6 +861,73 @@
     <string name="nowbar_default_task_messages">Reply to messages</string>
     <string name="nowbar_default_title_live_controls">Live Controls</string>
     <string name="nowbar_default_subtitle_brightness_volume">Brightness &amp; Volume</string>
+    <string name="nowbar_default_title_notifications">Notifications</string>
+    <string name="nowbar_default_subtitle_notifications">Live notifications</string>
+
+    <!-- DIY Now Bar: Live Notifications -->
+    <string name="nowbar_noti_clear_all">Clear</string>
+    <string name="nowbar_noti_clear_all_full">Clear all</string>
+    <string name="nowbar_noti_empty_title">All caught up</string>
+    <string name="nowbar_noti_empty_summary">New notifications will appear live right here.</string>
+    <string name="nowbar_noti_reset_preview">Reset preview</string>
+    <string name="nowbar_noti_live_badge">LIVE</string>
+    <string name="nowbar_noti_contents_hidden">Contents hidden</string>
+    <string name="nowbar_noti_new_single">New notification</string>
+    <!-- %1$d is live progress/timer count -->
+    <string name="nowbar_noti_header_live">%1$d live</string>
+    <!-- %1$d is total notification count -->
+    <string name="nowbar_noti_summary_count">%1$d notifications</string>
+    <!-- %1$d is total active count, %2$d is live progress/timer count -->
+    <string name="nowbar_noti_summary_live">%1$d active &#183; %2$d live</string>
+    <!-- %1$d is total notification count -->
+    <string name="nowbar_noti_chip_all">All (%1$d)</string>
+    <string name="nowbar_noti_chip_all_plain">All</string>
+    <!-- %1$d is remaining collapsed count, %2$s is app name -->
+    <string name="nowbar_noti_more_from_app">+%1$d more from %2$s</string>
+    <string name="nowbar_noti_preview_pill_sub" formatted="false">72% &#183; Driver is 4 min away</string>
+    <string name="nowbar_noti_filter_mode">App filter</string>
+    <string name="nowbar_noti_filter_all">All apps</string>
+    <string name="nowbar_noti_filter_include">Only selected apps</string>
+    <string name="nowbar_noti_filter_exclude">Exclude selected apps</string>
+    <string name="nowbar_noti_selected_apps">Selected apps</string>
+    <!-- %1$d is selected app count -->
+    <string name="nowbar_noti_apps_selected">%1$d apps selected</string>
+    <string name="nowbar_noti_apps_none">None selected</string>
+    <string name="nowbar_noti_pick_apps_title">Select apps</string>
+    <string name="nowbar_noti_hide_lockscreen">Hide stock lock screen cards</string>
+    <string name="nowbar_noti_hide_lockscreen_summary">Hide mirrored notifications from the lock screen list while keeping them in the shade</string>
+    <string name="nowbar_noti_auto_hide_empty">Auto-hide pill when empty</string>
+    <string name="nowbar_noti_auto_hide_empty_summary">Hide this Now Bar card automatically when there are no matching notifications</string>
+    <string name="nowbar_noti_include_ongoing">Include live &amp; ongoing alerts</string>
+    <string name="nowbar_noti_include_ongoing_summary">Show active progress trackers, deliveries, timers, and ongoing notifications</string>
+    <string name="nowbar_noti_show_remote_views">Embed custom app views</string>
+    <string name="nowbar_noti_show_remote_views_summary">Render supported app RemoteViews inside the card with automatic fallback</string>
+    <string name="nowbar_noti_mask_sensitive">Hide sensitive content while locked</string>
+    <string name="nowbar_noti_mask_sensitive_summary">Follow Samsung lock screen privacy settings to mask notification details</string>
+    <string name="nowbar_noti_max_items">Max notifications shown</string>
+    <string name="nowbar_noti_live_hub">Live interactive Notification Hub</string>
+    <string name="nowbar_noti_live_hub_summary">Enable per-app filter chips, live progress/timers, action pills, and dismiss controls</string>
+    <string name="nowbar_noti_section_pill">Collapsed pill</string>
+    <string name="nowbar_noti_section_hub">Expanded hub</string>
+    <string name="nowbar_noti_section_privacy">Lock screen &amp; privacy</string>
+    <string name="nowbar_noti_pill_mode">Pill display</string>
+    <string name="nowbar_noti_pill_mode_latest">Latest notification</string>
+    <string name="nowbar_noti_pill_mode_summary">Clean summary</string>
+    <string name="nowbar_noti_pill_badge">Count badge</string>
+    <string name="nowbar_noti_pill_badge_right">Right capsule</string>
+    <string name="nowbar_noti_pill_badge_subtitle">In subtitle</string>
+    <string name="nowbar_noti_pill_badge_none">Hidden</string>
+    <string name="nowbar_noti_pill_marquee">Scroll long pill text</string>
+    <string name="nowbar_noti_pill_marquee_summary">Smoothly scroll long titles and messages on the collapsed pill</string>
+    <string name="nowbar_noti_group_by_app">Group &amp; organize by app</string>
+    <string name="nowbar_noti_group_by_app_summary">Show per-app filter bar and fold repeated alerts from the same app</string>
+    <string name="nowbar_noti_always_hide_locked">Always hide details while locked</string>
+    <string name="nowbar_noti_always_hide_locked_summary">Mask all notification text on the lock screen even for public alerts</string>
+    <string name="nowbar_noti_icon_tab_note">Live notifications automatically use their own app icon or contact avatar. Your accent color and fallback icon apply to headers, badges, and summary mode.</string>
+    <string name="nowbar_behavior_lock_expanded_swipe">Lock swipe when expanded</string>
+    <string name="nowbar_behavior_lock_expanded_swipe_summary">Prevent swiping the expanded card left or right so gestures inside work cleanly</string>
+    <string name="nowbar_labs_lock_expanded_swipe">Lock swipe on all expanded cards</string>
+    <string name="nowbar_labs_lock_expanded_swipe_summary">Prevent left or right swipe dismissal on any expanded Now Bar card</string>
 
     <string name="depth_detector_unavailable">Subject detection is unavailable. Reopen the editor and try again.</string>
 </resources>

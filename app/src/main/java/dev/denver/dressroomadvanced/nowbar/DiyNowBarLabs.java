@@ -41,6 +41,7 @@ final class DiyNowBarLabs {
     int globalColor1 = 0xFF4E8CFF;
     int globalColor2 = 0xFFA86BFF;
     boolean longPressOpensStudio = true;
+    boolean lockExpandedCardSwipe;
     long revision;
 
     DiyNowBarLabs copy() {
@@ -59,6 +60,7 @@ final class DiyNowBarLabs {
         c.globalColor1 = globalColor1;
         c.globalColor2 = globalColor2;
         c.longPressOpensStudio = longPressOpensStudio;
+        c.lockExpandedCardSwipe = lockExpandedCardSwipe;
         c.revision = revision;
         return c;
     }
@@ -91,7 +93,8 @@ final class DiyNowBarLabs {
                 && globalCardShader == other.globalCardShader
                 && globalColor1 == other.globalColor1
                 && globalColor2 == other.globalColor2
-                && longPressOpensStudio == other.longPressOpensStudio;
+                && longPressOpensStudio == other.longPressOpensStudio
+                && lockExpandedCardSwipe == other.lockExpandedCardSwipe;
     }
 
     static boolean isValidGlobalShader(int value) {

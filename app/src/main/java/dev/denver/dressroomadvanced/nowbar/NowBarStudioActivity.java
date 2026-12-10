@@ -77,6 +77,8 @@ public final class NowBarStudioActivity extends Activity {
             case DiyNowBarCard.TYPE_LAUNCHER -> str(R.string.nowbar_template_summary_launcher);
             case DiyNowBarCard.TYPE_CHECKLIST -> str(R.string.nowbar_template_summary_checklist);
             case DiyNowBarCard.TYPE_CONTROLS -> str(R.string.nowbar_template_summary_controls);
+            case DiyNowBarCard.TYPE_NOTIFICATIONS ->
+                    str(R.string.nowbar_template_summary_notifications);
             default -> str(R.string.nowbar_template_summary_custom);
         };
     }
@@ -843,6 +845,16 @@ public final class NowBarStudioActivity extends Activity {
                             labs.longPressOpensStudio = checked;
                             persistLabs();
                         }));
+        intGroup.addView(ui.insetDivider());
+        intGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_labs_lock_expanded_swipe),
+                        str(R.string.nowbar_labs_lock_expanded_swipe_summary),
+                        labs.lockExpandedCardSwipe,
+                        checked -> {
+                            labs.lockExpandedCardSwipe = checked;
+                            persistLabs();
+                        }));
         body.addView(intGroup);
 
         body.addView(
@@ -1251,20 +1263,26 @@ public final class NowBarStudioActivity extends Activity {
             case DiyNowBarCard.TYPE_LAUNCHER -> buildLauncherFields(form);
             case DiyNowBarCard.TYPE_CHECKLIST -> buildChecklistFields(form);
             case DiyNowBarCard.TYPE_CONTROLS -> buildControlsFields(form);
+            case DiyNowBarCard.TYPE_NOTIFICATIONS -> buildNotificationsFields(form);
             default -> buildCustomFields(form);
         }
 
-        // Inline secondary mini-icon (nowbar_key_second_info_icon, unblocked for all DIY cards)
-        form.addView(ui.insetDivider());
-        form.addView(
-                ui.prefRow(
-                        str(R.string.nowbar_field_secondary_icon),
-                        editingCard.secondaryIcon.isEmpty()
-                                ? str(R.string.common_none)
-                                : editingCard.secondaryIcon,
-                        !editingCard.secondaryIcon.isEmpty(),
-                        this::showSecondaryIconPickerDialog));
+        // Inline secondary mini-icon (not needed on Notification Hub pills)
+        if (editingCard.type != DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            form.addView(ui.insetDivider());
+            form.addView(
+                    ui.prefRow(
+                            str(R.string.nowbar_field_secondary_icon),
+                            editingCard.secondaryIcon.isEmpty()
+                                    ? str(R.string.common_none)
+                                    : editingCard.secondaryIcon,
+                            !editingCard.secondaryIcon.isEmpty(),
+                            this::showSecondaryIconPickerDialog));
+        }
         host.addView(form);
+        if (editingCard.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            buildNotificationsExtraSections(host);
+        }
     }
 
     private void switchCardType(int newType) {
@@ -2145,6 +2163,233 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
+    private void buildNotificationsFields(LinearLayout form) {
+        form.addView(ui.insetDivider());
+        String[] filterLabels = {
+            str(R.string.nowbar_noti_filter_all),
+            str(R.string.nowbar_noti_filter_include),
+            str(R.string.nowbar_noti_filter_exclude)
+        };
+        String currentFilterLabel =
+                editingCard.notiFilterMode == DiyNowBarCard.NOTI_FILTER_INCLUDE
+                        ? filterLabels[1]
+                        : (editingCard.notiFilterMode == DiyNowBarCard.NOTI_FILTER_EXCLUDE
+                                ? filterLabels[2]
+                                : filterLabels[0]);
+        form.addView(
+                ui.prefRow(
+                        str(R.string.nowbar_noti_filter_mode),
+                        currentFilterLabel,
+                        editingCard.notiFilterMode != DiyNowBarCard.NOTI_FILTER_ALL,
+                        () ->
+                                new AlertDialog.Builder(this)
+                                        .setTitle(str(R.string.nowbar_noti_filter_mode))
+                                        .setSingleChoiceItems(
+                                                filterLabels,
+                                                editingCard.notiFilterMode,
+                                                (d, which) -> {
+                                                    editingCard.notiFilterMode = which;
+                                                    editingCard.sanitize();
+                                                    d.dismiss();
+                                                    refreshPreview();
+                                                    renderActiveEditorTab();
+                                                })
+                                        .setNegativeButton(str(R.string.common_cancel), null)
+                                        .show()));
+
+        if (editingCard.notiFilterMode != DiyNowBarCard.NOTI_FILTER_ALL) {
+            form.addView(ui.insetDivider());
+            String appsSummary =
+                    editingCard.notiPackages.isEmpty()
+                            ? str(R.string.nowbar_noti_apps_none)
+                            : str(
+                                    R.string.nowbar_noti_apps_selected,
+                                    editingCard.notiPackages.size());
+            form.addView(
+                    ui.prefRow(
+                            str(R.string.nowbar_noti_selected_apps),
+                            appsSummary,
+                            !editingCard.notiPackages.isEmpty(),
+                            () ->
+                                    actionPicker.showMultiApps(
+                                            new java.util.LinkedHashSet<>(editingCard.notiPackages),
+                                            picked -> {
+                                                editingCard.notiPackages.clear();
+                                                editingCard.notiPackages.addAll(picked);
+                                                editingCard.sanitize();
+                                                refreshPreview();
+                                                renderActiveEditorTab();
+                                            })));
+        }
+
+        form.addView(ui.insetDivider());
+        int[] maxCounts = {5, 8, 10, 15, 20};
+        String[] maxLabels = {"5", "8", "10", "15", "20"};
+        int selectedMax = 2;
+        for (int i = 0; i < maxCounts.length; i++) {
+            if (maxCounts[i] == editingCard.notiMaxItems) {
+                selectedMax = i;
+                break;
+            }
+        }
+        final int checkedMaxIndex = selectedMax;
+        form.addView(
+                ui.prefRow(
+                        str(R.string.nowbar_noti_max_items),
+                        String.valueOf(editingCard.notiMaxItems),
+                        true,
+                        () ->
+                                new AlertDialog.Builder(this)
+                                        .setTitle(str(R.string.nowbar_noti_max_items))
+                                        .setSingleChoiceItems(
+                                                maxLabels,
+                                                checkedMaxIndex,
+                                                (d, which) -> {
+                                                    editingCard.notiMaxItems = maxCounts[which];
+                                                    editingCard.sanitize();
+                                                    d.dismiss();
+                                                    refreshPreview();
+                                                    renderActiveEditorTab();
+                                                })
+                                        .setNegativeButton(str(R.string.common_cancel), null)
+                                        .show()));
+    }
+
+    private void buildNotificationsExtraSections(LinearLayout host) {
+        host.addView(ui.sectionHeader(str(R.string.nowbar_noti_section_pill), null));
+        LinearLayout pillGroup = ui.cardGroup();
+
+        String[] pillModes = {
+            str(R.string.nowbar_noti_pill_mode_latest),
+            str(R.string.nowbar_noti_pill_mode_summary)
+        };
+        pillGroup.addView(
+                ui.prefRow(
+                        str(R.string.nowbar_noti_pill_mode),
+                        pillModes[editingCard.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY
+                                ? 1
+                                : 0],
+                        true,
+                        () ->
+                                new AlertDialog.Builder(this)
+                                        .setTitle(str(R.string.nowbar_noti_pill_mode))
+                                        .setSingleChoiceItems(
+                                                pillModes,
+                                                editingCard.notiPillMode,
+                                                (d, which) -> {
+                                                    editingCard.notiPillMode = which;
+                                                    editingCard.sanitize();
+                                                    d.dismiss();
+                                                    refreshPreview();
+                                                    renderActiveEditorTab();
+                                                })
+                                        .setNegativeButton(str(R.string.common_cancel), null)
+                                        .show()));
+
+        String[] badgeLabels = {
+            str(R.string.nowbar_noti_pill_badge_right),
+            str(R.string.nowbar_noti_pill_badge_subtitle),
+            str(R.string.nowbar_noti_pill_badge_none)
+        };
+        pillGroup.addView(ui.insetDivider());
+        pillGroup.addView(
+                ui.prefRow(
+                        str(R.string.nowbar_noti_pill_badge),
+                        badgeLabels[Math.max(
+                                0, Math.min(2, editingCard.notiPillBadge))],
+                        editingCard.notiPillBadge != DiyNowBarCard.NOTI_PILL_BADGE_NONE,
+                        () ->
+                                new AlertDialog.Builder(this)
+                                        .setTitle(str(R.string.nowbar_noti_pill_badge))
+                                        .setSingleChoiceItems(
+                                                badgeLabels,
+                                                editingCard.notiPillBadge,
+                                                (d, which) -> {
+                                                    editingCard.notiPillBadge = which;
+                                                    editingCard.sanitize();
+                                                    d.dismiss();
+                                                    refreshPreview();
+                                                    renderActiveEditorTab();
+                                                })
+                                        .setNegativeButton(str(R.string.common_cancel), null)
+                                        .show()));
+
+        pillGroup.addView(ui.insetDivider());
+        pillGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_noti_pill_marquee),
+                        str(R.string.nowbar_noti_pill_marquee_summary),
+                        editingCard.notiPillMarquee,
+                        isOn -> {
+                            editingCard.notiPillMarquee = isOn;
+                            editingCard.sanitize();
+                            refreshPreview();
+                        }));
+
+        pillGroup.addView(ui.insetDivider());
+        pillGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_noti_auto_hide_empty),
+                        str(R.string.nowbar_noti_auto_hide_empty_summary),
+                        editingCard.notiAutoHideEmpty,
+                        isOn -> {
+                            editingCard.notiAutoHideEmpty = isOn;
+                            editingCard.sanitize();
+                            refreshPreview();
+                        }));
+        host.addView(pillGroup);
+
+        host.addView(ui.sectionHeader(str(R.string.nowbar_noti_section_hub), null));
+        LinearLayout hubGroup = ui.cardGroup();
+        hubGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_noti_group_by_app),
+                        str(R.string.nowbar_noti_group_by_app_summary),
+                        editingCard.notiGroupByApp,
+                        isOn -> {
+                            editingCard.notiGroupByApp = isOn;
+                            editingCard.sanitize();
+                            refreshPreview();
+                        }));
+
+        hubGroup.addView(ui.insetDivider());
+        hubGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_noti_include_ongoing),
+                        str(R.string.nowbar_noti_include_ongoing_summary),
+                        editingCard.notiIncludeOngoing,
+                        isOn -> {
+                            editingCard.notiIncludeOngoing = isOn;
+                            editingCard.sanitize();
+                            refreshPreview();
+                        }));
+
+        hubGroup.addView(ui.insetDivider());
+        hubGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_noti_show_remote_views),
+                        str(R.string.nowbar_noti_show_remote_views_summary),
+                        editingCard.notiShowRemoteViews,
+                        isOn -> {
+                            editingCard.notiShowRemoteViews = isOn;
+                            editingCard.sanitize();
+                            refreshPreview();
+                        }));
+
+        hubGroup.addView(ui.insetDivider());
+        hubGroup.addView(
+                ui.switchRow(
+                        str(R.string.nowbar_noti_live_hub),
+                        str(R.string.nowbar_noti_live_hub_summary),
+                        editingCard.liveExpandedView,
+                        isOn -> {
+                            editingCard.liveExpandedView = isOn;
+                            editingCard.sanitize();
+                            refreshPreview();
+                        }));
+        host.addView(hubGroup);
+    }
+
     private void showSecondaryIconPickerDialog() {
         String[] options = new String[DiyNowBarCard.SYMBOL_KEYS.length + 1];
         options[0] = str(R.string.common_none);
@@ -2294,6 +2539,9 @@ public final class NowBarStudioActivity extends Activity {
                     renderActiveEditorTab();
                 });
         host.addView(styleGroup);
+        if (editingCard.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            host.addView(ui.footerNote(str(R.string.nowbar_noti_icon_tab_note)));
+        }
     }
 
     private void buildSymbolGrid(LinearLayout parent) {
@@ -2561,6 +2809,39 @@ public final class NowBarStudioActivity extends Activity {
 
     private void buildActionsTab(LinearLayout host) {
         boolean rootReady = isRootReady();
+        if (editingCard.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            host.addView(ui.sectionHeader(str(R.string.nowbar_noti_section_privacy), null));
+            LinearLayout privGroup = ui.cardGroup();
+            privGroup.addView(
+                    ui.switchRow(
+                            str(R.string.nowbar_noti_hide_lockscreen),
+                            str(R.string.nowbar_noti_hide_lockscreen_summary),
+                            editingCard.notiHideLockscreenCards,
+                            isOn -> {
+                                editingCard.notiHideLockscreenCards = isOn;
+                                editingCard.sanitize();
+                            }));
+            privGroup.addView(ui.insetDivider());
+            privGroup.addView(
+                    ui.switchRow(
+                            str(R.string.nowbar_noti_mask_sensitive),
+                            str(R.string.nowbar_noti_mask_sensitive_summary),
+                            editingCard.notiMaskSensitive,
+                            isOn -> {
+                                editingCard.notiMaskSensitive = isOn;
+                                editingCard.sanitize();
+                            }));
+            privGroup.addView(ui.insetDivider());
+            privGroup.addView(
+                    ui.switchRow(
+                            str(R.string.nowbar_noti_always_hide_locked),
+                            str(R.string.nowbar_noti_always_hide_locked_summary),
+                            editingCard.hideOnLock,
+                            checked -> editingCard.hideOnLock = checked));
+            host.addView(privGroup);
+            host.addView(ui.sectionHeader(str(R.string.nowbar_behavior_section), null));
+        }
+
         String[] quickLabels = quickActionLabels();
         int quickIdx = 0;
         boolean[] quickFlags = new boolean[QUICK_ACTION_VALUES.length];
@@ -2650,6 +2931,13 @@ public final class NowBarStudioActivity extends Activity {
         behGroup.addView(ui.insetDivider());
         behGroup.addView(
                 ui.switchRow(
+                        str(R.string.nowbar_behavior_lock_expanded_swipe),
+                        str(R.string.nowbar_behavior_lock_expanded_swipe_summary),
+                        editingCard.lockExpandedSwipe,
+                        checked -> editingCard.lockExpandedSwipe = checked));
+        behGroup.addView(ui.insetDivider());
+        behGroup.addView(
+                ui.switchRow(
                         str(R.string.nowbar_behavior_fullscreen),
                         str(R.string.nowbar_behavior_fullscreen_summary),
                         editingCard.fullscreenExpand,
@@ -2661,13 +2949,15 @@ public final class NowBarStudioActivity extends Activity {
                         str(R.string.nowbar_behavior_skip_bouncer_summary),
                         editingCard.ignoreBouncer,
                         checked -> editingCard.ignoreBouncer = checked));
-        behGroup.addView(ui.insetDivider());
-        behGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_behavior_hide_sensitive),
-                        str(R.string.nowbar_behavior_hide_sensitive_summary),
-                        editingCard.hideOnLock,
-                        checked -> editingCard.hideOnLock = checked));
+        if (editingCard.type != DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            behGroup.addView(ui.insetDivider());
+            behGroup.addView(
+                    ui.switchRow(
+                            str(R.string.nowbar_behavior_hide_sensitive),
+                            str(R.string.nowbar_behavior_hide_sensitive_summary),
+                            editingCard.hideOnLock,
+                            checked -> editingCard.hideOnLock = checked));
+        }
         host.addView(behGroup);
     }
 

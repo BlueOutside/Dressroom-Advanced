@@ -171,6 +171,8 @@ final class DiyNowBarPublisher {
     private static boolean torchOn;
     private static volatile boolean needsPeriodicTick;
     private static volatile boolean hasStatsCard;
+    private static volatile boolean hasNotificationCard;
+    private static volatile boolean notiListenerBound;
     private static volatile boolean storeLoaded;
     private static List<DiyNowBarCard> cachedCards = Collections.emptyList();
     private static DiyNowBarLabs cachedLabs = new DiyNowBarLabs();
@@ -209,6 +211,7 @@ final class DiyNowBarPublisher {
         synchronized (DiyNowBarPublisher.class) {
             hostRef = new WeakReference<>(host);
             appContext = resolveHostProcessContext(context);
+            DiyNowBarNotifications.setHostContext(appContext);
             hostLoader = loader;
             ensureReceivers(appContext);
         }
@@ -299,6 +302,16 @@ final class DiyNowBarPublisher {
         int index = intent.getIntExtra(EXTRA_INDEX, -1);
         if ("flashlight".equals(op)) {
             toggleFlashlight(context);
+            return;
+        }
+        if ("noti_clear_top".equals(op)) {
+            String key = intent.getStringExtra("command");
+            DiyNowBarNotifications.dismiss(key);
+            return;
+        }
+        if ("noti_clear_all".equals(op)) {
+            ArrayList<String> keys = intent.getStringArrayListExtra("noti_keys");
+            DiyNowBarNotifications.dismissAll(keys);
             return;
         }
         if (op != null && op.startsWith("root_")) {
@@ -428,9 +441,11 @@ final class DiyNowBarPublisher {
             }
 
             boolean rootEnabled = labs != null && labs.rootFeaturesEnabled;
+            DiyNowBarNotifications.updateHidePolicy(allCards);
             List<DiyNowBarCard> active = new ArrayList<>();
             boolean wantsTick = false;
             boolean statsPresent = false;
+            boolean notiPresent = false;
             int combinedStatsMask = 0;
             boolean rootTemplateUsed = false;
             long now = System.currentTimeMillis();
@@ -450,10 +465,17 @@ final class DiyNowBarPublisher {
                         && card.timerMode == DiyNowBarCard.TIMER_COUNTDOWN
                         && !card.useLiveChronometer(now)) {
                     wantsTick = true;
+                } else if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+                    notiPresent = true;
                 }
             }
             needsPeriodicTick = wantsTick;
             hasStatsCard = statsPresent;
+            hasNotificationCard = notiPresent;
+            if (notiPresent && !notiListenerBound) {
+                notiListenerBound = true;
+                DiyNowBarNotifications.addListener(() -> scheduleSync(false, false));
+            }
             MAIN.removeCallbacks(liveTick);
             if (wantsTick) MAIN.postDelayed(liveTick, LIVE_TICK_MS);
 
@@ -481,10 +503,28 @@ final class DiyNowBarPublisher {
             Set<String> keepIds = new LinkedHashSet<>();
             List<Object[]> updates = new ArrayList<>();
             for (DiyNowBarCard card : active) {
+                List<DiyNowBarNotifications.NotiItem> notiItems = null;
+                boolean notiMasked = false;
+                if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+                    notiItems =
+                            DiyNowBarNotifications.queryForCard(
+                                    card.notiFilterMode,
+                                    card.notiPackages,
+                                    card.notiIncludeOngoing,
+                                    card.notiMaxItems);
+                    if (notiItems.isEmpty() && card.notiAutoHideEmpty) {
+                        continue;
+                    }
+                    notiMasked =
+                            DiyNowBarNotifications.shouldMaskSensitive(
+                                    ctx, card.hideOnLock, card.notiMaskSensitive);
+                }
                 keepIds.add(card.id);
-                String sig = buildSignature(card, stats, now, rootEnabled);
+                String sig = buildSignature(card, stats, notiItems, notiMasked, now, rootEnabled);
                 if (!force && sig.equals(snapshotSigs.get(card.id))) continue;
-                Object item = buildNowBarItem(ctx, itemClass, card, stats, now, rootEnabled);
+                Object item =
+                        buildNowBarItem(
+                                ctx, itemClass, card, stats, notiItems, notiMasked, now, rootEnabled);
                 updates.add(new Object[] {card.id, item, sig});
             }
 
@@ -554,15 +594,55 @@ final class DiyNowBarPublisher {
             Class<?> itemClass,
             DiyNowBarCard card,
             StatsSnapshot stats,
+            List<DiyNowBarNotifications.NotiItem> notiItems,
+            boolean notiMasked,
             long now,
             boolean rootEnabled)
             throws ReflectiveOperationException {
         Object item = itemClass.getConstructor().newInstance();
         int userId = android.os.Process.myUid() / 100000;
 
-        String pillTitle = resolvePillTitle(card, stats, now);
-        String pillSub = resolvePillSubtitle(ctx, card, stats, now);
-        Icon icon = DiyNowBarIcons.pillIcon(ctx, card);
+        DiyNowBarNotifications.NotiItem topNoti =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                                && notiItems != null
+                                && !notiItems.isEmpty()
+                        ? notiItems.get(0)
+                        : null;
+        boolean topMasked =
+                topNoti != null && notiMasked && (card.hideOnLock || topNoti.isSensitive);
+
+        boolean useNotiSummary =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                        && (card.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY || topNoti == null);
+
+        String pillTitle =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                        ? (useNotiSummary
+                                ? resolvePillTitle(card, stats, now)
+                                : resolveNotiPillTitle(card, notiItems, topNoti, topMasked))
+                        : resolvePillTitle(card, stats, now);
+        String pillSub =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                        ? resolveNotiPillSubtitle(
+                                ctx, card, notiItems, topNoti, topMasked, useNotiSummary)
+                        : resolvePillSubtitle(ctx, card, stats, now);
+        int pillAccent =
+                !useNotiSummary && topNoti != null && topNoti.isLive
+                        ? DiyNowBarCard.normalizeNotificationAccent(
+                                topNoti.accentColor, card.accentColor)
+                        : card.accentColor;
+        Icon icon =
+                !useNotiSummary && topNoti != null
+                        ? DiyNowBarNotifications.resolvePillIcon(ctx, topNoti, card)
+                        : DiyNowBarIcons.pillIcon(ctx, card);
+
+        int liveCount = 0;
+        if (notiItems != null) {
+            for (DiyNowBarNotifications.NotiItem ni : notiItems) {
+                if (ni != null && ni.isLive) liveCount++;
+            }
+        }
+        boolean usesNotiTopIcon = !useNotiSummary && topNoti != null;
 
         Reflect.call(item, "setNotiID", card.notiKey());
         Reflect.call(item, "setNowBarKey", card.nowBarKey());
@@ -571,8 +651,8 @@ final class DiyNowBarPublisher {
         Reflect.call(item, "setUserId", userId);
         Reflect.call(item, "setCardIcon", icon);
         Reflect.call(item, "setNowbarIcon", icon);
-        Reflect.call(item, "setCardIconBg", card.accentColor);
-        Reflect.call(item, "setChipBackground", card.accentColor);
+        Reflect.call(item, "setCardIconBg", usesNotiTopIcon ? Color.TRANSPARENT : pillAccent);
+        Reflect.call(item, "setChipBackground", pillAccent);
         Reflect.call(item, "setPrimaryInfo", pillTitle);
         Reflect.call(item, "setNowbarPrimaryInfo", pillTitle);
         Reflect.call(item, "setSecondaryInfo", pillSub);
@@ -581,10 +661,10 @@ final class DiyNowBarPublisher {
         Bundle extra = new Bundle();
         extra.putInt("nowbar_key_screen_type", 3);
         extra.putString("nowbar_key_actual_package_name", DiyNowBarCard.PACKAGE_ID);
-        if (card.iconShape == DiyNowBarCard.SHAPE_SQUIRCLE) {
+        if (card.iconShape == DiyNowBarCard.SHAPE_SQUIRCLE || usesNotiTopIcon) {
             extra.putString("nowbar_key_nowbar_icon_type", "squircle");
         }
-        if (card.iconType == DiyNowBarCard.ICON_SYMBOL) {
+        if (!usesNotiTopIcon && card.iconType == DiyNowBarCard.ICON_SYMBOL) {
             extra.putBoolean("nowbar_key_only_small_icon", true);
         } else {
             extra.putBoolean("nowbar_key_only_app_icon", true);
@@ -625,6 +705,7 @@ final class DiyNowBarPublisher {
         extra.putBoolean(DiyNowBarCard.EXTRA_LIVE_VIEW, card.liveExpandedView);
         extra.putBoolean(DiyNowBarCard.EXTRA_IGNORE_BOUNCER, card.ignoreBouncer);
         extra.putBoolean(DiyNowBarCard.EXTRA_FULLSCREEN, useFullscreen);
+        extra.putBoolean(DiyNowBarCard.EXTRA_LOCK_EXPANDED_SWIPE, card.lockExpandedSwipe);
         extra.putInt(DiyNowBarCard.EXTRA_STATS_MASK, card.statsMask);
         extra.putInt(DiyNowBarCard.EXTRA_STATS_PRIMARY, card.statsPrimary);
         extra.putInt(DiyNowBarCard.EXTRA_STATS_REFRESH_SEC, card.statsRefreshSec);
@@ -632,10 +713,26 @@ final class DiyNowBarPublisher {
         extra.putBoolean(DiyNowBarCard.EXTRA_ROOT_ENABLED, rootEnabled);
         extra.putString(DiyNowBarCard.EXTRA_CARD_TITLE, card.title);
         extra.putString(DiyNowBarCard.EXTRA_CARD_SUBTITLE, card.subtitle);
+        if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            extra.putInt(DiyNowBarCard.EXTRA_NOTI_FILTER_MODE, card.notiFilterMode);
+            extra.putStringArrayList(
+                    DiyNowBarCard.EXTRA_NOTI_PACKAGES, new ArrayList<>(card.notiPackages));
+            extra.putBoolean(DiyNowBarCard.EXTRA_NOTI_INCLUDE_ONGOING, card.notiIncludeOngoing);
+            extra.putBoolean(
+                    DiyNowBarCard.EXTRA_NOTI_SHOW_REMOTE_VIEWS, card.notiShowRemoteViews);
+            extra.putBoolean(DiyNowBarCard.EXTRA_NOTI_MASK_SENSITIVE, card.notiMaskSensitive);
+            extra.putInt(DiyNowBarCard.EXTRA_NOTI_MAX_ITEMS, card.notiMaxItems);
+            extra.putInt(
+                    DiyNowBarCard.EXTRA_NOTI_COUNT, notiItems == null ? 0 : notiItems.size());
+            extra.putInt(DiyNowBarCard.EXTRA_NOTI_LIVE_COUNT, liveCount);
+            extra.putInt(DiyNowBarCard.EXTRA_NOTI_PILL_BADGE, card.notiPillBadge);
+            extra.putBoolean(DiyNowBarCard.EXTRA_NOTI_GROUP_BY_APP, card.notiGroupByApp);
+            extra.putBoolean(DiyNowBarCard.EXTRA_NOTI_PILL_MARQUEE, card.notiPillMarquee);
+        }
 
         DiyRes res = resolveRes(ctx);
 
-        // Live ticking chronometer for Countdown (<24h) or running Stopwatch
+        // Live ticking chronometer for Countdown (<24h), Stopwatch, or live Notification chronometer
         if (card.useLiveChronometer(now) && res != null && res.layoutChrono != 0) {
             long baseElapsed = chronometerBaseElapsed(card, now);
             boolean countDown = card.timerMode == DiyNowBarCard.TIMER_COUNTDOWN;
@@ -654,15 +751,31 @@ final class DiyNowBarPublisher {
                 Reflect.call(item, "setSecondaryInfo", "");
                 Reflect.call(item, "setNowbarSecondaryInfo", "");
             }
+        } else if (!useNotiSummary
+                && topNoti != null
+                && !topMasked
+                && topNoti.usesChronometer
+                && topNoti.whenMs > 0L
+                && res != null
+                && res.layoutChrono != 0) {
+            long baseElapsed = SystemClock.elapsedRealtime() - (now - topNoti.whenMs);
+            RemoteViews chronoRv = new RemoteViews(DiyNowBarCard.PACKAGE_ID, res.layoutChrono);
+            chronoRv.setChronometer(res.idChrono, baseElapsed, null, true);
+            chronoRv.setChronometerCountDown(res.idChrono, topNoti.chronometerCountDown);
+            Reflect.call(item, "setChronometerView", chronoRv);
+            Reflect.call(item, "setChronometerTag", "diy_chrono");
+            extra.putInt("nowbar_key_chronometerRemoteViewPosition", 2);
+            Reflect.call(item, "setSecondaryInfo", "");
+            Reflect.call(item, "setNowbarSecondaryInfo", "");
         }
 
         // Right-side Quick Action button on collapsed pill (works even on AOD!)
-        Notification.Action quickAction = buildPillQuickAction(ctx, card, now);
+        Notification.Action quickAction = buildPillQuickAction(ctx, card, topNoti, topMasked, now);
         if (quickAction != null) {
             ArrayList<Notification.Action> actions = new ArrayList<>();
             actions.add(quickAction);
             ArrayList<Integer> bgColors = new ArrayList<>();
-            bgColors.add(withAlpha(card.accentColor, 0x38));
+            bgColors.add(withAlpha(pillAccent, 0x38));
             Reflect.call(item, "setActions", actions);
             Reflect.call(item, "setActionBgColors", bgColors);
             Reflect.call(item, "setPrimaryActionNum", 0);
@@ -672,18 +785,26 @@ final class DiyNowBarPublisher {
 
         // Tap PendingIntent (Fullscreen card overlay takes priority when enabled so Samsung's
         // NowBarCardStackChangeListener never NPEs on hasFullscreenCard)
-        PendingIntent tapPi =
-                useFullscreen
-                        ? fullscreenCardPendingIntent(ctx, card.id)
-                        : buildActionPendingIntent(
-                                ctx, card, card.tapAction, card.tapActionTarget, 700);
+        PendingIntent tapPi;
+        if (useFullscreen) {
+            tapPi = fullscreenCardPendingIntent(ctx, card, notiItems, notiMasked);
+        } else if (topNoti != null
+                && (card.tapAction == DiyNowBarCard.ACTION_NONE
+                        || card.tapAction == DiyNowBarCard.ACTION_AUTO)
+                && topNoti.contentIntent != null) {
+            tapPi = topNoti.contentIntent;
+        } else {
+            tapPi = buildActionPendingIntent(ctx, card, card.tapAction, card.tapActionTarget, 700);
+        }
         if (tapPi != null) {
             Reflect.call(item, "setPendingIntent", tapPi);
         }
 
         // Expanded RemoteViews
         if (card.expandable && res != null && res.layoutExpand != 0) {
-            RemoteViews expandRv = buildExpandedRemoteViews(ctx, res, card, stats, now, rootEnabled);
+            RemoteViews expandRv =
+                    buildExpandedRemoteViews(
+                            ctx, res, card, stats, notiItems, notiMasked, now, rootEnabled);
             Reflect.call(item, "setOngoingExpandView", expandRv);
         }
 
@@ -696,17 +817,19 @@ final class DiyNowBarPublisher {
             DiyRes res,
             DiyNowBarCard card,
             StatsSnapshot stats,
+            List<DiyNowBarNotifications.NotiItem> notiItems,
+            boolean notiMasked,
             long now,
             boolean rootEnabled) {
         RemoteViews rv = new RemoteViews(DiyNowBarCard.PACKAGE_ID, res.layoutExpand);
         rv.setImageViewBitmap(res.idExpandIcon, DiyNowBarIcons.renderBadgeBitmap(ctx, card, 108));
         rv.setTextViewText(res.idExpandTitle, card.title);
 
-        String sub = resolveExpandedSubtitle(card, stats, now);
+        String sub = resolveExpandedSubtitle(card, stats, notiItems, now);
         rv.setTextViewText(res.idExpandSubtitle, sub);
         rv.setViewVisibility(res.idExpandSubtitle, sub.isEmpty() ? View.GONE : View.VISIBLE);
 
-        String badge = resolveExpandedBadge(card, stats, now);
+        String badge = resolveExpandedBadge(card, stats, notiItems, now);
         rv.setTextViewText(res.idExpandBadge, badge);
         rv.setViewVisibility(res.idExpandBadge, badge.isEmpty() ? View.GONE : View.VISIBLE);
 
@@ -731,6 +854,8 @@ final class DiyNowBarPublisher {
             case DiyNowBarCard.TYPE_LAUNCHER -> bindLauncherExpanded(ctx, res, rv, card);
             case DiyNowBarCard.TYPE_CHECKLIST -> bindChecklistExpanded(ctx, res, rv, card);
             case DiyNowBarCard.TYPE_CONTROLS -> bindControlsExpanded(ctx, res, rv, card);
+            case DiyNowBarCard.TYPE_NOTIFICATIONS ->
+                    bindNotificationsExpanded(ctx, res, rv, card, notiItems, notiMasked);
             default -> bindCustomExpanded(ctx, res, rv, card);
         }
         return rv;
@@ -977,6 +1102,63 @@ final class DiyNowBarPublisher {
         bindButtons(res, rv, btns);
     }
 
+    private static void bindNotificationsExpanded(
+            Context ctx,
+            DiyRes res,
+            RemoteViews rv,
+            DiyNowBarCard card,
+            List<DiyNowBarNotifications.NotiItem> items,
+            boolean lockedMasked) {
+        if (items == null || items.isEmpty()) {
+            rv.setTextViewText(
+                    res.idExpandBody,
+                    ModuleStrings.getOrFallback(
+                            ctx, R.string.nowbar_noti_empty_title, "All caught up"));
+            rv.setViewVisibility(res.idExpandBody, View.VISIBLE);
+            return;
+        }
+        StringBuilder body = new StringBuilder();
+        int shown = Math.min(3, items.size());
+        for (int i = 0; i < shown; i++) {
+            DiyNowBarNotifications.NotiItem n = items.get(i);
+            boolean masked = lockedMasked && (card.hideOnLock || n.isSensitive);
+            if (i > 0) body.append('\n');
+            body.append(n.appLabel);
+            if (masked) {
+                body.append(": ")
+                        .append(
+                                ModuleStrings.getOrFallback(
+                                        ctx,
+                                        R.string.nowbar_noti_contents_hidden,
+                                        "Contents hidden"));
+            } else {
+                String t = !n.title.isEmpty() ? n.title : n.text;
+                if (!t.isEmpty()) body.append(": ").append(t);
+            }
+        }
+        rv.setTextViewText(res.idExpandBody, body.toString());
+        rv.setViewVisibility(res.idExpandBody, View.VISIBLE);
+        DiyNowBarNotifications.NotiItem top = items.get(0);
+        boolean topMasked = lockedMasked && (card.hideOnLock || top.isSensitive);
+        List<BtnSpec> btns = new ArrayList<>();
+        if (top.contentIntent != null) {
+            btns.add(
+                    new BtnSpec(
+                            ModuleStrings.getOrFallback(
+                                    ctx, R.string.nowbar_short_open_app, "Open"),
+                            top.contentIntent));
+        }
+        if (!topMasked && top.clearable) {
+            btns.add(
+                    new BtnSpec(
+                            ModuleStrings.getOrFallback(
+                                    ctx, R.string.nowbar_noti_clear_all, "Clear"),
+                            internalBroadcastPi(
+                                    ctx, card.id, "noti_clear_top", 0, 690, top.key)));
+        }
+        bindButtons(res, rv, btns);
+    }
+
     private record BtnSpec(String label, PendingIntent intent) {}
 
     private static void bindButtons(DiyRes res, RemoteViews rv, List<BtnSpec> specs) {
@@ -998,10 +1180,15 @@ final class DiyNowBarPublisher {
     }
 
     private static Notification.Action buildPillQuickAction(
-            Context ctx, DiyNowBarCard card, long now) {
+            Context ctx,
+            DiyNowBarCard card,
+            DiyNowBarNotifications.NotiItem topNoti,
+            boolean topMasked,
+            long now) {
         if (card.quickAction == DiyNowBarCard.ACTION_NONE) return null;
         if (card.quickAction == DiyNowBarCard.ACTION_AUTO) {
             return switch (card.type) {
+                case DiyNowBarCard.TYPE_NOTIFICATIONS -> null;
                 case DiyNowBarCard.TYPE_GOAL ->
                         buildAction(
                                 "plus",
@@ -1112,15 +1299,51 @@ final class DiyNowBarPublisher {
                 ctx, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static PendingIntent fullscreenCardPendingIntent(Context ctx, String cardId) {
+    private static PendingIntent fullscreenCardPendingIntent(
+            Context ctx,
+            DiyNowBarCard card,
+            List<DiyNowBarNotifications.NotiItem> notiItems,
+            boolean notiMasked) {
         Intent intent =
                 new Intent()
                         .setClassName(
                                 DiyNowBarCard.PACKAGE_ID,
                                 "dev.denver.dressroomadvanced.DiyFullscreenCardActivity")
-                        .putExtra(DiyFullscreenCardActivity.EXTRA_CARD_ID, cardId)
+                        .putExtra(DiyFullscreenCardActivity.EXTRA_CARD_ID, card.id)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int reqCode = Math.abs(("full:" + cardId).hashCode());
+        if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS && notiItems != null) {
+            java.util.Map<String, PendingIntent> dismissMap = new java.util.LinkedHashMap<>();
+            ArrayList<String> clearableKeys = new ArrayList<>();
+            for (int i = 0; i < notiItems.size(); i++) {
+                DiyNowBarNotifications.NotiItem item = notiItems.get(i);
+                if (item == null || !item.clearable || item.key.isEmpty()) continue;
+                dismissMap.put(
+                        item.key,
+                        internalBroadcastPi(ctx, card.id, "noti_clear_top", i, 600 + i, item.key));
+                clearableKeys.add(item.key);
+            }
+            intent.putParcelableArrayListExtra(
+                    DiyFullscreenCardActivity.EXTRA_NOTI_SNAPSHOT,
+                    DiyNowBarNotifications.toSnapshotBundles(notiItems, dismissMap));
+            intent.putExtra(DiyFullscreenCardActivity.EXTRA_NOTI_MASKED, notiMasked);
+            if (!clearableKeys.isEmpty()) {
+                Intent clearAllIntent =
+                        new Intent(ACTION_INTERNAL)
+                                .setPackage(ctx.getPackageName())
+                                .putExtra(EXTRA_CARD_ID, card.id)
+                                .putExtra(EXTRA_OP, "noti_clear_all")
+                                .putStringArrayListExtra("noti_keys", clearableKeys);
+                int clearReq = Math.abs(("full_clear:" + card.id).hashCode());
+                PendingIntent clearAllPi =
+                        PendingIntent.getBroadcast(
+                                ctx,
+                                clearReq,
+                                clearAllIntent,
+                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+                intent.putExtra(DiyFullscreenCardActivity.EXTRA_NOTI_CLEAR_ALL_PI, clearAllPi);
+            }
+        }
+        int reqCode = Math.abs(("full:" + card.id).hashCode());
         return PendingIntent.getActivity(
                 ctx, reqCode, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
@@ -1240,7 +1463,111 @@ final class DiyNowBarPublisher {
         };
     }
 
-    private static String resolveExpandedSubtitle(DiyNowBarCard card, StatsSnapshot stats, long now) {
+    private static String resolveNotiPillTitle(
+            DiyNowBarCard card,
+            List<DiyNowBarNotifications.NotiItem> items,
+            DiyNowBarNotifications.NotiItem top,
+            boolean masked) {
+        if (masked) {
+            boolean multiApp = false;
+            if (items != null && items.size() > 1) {
+                for (int i = 1; i < items.size(); i++) {
+                    DiyNowBarNotifications.NotiItem other = items.get(i);
+                    if (other != null && !other.packageName.equals(top.packageName)) {
+                        multiApp = true;
+                        break;
+                    }
+                }
+            }
+            if (multiApp) {
+                return card != null && !card.title.isEmpty() ? card.title : "Notifications";
+            }
+            return !top.appLabel.isEmpty() ? top.appLabel : top.packageName;
+        }
+        if (!top.title.isEmpty()) return top.title;
+        return !top.appLabel.isEmpty() ? top.appLabel : top.packageName;
+    }
+
+    private static String resolveNotiPillSubtitle(
+            Context ctx,
+            DiyNowBarCard card,
+            List<DiyNowBarNotifications.NotiItem> items,
+            DiyNowBarNotifications.NotiItem top,
+            boolean topMasked,
+            boolean useSummary) {
+        if (items == null || items.isEmpty()) {
+            return ModuleStrings.getOrFallback(
+                    ctx, R.string.nowbar_noti_empty_title, "All caught up");
+        }
+        int total = items.size();
+        if (useSummary || top == null) {
+            int liveCount = 0;
+            for (DiyNowBarNotifications.NotiItem ni : items) {
+                if (ni != null && ni.isLive) liveCount++;
+            }
+            if (liveCount > 0) {
+                return ModuleStrings.getOrFallback(
+                        ctx,
+                        R.string.nowbar_noti_summary_live,
+                        "%1$d active \u00B7 %2$d live",
+                        total,
+                        liveCount);
+            }
+            if (total == 1) {
+                return ModuleStrings.getOrFallback(
+                        ctx, R.string.nowbar_noti_new_single, "New notification");
+            }
+            return ModuleStrings.getOrFallback(
+                    ctx, R.string.nowbar_noti_summary_count, "%1$d notifications", total);
+        }
+        if (topMasked) {
+            if (total == 1) {
+                return ModuleStrings.getOrFallback(
+                        ctx, R.string.nowbar_noti_new_single, "New notification");
+            }
+            return ModuleStrings.getOrFallback(
+                    ctx, R.string.nowbar_noti_summary_count, "%1$d notifications", total);
+        }
+        StringBuilder sb = new StringBuilder();
+        if (card != null
+                && card.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_SUBTITLE
+                && total > 1) {
+            sb.append('+').append(total - 1).append(" \u00B7 ");
+        }
+        String snippet = !top.text.isEmpty() ? top.text : top.subText;
+        if (snippet.equals(top.title)) snippet = "";
+        if (top.hasProgress) {
+            String pct =
+                    DiyNowBarCard.formatProgressPercent(
+                            top.progress, top.progressMax, top.progressIndeterminate);
+            if (!pct.isEmpty()) sb.append(pct);
+            if (!pct.isEmpty() && !snippet.isEmpty()) sb.append(" \u00B7 ");
+        }
+        if (!snippet.isEmpty()) {
+            sb.append(snippet);
+        } else if (!top.appLabel.isEmpty() && !top.appLabel.equals(top.title)) {
+            sb.append(top.appLabel);
+        }
+        String out = sb.toString();
+        return out.endsWith(" \u00B7 ") ? out.substring(0, out.length() - 3) : out;
+    }
+
+    private static String resolveExpandedSubtitle(
+            DiyNowBarCard card,
+            StatsSnapshot stats,
+            List<DiyNowBarNotifications.NotiItem> notiItems,
+            long now) {
+        if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            if (notiItems == null || notiItems.isEmpty()) {
+                return ModuleStrings.getOrFallback(
+                        appContext, R.string.nowbar_noti_empty_title, "All caught up");
+            }
+            return ModuleStrings.getOrFallback(
+                    appContext,
+                    R.string.nowbar_noti_summary_count,
+                    "%1$d notifications",
+                    notiItems.size());
+        }
         if (card.type == DiyNowBarCard.TYPE_STATS) {
             if (!card.subtitle.isEmpty()) {
                 return stats == null ? card.subtitle : stats.format(card.subtitle);
@@ -1272,7 +1599,16 @@ final class DiyNowBarPublisher {
         };
     }
 
-    private static String resolveExpandedBadge(DiyNowBarCard card, StatsSnapshot stats, long now) {
+    private static String resolveExpandedBadge(
+            DiyNowBarCard card,
+            StatsSnapshot stats,
+            List<DiyNowBarNotifications.NotiItem> notiItems,
+            long now) {
+        if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            return notiItems == null || notiItems.isEmpty()
+                    ? ""
+                    : String.valueOf(notiItems.size());
+        }
         return switch (card.type) {
             case DiyNowBarCard.TYPE_GOAL -> card.goalPercent() + "%";
             case DiyNowBarCard.TYPE_CHECKLIST ->
@@ -1306,13 +1642,20 @@ final class DiyNowBarPublisher {
     }
 
     private static String buildSignature(
-            DiyNowBarCard card, StatsSnapshot stats, long now, boolean rootEnabled) {
+            DiyNowBarCard card,
+            StatsSnapshot stats,
+            List<DiyNowBarNotifications.NotiItem> notiItems,
+            boolean notiMasked,
+            long now,
+            boolean rootEnabled) {
         StringBuilder sb = new StringBuilder(160);
         sb.append(card.configSignature()).append("|r:").append(rootEnabled ? 1 : 0);
         if (card.type == DiyNowBarCard.TYPE_STATS && stats != null) {
             sb.append("|stats:").append(stats.signatureForCard(card, rootEnabled));
         } else if (card.type == DiyNowBarCard.TYPE_TIMER && !card.useLiveChronometer(now)) {
             sb.append("|t:").append(card.countdownRemainingMs(now) / 60_000L);
+        } else if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            sb.append("|noti:").append(DiyNowBarNotifications.contentSignature(notiItems, notiMasked));
         }
         return sb.toString();
     }

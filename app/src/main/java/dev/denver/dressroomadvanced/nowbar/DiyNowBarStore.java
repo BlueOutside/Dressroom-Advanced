@@ -478,6 +478,7 @@ final class DiyNowBarStore {
         j.put("ignoreBouncer", c.ignoreBouncer);
         j.put("fullscreenExpand", c.fullscreenExpand);
         j.put("liveExpandedView", c.liveExpandedView);
+        j.put("lockExpandedSwipe", c.lockExpandedSwipe);
         j.put("secondaryIcon", c.secondaryIcon);
         j.put("quickAction", c.quickAction);
         j.put("quickActionTarget", c.quickActionTarget);
@@ -500,6 +501,22 @@ final class DiyNowBarStore {
         j.put("statsFormat", c.statsFormat);
         j.put("statsRefreshSec", c.statsRefreshSec);
         j.put("controlsMask", c.controlsMask);
+        j.put("notiFilterMode", c.notiFilterMode);
+        JSONArray notiPkgArr = new JSONArray();
+        for (String pkg : c.notiPackages) {
+            if (pkg != null && !pkg.isEmpty()) notiPkgArr.put(pkg);
+        }
+        j.put("notiPackages", notiPkgArr);
+        j.put("notiIncludeOngoing", c.notiIncludeOngoing);
+        j.put("notiShowRemoteViews", c.notiShowRemoteViews);
+        j.put("notiAutoHideEmpty", c.notiAutoHideEmpty);
+        j.put("notiHideLockscreenCards", c.notiHideLockscreenCards);
+        j.put("notiMaskSensitive", c.notiMaskSensitive);
+        j.put("notiMaxItems", c.notiMaxItems);
+        j.put("notiPillBadge", c.notiPillBadge);
+        j.put("notiPillMode", c.notiPillMode);
+        j.put("notiGroupByApp", c.notiGroupByApp);
+        j.put("notiPillMarquee", c.notiPillMarquee);
 
         JSONArray checkArr = new JSONArray();
         for (DiyNowBarCard.CheckItem item : c.checklist) {
@@ -543,6 +560,11 @@ final class DiyNowBarStore {
         c.ignoreBouncer = j.optBoolean("ignoreBouncer", false);
         c.fullscreenExpand = j.optBoolean("fullscreenExpand", false);
         c.liveExpandedView = j.optBoolean("liveExpandedView", true);
+        c.lockExpandedSwipe =
+                j.optBoolean(
+                        "lockExpandedSwipe",
+                        c.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                                || c.type == DiyNowBarCard.TYPE_CONTROLS);
         c.secondaryIcon = j.optString("secondaryIcon", "");
         c.quickAction = j.optInt("quickAction", DiyNowBarCard.ACTION_AUTO);
         c.quickActionTarget = j.optString("quickActionTarget", "");
@@ -565,6 +587,27 @@ final class DiyNowBarStore {
         c.statsFormat = j.optString("statsFormat", "");
         c.statsRefreshSec = j.optInt("statsRefreshSec", 3);
         c.controlsMask = j.optInt("controlsMask", DiyNowBarCard.CONTROL_DEFAULT);
+        c.notiFilterMode = j.optInt("notiFilterMode", DiyNowBarCard.NOTI_FILTER_ALL);
+        JSONArray notiPkgArr = j.optJSONArray("notiPackages");
+        if (notiPkgArr != null) {
+            for (int i = 0; i < notiPkgArr.length(); i++) {
+                String p = notiPkgArr.optString(i, "");
+                if (!p.isEmpty()) c.notiPackages.add(p);
+            }
+        }
+        c.notiIncludeOngoing = j.optBoolean("notiIncludeOngoing", true);
+        c.notiShowRemoteViews = j.optBoolean("notiShowRemoteViews", true);
+        c.notiAutoHideEmpty = j.optBoolean("notiAutoHideEmpty", true);
+        c.notiHideLockscreenCards = j.optBoolean("notiHideLockscreenCards", false);
+        c.notiMaskSensitive = j.optBoolean("notiMaskSensitive", true);
+        c.notiMaxItems =
+                j.optInt("notiMaxItems", DiyNowBarCard.NOTI_MAX_ITEMS_DEFAULT);
+        c.notiPillBadge =
+                j.optInt("notiPillBadge", DiyNowBarCard.NOTI_PILL_BADGE_RIGHT);
+        c.notiPillMode =
+                j.optInt("notiPillMode", DiyNowBarCard.NOTI_PILL_LATEST);
+        c.notiGroupByApp = j.optBoolean("notiGroupByApp", true);
+        c.notiPillMarquee = j.optBoolean("notiPillMarquee", true);
 
         JSONArray checkArr = j.optJSONArray("checklist");
         if (checkArr != null) {
@@ -693,6 +736,7 @@ final class DiyNowBarStore {
             j.put("globalColor1", c.globalColor1);
             j.put("globalColor2", c.globalColor2);
             j.put("longPressOpensStudio", c.longPressOpensStudio);
+            j.put("lockExpandedCardSwipe", c.lockExpandedCardSwipe);
             j.put("revision", c.revision);
         } catch (JSONException ignored) {
         }
@@ -718,6 +762,7 @@ final class DiyNowBarStore {
             c.globalColor1 = j.optInt("globalColor1", 0xFF4E8CFF);
             c.globalColor2 = j.optInt("globalColor2", 0xFFA86BFF);
             c.longPressOpensStudio = j.optBoolean("longPressOpensStudio", true);
+            c.lockExpandedCardSwipe = j.optBoolean("lockExpandedCardSwipe", false);
             c.revision = j.optLong("revision", 0L);
         } catch (JSONException ignored) {
         }

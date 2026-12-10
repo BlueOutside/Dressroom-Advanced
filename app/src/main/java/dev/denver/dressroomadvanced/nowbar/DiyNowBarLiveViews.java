@@ -1,5 +1,8 @@
 package dev.denver.dressroomadvanced;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.KeyguardManager;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
@@ -36,6 +39,7 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
@@ -44,6 +48,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
@@ -72,6 +77,10 @@ final class DiyNowBarLiveViews {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Resources, Integer> minExpandHeightCache =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private static final Map<View, ValueAnimator> heightAnimators =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private static volatile Method gradientSizeMethod;
+    private static volatile boolean gradientSizeResolved;
     private static final ExecutorService CTRL_IO =
             Executors.newSingleThreadExecutor(
                     r -> {
@@ -90,7 +99,8 @@ final class DiyNowBarLiveViews {
         int cardType = extra.getInt(DiyNowBarCard.EXTRA_CARD_TYPE, DiyNowBarCard.TYPE_CUSTOM);
         boolean liveEnabled = extra.getBoolean(DiyNowBarCard.EXTRA_LIVE_VIEW, true);
         return cardType == DiyNowBarCard.TYPE_CONTROLS
-                || (cardType == DiyNowBarCard.TYPE_STATS && liveEnabled);
+                || (cardType == DiyNowBarCard.TYPE_STATS && liveEnabled)
+                || (cardType == DiyNowBarCard.TYPE_NOTIFICATIONS && liveEnabled);
     }
 
     static boolean isHiddenExpandedPlaceholder(View cardView) {
@@ -101,6 +111,8 @@ final class DiyNowBarLiveViews {
     static void setScreenInteractive(View liveView, boolean interactive) {
         if (liveView instanceof LiveTelemetryPanel telemetryPanel) {
             telemetryPanel.setScreenInteractive(interactive);
+        } else if (liveView instanceof DiyNowBarNotificationPanel notiPanel) {
+            notiPanel.setScreenInteractive(interactive);
         }
     }
 
@@ -140,7 +152,9 @@ final class DiyNowBarLiveViews {
         badgeCard.iconValue =
                 extra.getString(
                         DiyNowBarCard.EXTRA_ICON_VALUE,
-                        cardType == DiyNowBarCard.TYPE_CONTROLS ? "sliders" : "cpu");
+                        cardType == DiyNowBarCard.TYPE_CONTROLS
+                                ? "sliders"
+                                : (cardType == DiyNowBarCard.TYPE_NOTIFICATIONS ? "bell" : "cpu"));
         badgeCard.iconShape =
                 extra.getInt(DiyNowBarCard.EXTRA_ICON_SHAPE, DiyNowBarCard.SHAPE_SQUIRCLE);
         badgeCard.accentColor = accent;
@@ -181,6 +195,65 @@ final class DiyNowBarLiveViews {
                     ignoreBouncer);
             livePanel = panel;
             contentLayoutSig = "ctrl:" + controlsMask + ":" + rootEnabled;
+        } else if (cardType == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            DiyNowBarNotificationPanel panel;
+            if (existing instanceof DiyNowBarNotificationPanel p) {
+                panel = p;
+            } else {
+                if (existing != null) expandRoot.removeView(existing);
+                panel = new DiyNowBarNotificationPanel(ctx, false, true);
+                panel.setTag(LIVE_VIEW_TAG);
+                expandRoot.addView(
+                        panel,
+                        new FrameLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            int notiFilterMode =
+                    extra.getInt(
+                            DiyNowBarCard.EXTRA_NOTI_FILTER_MODE, DiyNowBarCard.NOTI_FILTER_ALL);
+            List<String> notiPackages =
+                    extra.getStringArrayList(DiyNowBarCard.EXTRA_NOTI_PACKAGES);
+            boolean notiIncludeOngoing =
+                    extra.getBoolean(DiyNowBarCard.EXTRA_NOTI_INCLUDE_ONGOING, true);
+            boolean notiShowRemoteViews =
+                    extra.getBoolean(DiyNowBarCard.EXTRA_NOTI_SHOW_REMOTE_VIEWS, true);
+            boolean notiMaskSensitive =
+                    extra.getBoolean(DiyNowBarCard.EXTRA_NOTI_MASK_SENSITIVE, true);
+            boolean hideOnLock = extra.getBoolean("nowbar_key_need_to_hide_content", false);
+            int notiMaxItems =
+                    extra.getInt(
+                            DiyNowBarCard.EXTRA_NOTI_MAX_ITEMS,
+                            DiyNowBarCard.NOTI_MAX_ITEMS_DEFAULT);
+            boolean notiGroupByApp =
+                    extra.getBoolean(DiyNowBarCard.EXTRA_NOTI_GROUP_BY_APP, true);
+            panel.bind(
+                    cardView,
+                    cardId,
+                    title,
+                    accent,
+                    notiFilterMode,
+                    notiPackages,
+                    notiIncludeOngoing,
+                    notiGroupByApp,
+                    notiShowRemoteViews,
+                    notiMaskSensitive,
+                    hideOnLock,
+                    notiMaxItems,
+                    badgeCard,
+                    ignoreBouncer);
+            livePanel = panel;
+            contentLayoutSig =
+                    "noti:"
+                            + notiFilterMode
+                            + ":"
+                            + (notiPackages == null ? 0 : notiPackages.hashCode())
+                            + ":"
+                            + notiGroupByApp
+                            + ":"
+                            + notiShowRemoteViews
+                            + ":"
+                            + panel.currentRowBucket();
         } else {
             LiveTelemetryPanel panel;
             if (existing instanceof LiveTelemetryPanel p) {
@@ -209,17 +282,40 @@ final class DiyNowBarLiveViews {
             livePanel = panel;
             contentLayoutSig = "stats:" + statsMask + ":" + rootEnabled;
         }
-        resizeExpandedHostToFit(cardView, expandRoot, livePanel, contentLayoutSig);
+        resizeExpandedHostToFit(cardView, expandRoot, livePanel, contentLayoutSig, false);
         return livePanel;
     }
 
     /**
      * Samsung's NowBarOngoingCardView measures the fallback RemoteViews to set expandCardHeight.
      * Re-measure our live interactive View and update BaseNowBarCardView's expandCardHeight (and
-     * currentHeight when already expanded) only when measured height changes.
+     * smoothly animate currentHeight + cardViewContainer + borderStrokeView + effects when already
+     * expanded).
      */
     private static void resizeExpandedHostToFit(
-            View cardView, ViewGroup expandRoot, View panel, String contentLayoutSig) {
+            View cardView,
+            ViewGroup expandRoot,
+            View panel,
+            String contentLayoutSig,
+            boolean animate) {
+        resizeExpandedHostToFit(
+                cardView,
+                expandRoot,
+                panel,
+                contentLayoutSig,
+                animate,
+                260L,
+                new PathInterpolator(0.22f, 1f, 0.36f, 1f));
+    }
+
+    private static void resizeExpandedHostToFit(
+            View cardView,
+            ViewGroup expandRoot,
+            View panel,
+            String contentLayoutSig,
+            boolean animate,
+            long durationMs,
+            android.animation.TimeInterpolator interpolator) {
         if (cardView == null || expandRoot == null || panel == null) return;
         try {
             android.util.DisplayMetrics dm = cardView.getResources().getDisplayMetrics();
@@ -240,6 +336,12 @@ final class DiyNowBarLiveViews {
                 return;
             }
 
+            ViewGroup.LayoutParams plp = panel.getLayoutParams();
+            if (plp != null && plp.height != ViewGroup.LayoutParams.WRAP_CONTENT) {
+                plp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+                panel.setLayoutParams(plp);
+            }
+
             int wSpec = View.MeasureSpec.makeMeasureSpec(expandW, View.MeasureSpec.EXACTLY);
             int hSpec = View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST);
             panel.measure(wSpec, hSpec);
@@ -254,33 +356,180 @@ final class DiyNowBarLiveViews {
             if (layoutSig.equals(prevSig) && !expanded) return;
             panel.setTag(TAG_LAST_LAYOUT_SIG, layoutSig);
 
+            ValueAnimator prevAnim = heightAnimators.remove(cardView);
+            if (prevAnim != null) prevAnim.cancel();
+
             Reflect.call(cardView, "setExpandCardHeight", (float) targetH);
-            ViewGroup.LayoutParams plp = panel.getLayoutParams();
-            if (plp != null && plp.height != targetH) {
-                plp.height = targetH;
-                panel.setLayoutParams(plp);
-            }
-            ViewGroup.LayoutParams rlp = expandRoot.getLayoutParams();
-            if (rlp != null && rlp.height != targetH) {
-                rlp.height = targetH;
-                expandRoot.setLayoutParams(rlp);
-            }
             if (expanded) {
-                Reflect.call(cardView, "setCurrentHeight", (float) targetH);
-                Object containerObj = Reflect.call(cardView, "getCardViewContainer");
-                if (containerObj instanceof View container) {
-                    ViewGroup.LayoutParams clp = container.getLayoutParams();
-                    if (clp != null && clp.height != targetH) {
-                        clp.height = targetH;
-                        container.setLayoutParams(clp);
-                    }
+                final int finalExpandW = expandW;
+                float startH = readCurrentHeight(cardView);
+                if (animate && startH > 0f && Math.abs(startH - targetH) >= 2f) {
+                    ValueAnimator va = ValueAnimator.ofFloat(startH, (float) targetH);
+                    va.setDuration(Math.max(120L, durationMs));
+                    va.setInterpolator(
+                            interpolator != null
+                                    ? interpolator
+                                    : new PathInterpolator(0.4f, 0.0f, 0.2f, 1.0f));
+                    va.addUpdateListener(
+                            anim -> {
+                                Object val = anim.getAnimatedValue();
+                                if (val instanceof Float h) {
+                                    applyExpandedCardHeight(
+                                            cardView, expandRoot, finalExpandW, h, (float) targetH);
+                                }
+                            });
+                    va.addListener(
+                            new AnimatorListenerAdapter() {
+                                @Override
+                                public void onAnimationEnd(Animator animation) {
+                                    heightAnimators.remove(cardView);
+                                    applyExpandedCardHeight(
+                                            cardView,
+                                            expandRoot,
+                                            finalExpandW,
+                                            (float) targetH,
+                                            (float) targetH);
+                                }
+
+                                @Override
+                                public void onAnimationCancel(Animator animation) {
+                                    heightAnimators.remove(cardView);
+                                }
+                            });
+                    heightAnimators.put(cardView, va);
+                    va.start();
+                } else {
+                    applyExpandedCardHeight(
+                            cardView, expandRoot, finalExpandW, (float) targetH, (float) targetH);
                 }
-                expandRoot.setScaleX(1f);
-                expandRoot.setScaleY(1f);
-                DiyNowBarEffects.syncCardGeometry(cardView);
+            } else {
+                setViewHeight(expandRoot, targetH, false);
+                expandRoot.requestLayout();
             }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void applyExpandedCardHeight(
+            View cardView, ViewGroup expandRoot, int width, float h, float finalTargetH) {
+        try {
+            int intH = Math.max(1, Math.round(h));
+            Reflect.call(cardView, "setExpandCardHeight", finalTargetH);
+            Reflect.call(cardView, "setCurrentHeight", h);
+
+            Object containerObj = Reflect.call(cardView, "getCardViewContainer");
+            if (containerObj instanceof View container) {
+                setViewHeight(container, intH, true);
+            }
+
+            View borderView = null;
+            try {
+                Object bv = Reflect.call(cardView, "getBorderStrokeView");
+                if (bv instanceof View v) borderView = v;
+            } catch (Throwable ignored) {
+            }
+            if (borderView == null) {
+                borderView =
+                        DiyNowBarEffects.findAodViewPublic(
+                                cardView, "nowbar_card_border_stroke_view");
+            }
+            if (borderView != null) {
+                setViewHeight(borderView, intH, true);
+            }
+
+            View mpsmBg =
+                    DiyNowBarEffects.findAodViewPublic(cardView, "nowbar_cardview_mpsm_background");
+            if (mpsmBg != null && mpsmBg.getVisibility() == View.VISIBLE) {
+                setViewHeight(mpsmBg, intH, true);
+            }
+
+            try {
+                Object nudgeObj = Reflect.call(cardView, "getNudgeContianer");
+                if (nudgeObj instanceof View nudge) {
+                    setViewHeight(nudge, intH, true);
+                }
+            } catch (Throwable ignored) {
+            }
+
+            setViewHeight(expandRoot, intH, false);
+            expandRoot.setScaleX(1f);
+            expandRoot.setScaleY(1f);
+
+            float radius = 0f;
+            try {
+                Object rObj = Reflect.call(cardView, "getCurrentRadius");
+                if (rObj instanceof Number n) radius = n.floatValue();
+            } catch (Throwable ignored) {
+            }
+            try {
+                Object gradObj = Reflect.call(cardView, "getGradientBgView");
+                if (gradObj instanceof View grad) {
+                    updateGradientBgSize(grad, (float) width, h, radius);
+                }
+            } catch (Throwable ignored) {
+            }
+
+            DiyNowBarEffects.syncCardGeometry(cardView);
             expandRoot.requestLayout();
         } catch (Throwable ignored) {
+        }
+    }
+
+    private static void setViewHeight(View view, int targetH, boolean bottomGravity) {
+        ViewGroup.LayoutParams lp = view.getLayoutParams();
+        if (lp == null) return;
+        boolean changed = lp.height != targetH;
+        if (bottomGravity && lp instanceof FrameLayout.LayoutParams flp) {
+            int wantedGravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+            if (flp.gravity != wantedGravity) {
+                flp.gravity = wantedGravity;
+                changed = true;
+            }
+        }
+        if (changed) {
+            lp.height = targetH;
+            view.setLayoutParams(lp);
+        }
+    }
+
+    private static float readCurrentHeight(View cardView) {
+        try {
+            Object hObj = Reflect.call(cardView, "getCurrentHeight");
+            if (hObj instanceof Number n && n.floatValue() > 0f) return n.floatValue();
+        } catch (Throwable ignored) {
+        }
+        try {
+            Object cObj = Reflect.call(cardView, "getCardViewContainer");
+            if (cObj instanceof View c && c.getHeight() > 0) return c.getHeight();
+        } catch (Throwable ignored) {
+        }
+        return 0f;
+    }
+
+    private static void updateGradientBgSize(
+            View gradientView, float width, float height, float radius) {
+        if (gradientView == null) return;
+        if (!gradientSizeResolved) {
+            gradientSizeResolved = true;
+            for (Method m : gradientView.getClass().getDeclaredMethods()) {
+                Class<?>[] pt = m.getParameterTypes();
+                if (m.getReturnType() == void.class
+                        && pt.length == 4
+                        && pt[0] == float.class
+                        && pt[1] == float.class
+                        && pt[2] == float.class
+                        && pt[3] == boolean.class) {
+                    m.setAccessible(true);
+                    gradientSizeMethod = m;
+                    break;
+                }
+            }
+        }
+        if (gradientSizeMethod != null) {
+            try {
+                gradientSizeMethod.invoke(gradientView, width, height, radius, true);
+            } catch (Throwable ignored) {
+            }
         }
     }
 
@@ -320,7 +569,34 @@ final class DiyNowBarLiveViews {
         return minH;
     }
 
+    static void requestResizeExpandedHost(View cardView, View panel) {
+        requestResizeExpandedHost(
+                cardView, panel, 340L, new PathInterpolator(0.4f, 0.0f, 0.2f, 1.0f));
+    }
+
+    static void requestResizeExpandedHost(
+            View cardView,
+            View panel,
+            long durationMs,
+            android.animation.TimeInterpolator interpolator) {
+        if (cardView == null || panel == null) return;
+        ViewGroup expandRoot = resolveExpandRoot(cardView);
+        if (expandRoot == null) return;
+        panel.setTag(TAG_LAST_PANEL_CONTENT_SIG, null);
+        panel.setTag(TAG_LAST_LAYOUT_SIG, null);
+        resizeExpandedHostToFit(
+                cardView,
+                expandRoot,
+                panel,
+                "dyn:" + System.nanoTime(),
+                true,
+                durationMs,
+                interpolator);
+    }
+
     static void clearLiveExpandedView(View cardView) {
+        ValueAnimator prev = heightAnimators.remove(cardView);
+        if (prev != null) prev.cancel();
         ViewGroup expandRoot = resolveExpandRoot(cardView);
         if (expandRoot == null) return;
         View existing = expandRoot.findViewWithTag(LIVE_VIEW_TAG);
@@ -335,6 +611,8 @@ final class DiyNowBarLiveViews {
         }
         if (liveView instanceof LiveTelemetryPanel telemetryPanel) {
             telemetryPanel.setDarkAmount(darkAmount);
+        } else if (liveView instanceof DiyNowBarNotificationPanel notiPanel) {
+            notiPanel.setDarkAmount(darkAmount);
         }
     }
 
@@ -412,21 +690,33 @@ final class DiyNowBarLiveViews {
      * Caps height to {@code maxVisibleRows} plus a subtle peek of the next row with a bottom fade,
      * and disallows parent interception only while scrolling vertically inside bounds.
      */
-    private static final class BoundedTileScrollView extends ScrollView {
+    static final class BoundedTileScrollView extends ScrollView {
         private final int maxVisibleRows;
         private final int peekPx;
+        private final int maxHeightPx;
         private final boolean bounded;
         private final int touchSlop;
         private float downX;
         private float downY;
         private boolean draggingVertical;
+        private boolean childDisallowingIntercept;
 
         BoundedTileScrollView(
                 Context context, int maxVisibleRows, int peekDp, boolean bounded) {
+            this(context, maxVisibleRows, peekDp, bounded, 0);
+        }
+
+        BoundedTileScrollView(
+                Context context,
+                int maxVisibleRows,
+                int peekDp,
+                boolean bounded,
+                int maxHeightDp) {
             super(context);
             this.maxVisibleRows = maxVisibleRows;
             float d = context.getResources().getDisplayMetrics().density;
             this.peekPx = Math.round(peekDp * d);
+            this.maxHeightPx = maxHeightDp > 0 ? Math.round(maxHeightDp * d) : 0;
             this.bounded = bounded;
             this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
             setVerticalScrollBarEnabled(false);
@@ -438,13 +728,20 @@ final class DiyNowBarLiveViews {
 
         @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
-            if (!bounded || maxVisibleRows <= 0 || getChildCount() == 0) {
+            if (!bounded || getChildCount() == 0) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
                 return;
             }
             View child = getChildAt(0);
-            if (!(child instanceof LinearLayout grid) || grid.getChildCount() <= maxVisibleRows) {
+            if (!(child instanceof LinearLayout grid)
+                    || maxVisibleRows <= 0
+                    || grid.getChildCount() <= maxVisibleRows) {
                 super.onMeasure(widthMeasureSpec, heightMeasureSpec);
+                if (maxHeightPx > 0 && getMeasuredHeight() > maxHeightPx) {
+                    super.onMeasure(
+                            widthMeasureSpec,
+                            MeasureSpec.makeMeasureSpec(maxHeightPx, MeasureSpec.AT_MOST));
+                }
                 return;
             }
             int horizPad = getPaddingLeft() + getPaddingRight();
@@ -467,6 +764,9 @@ final class DiyNowBarLiveViews {
                 }
                 capContent += row.getMeasuredHeight() + rowTop + rowBot;
             }
+            if (maxHeightPx > 0 && capContent > maxHeightPx) {
+                capContent = maxHeightPx;
+            }
             int inMode = MeasureSpec.getMode(heightMeasureSpec);
             int inSize = MeasureSpec.getSize(heightMeasureSpec);
             if ((inMode == MeasureSpec.AT_MOST || inMode == MeasureSpec.EXACTLY)
@@ -480,10 +780,19 @@ final class DiyNowBarLiveViews {
         }
 
         @Override
+        public void requestDisallowInterceptTouchEvent(boolean disallowIntercept) {
+            childDisallowingIntercept = disallowIntercept;
+            super.requestDisallowInterceptTouchEvent(disallowIntercept);
+        }
+
+        @Override
         public boolean dispatchTouchEvent(MotionEvent ev) {
             boolean scrollable = bounded && (canScrollVertically(1) || canScrollVertically(-1));
+            int action = ev.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                childDisallowingIntercept = false;
+            }
             if (scrollable) {
-                int action = ev.getActionMasked();
                 if (action == MotionEvent.ACTION_DOWN) {
                     downX = ev.getX();
                     downY = ev.getY();
@@ -494,22 +803,27 @@ final class DiyNowBarLiveViews {
                     float dy = ev.getY() - downY;
                     float absDy = Math.abs(dy);
                     if (!draggingVertical && dx > touchSlop && dx > absDy * 1.25f) {
-                        setAncestorsDisallowIntercept(false);
+                        if (!childDisallowingIntercept) {
+                            setAncestorsDisallowIntercept(false);
+                        }
                     } else if (absDy > touchSlop) {
                         boolean canScrollDir =
                                 dy < 0f ? canScrollVertically(1) : canScrollVertically(-1);
                         if (canScrollDir) {
                             draggingVertical = true;
                             setAncestorsDisallowIntercept(true);
-                        } else if (!draggingVertical) {
+                        } else if (!draggingVertical && !childDisallowingIntercept) {
                             setAncestorsDisallowIntercept(false);
                         }
                     }
                 } else if (action == MotionEvent.ACTION_UP
                         || action == MotionEvent.ACTION_CANCEL) {
                     draggingVertical = false;
+                    childDisallowingIntercept = false;
                     setAncestorsDisallowIntercept(false);
                 }
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                childDisallowingIntercept = false;
             }
             return super.dispatchTouchEvent(ev);
         }
@@ -2223,7 +2537,7 @@ final class DiyNowBarLiveViews {
         }
     }
 
-    private static int withAlpha(int color, int alpha) {
+    static int withAlpha(int color, int alpha) {
         return ((alpha & 0xFF) << 24) | (color & 0xFFFFFF);
     }
 }

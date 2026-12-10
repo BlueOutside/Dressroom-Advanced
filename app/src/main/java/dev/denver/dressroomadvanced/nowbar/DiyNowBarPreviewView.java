@@ -378,8 +378,26 @@ final class DiyNowBarPreviewView extends LinearLayout {
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(56)));
         row.setPadding(ui.dp(10), 0, ui.dp(12), 0);
 
+        boolean useNotiSummary =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                        && card.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY;
+        List<DiyNowBarNotifications.NotiItem> notiSamples =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS && !useNotiSummary
+                        ? DiyNowBarNotifications.samplePreviewItems(ui.host)
+                        : null;
+        DiyNowBarNotifications.NotiItem topNotiSample =
+                notiSamples != null && !notiSamples.isEmpty() ? notiSamples.get(0) : null;
+
         ImageView iconView = new ImageView(ui.host);
-        iconView.setImageBitmap(DiyNowBarIcons.renderBadgeBitmap(ui.host, card, ui.dp(36)));
+        android.graphics.Bitmap pillBmp =
+                topNotiSample != null
+                        ? DiyNowBarNotifications.resolvePillIconBitmap(
+                                ui.host, topNotiSample, ui.dp(36))
+                        : null;
+        iconView.setImageBitmap(
+                pillBmp != null
+                        ? pillBmp
+                        : DiyNowBarIcons.renderBadgeBitmap(ui.host, card, ui.dp(36)));
         iconView.setAlpha(aodMode ? 0.8f : 1f);
         row.addView(iconView, new LinearLayout.LayoutParams(ui.dp(36), ui.dp(36)));
 
@@ -397,11 +415,20 @@ final class DiyNowBarPreviewView extends LinearLayout {
         String primaryText =
                 bigTimer
                         ? previewPillSubtitle(card, stats, now)
-                        : (card.title.isEmpty() ? DiyNowBarCard.TYPE_NAMES[card.type] : card.title);
+                        : (topNotiSample != null && !topNotiSample.title.isEmpty()
+                                ? topNotiSample.title
+                                : (card.title.isEmpty()
+                                        ? DiyNowBarCard.TYPE_NAMES[card.type]
+                                        : card.title));
         String sub =
                 bigTimer
                         ? card.subtitle
                         : previewPillSubtitle(ui.host, card, stats, now);
+
+        boolean usePillMarquee =
+                card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                        && card.notiPillMarquee
+                        && !aodMode;
 
         TextView titleTv = new TextView(ui.host);
         titleTv.setText(primaryText);
@@ -409,7 +436,17 @@ final class DiyNowBarPreviewView extends LinearLayout {
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, bigTimer ? 18 : 14);
         titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        if (usePillMarquee) {
+            titleTv.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+            titleTv.setMarqueeRepeatLimit(-1);
+            titleTv.setHorizontallyScrolling(true);
+            titleTv.setHorizontalFadingEdgeEnabled(true);
+            titleTv.setFadingEdgeLength(ui.dp(12));
+            titleTv.setSelected(true);
+        } else {
+            titleTv.setEllipsize(TextUtils.TruncateAt.END);
+            titleTv.setSelected(false);
+        }
         textCol.addView(titleTv);
 
         if (!sub.isEmpty()) {
@@ -430,7 +467,17 @@ final class DiyNowBarPreviewView extends LinearLayout {
             subTv.setTextColor(aodMode ? 0x99FFFFFF : 0xCCFFFFFF);
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             subTv.setSingleLine(true);
-            subTv.setEllipsize(TextUtils.TruncateAt.END);
+            if (usePillMarquee) {
+                subTv.setEllipsize(TextUtils.TruncateAt.MARQUEE);
+                subTv.setMarqueeRepeatLimit(-1);
+                subTv.setHorizontallyScrolling(true);
+                subTv.setHorizontalFadingEdgeEnabled(true);
+                subTv.setFadingEdgeLength(ui.dp(12));
+                subTv.setSelected(true);
+            } else {
+                subTv.setEllipsize(TextUtils.TruncateAt.END);
+                subTv.setSelected(false);
+            }
             subRow.addView(
                     subTv,
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -449,6 +496,27 @@ final class DiyNowBarPreviewView extends LinearLayout {
             actBg.setColor(aodMode ? 0x22FFFFFF : DiyStudioUi.withAlpha(card.accentColor, 0x55));
             actBtn.setBackground(actBg);
             row.addView(actBtn, new LinearLayout.LayoutParams(ui.dp(32), ui.dp(32)));
+        } else if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
+                && card.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_RIGHT) {
+            TextView countPill = new TextView(ui.host);
+            countPill.setText("3");
+            countPill.setTextColor(aodMode ? 0xDDFFFFFF : Color.WHITE);
+            countPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            countPill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            countPill.setGravity(Gravity.CENTER);
+            countPill.setIncludeFontPadding(false);
+            countPill.setMinWidth(ui.dp(26));
+            countPill.setPadding(ui.dp(8), 0, ui.dp(8), 0);
+            GradientDrawable pillBg = new GradientDrawable();
+            pillBg.setCornerRadius(ui.dp(12));
+            int tint = DiyNowBarCard.normalizeNotificationAccent(card.accentColor, 0xFF3B82F6);
+            pillBg.setColor(
+                    aodMode ? 0x22FFFFFF : DiyNowBarLiveViews.withAlpha(tint, 0xCC));
+            countPill.setBackground(pillBg);
+            row.addView(
+                    countPill,
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(24)));
         }
         return row;
     }
@@ -480,6 +548,25 @@ final class DiyNowBarPreviewView extends LinearLayout {
                     card.statsMask,
                     card.statsRefreshSec,
                     rootEnabled,
+                    card,
+                    card.ignoreBouncer);
+            return panel;
+        }
+        if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS && card.liveExpandedView) {
+            DiyNowBarNotificationPanel panel = new DiyNowBarNotificationPanel(ui.host, true, true);
+            panel.bind(
+                    null,
+                    card.id,
+                    card.title,
+                    card.accentColor,
+                    card.notiFilterMode,
+                    card.notiPackages,
+                    card.notiIncludeOngoing,
+                    card.notiGroupByApp,
+                    card.notiShowRemoteViews,
+                    card.notiMaskSensitive,
+                    card.hideOnLock,
+                    card.notiMaxItems,
                     card,
                     card.ignoreBouncer);
             return panel;
@@ -646,9 +733,50 @@ final class DiyNowBarPreviewView extends LinearLayout {
                                     ModuleStrings.getOrFallback(
                                             ui.host, R.string.nowbar_uncheck_all, "Uncheck all")));
             }
+            case DiyNowBarCard.TYPE_NOTIFICATIONS -> addNotificationsFallbackPreview(root);
             default -> {}
         }
         return root;
+    }
+
+    private void addNotificationsFallbackPreview(LinearLayout root) {
+        List<DiyNowBarNotifications.NotiItem> samples =
+                DiyNowBarNotifications.samplePreviewItems(ui.host);
+        int cap = Math.min(3, samples.size());
+        for (int i = 0; i < cap; i++) {
+            DiyNowBarNotifications.NotiItem item = samples.get(i);
+            LinearLayout row = new LinearLayout(ui.host);
+            row.setOrientation(VERTICAL);
+            row.setPadding(ui.dp(10), ui.dp(8), ui.dp(10), ui.dp(8));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(ui.dp(12));
+            bg.setColor(0x20FFFFFF);
+            row.setBackground(bg);
+
+            TextView top = new TextView(ui.host);
+            top.setText(item.appLabel + " \u00B7 " + item.title);
+            top.setTextColor(Color.WHITE);
+            top.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            top.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            top.setSingleLine(true);
+            top.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(top);
+
+            if (!item.text.isEmpty()) {
+                TextView sub = new TextView(ui.host);
+                sub.setText(item.text);
+                sub.setTextColor(0xCCFFFFFF);
+                sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                sub.setSingleLine(true);
+                sub.setEllipsize(TextUtils.TruncateAt.END);
+                row.addView(sub);
+            }
+            LinearLayout.LayoutParams lp =
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = ui.dp(i == 0 ? 10 : 6);
+            root.addView(row, lp);
+        }
     }
 
     private void addBodyText(LinearLayout root, String text) {
@@ -975,6 +1103,24 @@ final class DiyNowBarPreviewView extends LinearLayout {
                                             "Bright %1$d%% \u00B7 Vol %2$d%%",
                                             65,
                                             50));
+            case DiyNowBarCard.TYPE_NOTIFICATIONS -> {
+                if (card.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY) {
+                    yield ModuleStrings.getOrFallback(
+                            ctx,
+                            R.string.nowbar_noti_summary_live,
+                            "%1$d active \u00B7 %2$d live",
+                            3,
+                            1);
+                }
+                String base =
+                        ModuleStrings.getOrFallback(
+                                ctx,
+                                R.string.nowbar_noti_preview_pill_sub,
+                                "72% \u00B7 Driver is 4 min away");
+                yield card.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_SUBTITLE
+                        ? "+2 \u00B7 " + base
+                        : base;
+            }
             default -> card.subtitle;
         };
     }
@@ -1012,6 +1158,7 @@ final class DiyNowBarPreviewView extends LinearLayout {
                                     card.countdownRemainingMs(now) <= 0L ? "DONE" : "TIMER");
             case DiyNowBarCard.TYPE_STATS, DiyNowBarCard.TYPE_CONTROLS ->
                     ModuleStrings.getOrFallback(ui.host, R.string.common_badge_live, "LIVE");
+            case DiyNowBarCard.TYPE_NOTIFICATIONS -> "3";
             default -> "";
         };
     }

@@ -68,9 +68,13 @@ final class DiyNowBarEffects {
             "com.samsung.android.app.facewidget.presentation.BaseNowBarCardView";
     private static final String SETTING_VIEW =
             "com.samsung.android.app.facewidget.presentation.NowbarCardSettingView";
+    private static final String STACK_VIEW =
+            "com.samsung.android.app.facewidget.utils.NowBarCardStackView";
     private static final String ITEM_CLASS =
             "com.android.systemui.plugins.keyguardstatusview.NowBarItem";
     private static final int TAG_ORIG_SETTINGS_CLICK = 0x5A3D1102;
+    static final int TAG_LOCK_EXPANDED_SWIPE = 0x5A3D1103;
+    private static final String NOTI_PILL_BADGE_TAG = "dressroom_diy_noti_pill_badge";
     private static final long WAKE_SETTLE_MS = 320L;
 
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
@@ -155,6 +159,11 @@ final class DiyNowBarEffects {
         DiyNowBarAuraView innerView;
         DiyNowBarAuraView outerView;
         View liveView;
+        android.widget.TextView notiPillBadge;
+        android.widget.TextView marqueeMainText;
+        android.widget.TextView marqueeSubText;
+        boolean wantsPillMarquee;
+        boolean lastMarqueeActive;
         View trackedContainer;
         View.OnLayoutChangeListener layoutListener;
         View trackedIconContainer;
@@ -179,6 +188,7 @@ final class DiyNowBarEffects {
         if (loader == null || !installed.add(loader)) return;
         if (hookVisibility) installVisibilityHook(module, loader);
         installCardShaderHooks(module, loader);
+        installExpandedSwipeLockHook(module, loader);
         installBouncerBypassHook(module, loader);
         installLongPressStudioHook(module, loader);
         installLabsSettingsHooks(module, loader);
@@ -1555,8 +1565,12 @@ final class DiyNowBarEffects {
                                 ? DiyNowBarCard.ICON_SYMBOL
                                 : extra.getInt(
                                         DiyNowBarCard.EXTRA_ICON_TYPE, DiyNowBarCard.ICON_SYMBOL);
-                applyCollapsedIconShape(cardView, state, iconShape, iconType);
+                boolean onlyAppIcon =
+                        extra != null && extra.getBoolean("nowbar_key_only_app_icon", false);
+                applyCollapsedIconShape(cardView, state, iconShape, iconType, onlyAppIcon);
                 applySecondaryMiniIcon(cardView, extra);
+                applyCollapsedNotiBadge(cardView, state, extra);
+                applyCollapsedPillMarquee(cardView, state, extra);
                 state.liveView = DiyNowBarLiveViews.syncLiveExpandedView(cardView, extra);
 
                 Object gradient = Reflect.call(cardView, "getGradientBgView");
@@ -1570,6 +1584,8 @@ final class DiyNowBarEffects {
                 }
             } else {
                 DiyNowBarLiveViews.clearLiveExpandedView(cardView);
+                clearCollapsedNotiBadge(cardView, state);
+                clearCollapsedPillMarquee(state);
                 state.liveView = null;
             }
 
@@ -1691,6 +1707,14 @@ final class DiyNowBarEffects {
         }
         if (state.outerView != null) {
             syncOuterBounds(cardView, state.outerView, container, radius, outerInset);
+        }
+        if (state.wantsPillMarquee) {
+            syncCollapsedPillMarquee(
+                    cardView,
+                    state,
+                    readDarkAmount(cardView),
+                    readCardDepth(cardView),
+                    screenInteractive && !wakeTransitionActive);
         }
     }
 
@@ -1820,6 +1844,9 @@ final class DiyNowBarEffects {
             if (Math.abs(dark - state.lastDarkAmount) < 0.005f
                     && depth == state.lastCardDepth
                     && animAllowed == state.lastInteractive) {
+                if (state.wantsPillMarquee) {
+                    syncCollapsedPillMarquee(cardView, state, dark, depth, animAllowed);
+                }
                 return;
             }
             state.lastDarkAmount = dark;
@@ -1843,6 +1870,15 @@ final class DiyNowBarEffects {
             if (state.liveView != null) {
                 DiyNowBarLiveViews.applyDarkAmount(state.liveView, dark);
                 DiyNowBarLiveViews.setScreenInteractive(state.liveView, screenInteractive);
+            }
+            if (state.notiPillBadge != null) {
+                float badgeAlpha = Math.max(0.45f, 1f - dark * 0.55f);
+                if (Math.abs(state.notiPillBadge.getAlpha() - badgeAlpha) >= 0.01f) {
+                    state.notiPillBadge.setAlpha(badgeAlpha);
+                }
+            }
+            if (state.wantsPillMarquee) {
+                syncCollapsedPillMarquee(cardView, state, dark, depth, animAllowed);
             }
         } catch (Throwable ignored) {
         }
@@ -1882,10 +1918,137 @@ final class DiyNowBarEffects {
         if (state.liveView != null) {
             DiyNowBarLiveViews.setScreenInteractive(state.liveView, false);
         }
+        if (state.wantsPillMarquee) {
+            syncCollapsedPillMarquee(cardView, state, 1f, 1, false);
+        }
+    }
+
+    private static volatile Field cachedIsExpandedField;
+    private static volatile boolean isExpandedFieldResolved;
+
+    private static void installExpandedSwipeLockHook(DressroomModule module, ClassLoader loader) {
+        try {
+            Class<?> stackClass = Class.forName(STACK_VIEW, false, loader);
+            Method onIntercept =
+                    stackClass.getDeclaredMethod(
+                            "onInterceptTouchEvent", android.view.MotionEvent.class);
+            hookAndDeopt(
+                    module,
+                    onIntercept,
+                    "dressroom-advanced.diy-nowbar-lock-swipe-intercept",
+                    chain -> {
+                        if (chain.getThisObject() instanceof View stackView
+                                && shouldLockExpandedSwipe(stackView)) {
+                            return false;
+                        }
+                        return chain.proceed();
+                    });
+            Method onTouch =
+                    stackClass.getDeclaredMethod(
+                            "onTouchEvent", android.view.MotionEvent.class);
+            hookAndDeopt(
+                    module,
+                    onTouch,
+                    "dressroom-advanced.diy-nowbar-lock-swipe-touch",
+                    chain -> {
+                        if (chain.getThisObject() instanceof View stackView
+                                && shouldLockExpandedSwipe(stackView)) {
+                            return false;
+                        }
+                        return chain.proceed();
+                    });
+        } catch (Throwable error) {
+            DressroomModule.note("DIY Now Bar expanded swipe lock unavailable", error);
+        }
+    }
+
+    static void setExpandedSwipeLocked(View view, boolean locked) {
+        if (view != null) {
+            view.setTag(TAG_LOCK_EXPANDED_SWIPE, locked ? Boolean.TRUE : null);
+        }
+    }
+
+    private static boolean shouldLockExpandedSwipe(View stackView) {
+        View topCard = resolveTopCard(stackView);
+        if (topCard == null || !readCardExpanded(topCard)) return false;
+
+        DiyNowBarLabs labs = labsConfig;
+        if (labs != null && labs.lockExpandedCardSwipe) return true;
+
+        if (Boolean.TRUE.equals(topCard.getTag(TAG_LOCK_EXPANDED_SWIPE))) return true;
+        AuraAttachment state = attachments.get(topCard);
+        if (state != null
+                && state.liveView != null
+                && Boolean.TRUE.equals(state.liveView.getTag(TAG_LOCK_EXPANDED_SWIPE))) {
+            return true;
+        }
+
+        Object item = readCardItem(topCard);
+        if (item == null) return false;
+        String key = safeCallString(item, "getNowBarKey");
+        if (!DiyNowBarCard.isDiyKey(key)) return false;
+        try {
+            Object extraObj = Reflect.call(item, "getExtraData");
+            if (extraObj instanceof Bundle extra) {
+                return extra.getBoolean(DiyNowBarCard.EXTRA_LOCK_EXPANDED_SWIPE, false);
+            }
+        } catch (Throwable ignored) {
+        }
+        return false;
+    }
+
+    private static View resolveTopCard(View stackView) {
+        if (stackView == null) return null;
+        try {
+            Object top = Reflect.call(stackView, "getTopCard");
+            if (top instanceof View v) return v;
+        } catch (Throwable ignored) {
+        }
+        if (stackView instanceof ViewGroup vg) {
+            View container = findAodView(stackView, "card_stack_container");
+            ViewGroup searchRoot = container instanceof ViewGroup cg ? cg : vg;
+            for (int i = 0; i < searchRoot.getChildCount(); i++) {
+                View child = searchRoot.getChildAt(i);
+                if (child != null && readCardExpanded(child)) {
+                    return child;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static boolean readCardExpanded(View cardView) {
+        if (cardView == null) return false;
+        try {
+            Object stateObj = Reflect.call(cardView, "getCardState");
+            if (stateObj instanceof Number n && n.intValue() == 1) return true;
+        } catch (Throwable ignored) {
+        }
+        if (!isExpandedFieldResolved) {
+            isExpandedFieldResolved = true;
+            for (Class<?> c = cardView.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                try {
+                    Field f = c.getDeclaredField("isExpanded");
+                    if (f.getType() == boolean.class) {
+                        f.setAccessible(true);
+                        cachedIsExpandedField = f;
+                        break;
+                    }
+                } catch (NoSuchFieldException ignored) {
+                }
+            }
+        }
+        Field f = cachedIsExpandedField;
+        if (f == null) return false;
+        try {
+            return f.getBoolean(cardView);
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static void applyCollapsedIconShape(
-            View cardView, AuraAttachment state, int iconShape, int iconType) {
+            View cardView, AuraAttachment state, int iconShape, int iconType, boolean onlyAppIcon) {
         try {
             View iconContainer = findAodView(cardView, "ongoing_app_icon_container");
             if (iconContainer == null) return;
@@ -1895,7 +2058,7 @@ final class DiyNowBarEffects {
             }
             state.iconShape = iconShape;
             updateIconContainerRadius(iconContainer, state);
-            if (iconType != DiyNowBarCard.ICON_SYMBOL) {
+            if (iconType != DiyNowBarCard.ICON_SYMBOL || onlyAppIcon) {
                 Reflect.call(
                         iconContainer,
                         "setCardBackgroundColor",
@@ -1929,6 +2092,176 @@ final class DiyNowBarEffects {
             }
         } catch (Throwable ignored) {
         }
+    }
+
+    private static void applyCollapsedNotiBadge(
+            View cardView, AuraAttachment state, Bundle extra) {
+        try {
+            if (cardView == null || state == null) return;
+            View container = findAodView(cardView, "action_button_container");
+            if (!(container instanceof ViewGroup vg)) {
+                state.notiPillBadge = null;
+                return;
+            }
+            int cardType =
+                    extra == null
+                            ? DiyNowBarCard.TYPE_CUSTOM
+                            : extra.getInt(
+                                    DiyNowBarCard.EXTRA_CARD_TYPE, DiyNowBarCard.TYPE_CUSTOM);
+            int notiCount =
+                    extra == null ? 0 : extra.getInt(DiyNowBarCard.EXTRA_NOTI_COUNT, 0);
+            int liveCount =
+                    extra == null ? 0 : extra.getInt(DiyNowBarCard.EXTRA_NOTI_LIVE_COUNT, 0);
+            int badgeStyle =
+                    extra == null
+                            ? DiyNowBarCard.NOTI_PILL_BADGE_RIGHT
+                            : extra.getInt(
+                                    DiyNowBarCard.EXTRA_NOTI_PILL_BADGE,
+                                    DiyNowBarCard.NOTI_PILL_BADGE_RIGHT);
+            int accent =
+                    extra == null
+                            ? 0xFF3B82F6
+                            : extra.getInt(DiyNowBarCard.EXTRA_ACCENT, 0xFF3B82F6);
+            String badgeText =
+                    (cardType == DiyNowBarCard.TYPE_NOTIFICATIONS
+                                    && badgeStyle == DiyNowBarCard.NOTI_PILL_BADGE_RIGHT
+                                    && !state.lastHiddenSensitive)
+                            ? DiyNowBarCard.formatNotificationPillCountBadge(notiCount)
+                            : "";
+            View existing = vg.findViewWithTag(NOTI_PILL_BADGE_TAG);
+            if (badgeText.isEmpty()) {
+                if (existing != null) vg.removeView(existing);
+                state.notiPillBadge = null;
+                return;
+            }
+
+            Context ctx = vg.getContext();
+            float d = ctx.getResources().getDisplayMetrics().density;
+            android.widget.TextView tv;
+            if (existing instanceof android.widget.TextView t) {
+                tv = t;
+            } else {
+                if (existing != null) vg.removeView(existing);
+                tv = new android.widget.TextView(ctx);
+                tv.setTag(NOTI_PILL_BADGE_TAG);
+                tv.setTextColor(android.graphics.Color.WHITE);
+                tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12f);
+                tv.setTypeface(
+                        android.graphics.Typeface.create(
+                                "sans-serif-medium", android.graphics.Typeface.NORMAL));
+                tv.setGravity(Gravity.CENTER);
+                tv.setSingleLine(true);
+                tv.setIncludeFontPadding(false);
+                tv.setClickable(false);
+                tv.setFocusable(false);
+                tv.setMinWidth(Math.round(26f * d));
+                tv.setPadding(Math.round(8f * d), 0, Math.round(8f * d), 0);
+                android.widget.LinearLayout.LayoutParams lp =
+                        new android.widget.LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(24f * d));
+                lp.gravity = Gravity.CENTER_VERTICAL;
+                lp.setMarginStart(Math.round(4f * d));
+                lp.setMarginEnd(Math.round(2f * d));
+                vg.addView(tv, 0, lp);
+            }
+            android.graphics.drawable.GradientDrawable bg =
+                    new android.graphics.drawable.GradientDrawable();
+            bg.setCornerRadius(12f * d);
+            int fillColor =
+                    liveCount > 0
+                            ? DiyNowBarLiveViews.withAlpha(
+                                    DiyNowBarCard.normalizeNotificationAccent(accent, 0xFF3B82F6),
+                                    0xCC)
+                            : 0x2CFFFFFF;
+            bg.setColor(fillColor);
+            tv.setBackground(bg);
+            tv.setText(badgeText);
+            tv.setAlpha(Math.max(0.45f, 1f - readDarkAmount(cardView) * 0.55f));
+            if (vg.getVisibility() != View.VISIBLE) {
+                vg.setVisibility(View.VISIBLE);
+            }
+            state.notiPillBadge = tv;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void clearCollapsedNotiBadge(View cardView, AuraAttachment state) {
+        if (cardView != null) {
+            View container = findAodView(cardView, "action_button_container");
+            if (container instanceof ViewGroup vg) {
+                View existing = vg.findViewWithTag(NOTI_PILL_BADGE_TAG);
+                if (existing != null) vg.removeView(existing);
+            }
+        }
+        if (state != null) state.notiPillBadge = null;
+    }
+
+    private static void applyCollapsedPillMarquee(
+            View cardView, AuraAttachment state, Bundle extra) {
+        if (cardView == null || state == null) return;
+        boolean enabled =
+                extra != null
+                        && extra.getInt(DiyNowBarCard.EXTRA_CARD_TYPE, DiyNowBarCard.TYPE_CUSTOM)
+                                == DiyNowBarCard.TYPE_NOTIFICATIONS
+                        && extra.getBoolean(DiyNowBarCard.EXTRA_NOTI_PILL_MARQUEE, true)
+                        && !state.lastHiddenSensitive;
+        if (!enabled) {
+            clearCollapsedPillMarquee(state);
+            return;
+        }
+        View mainV = findAodView(cardView, "nowbar_main_text_on_normal_card");
+        View subV = findAodView(cardView, "nowbar_sub_text_on_normal_card");
+        state.marqueeMainText = mainV instanceof android.widget.TextView tv ? tv : null;
+        state.marqueeSubText = subV instanceof android.widget.TextView tv ? tv : null;
+        state.wantsPillMarquee =
+                state.marqueeMainText != null || state.marqueeSubText != null;
+        state.lastMarqueeActive = false;
+        syncCollapsedPillMarquee(
+                cardView,
+                state,
+                readDarkAmount(cardView),
+                readCardDepth(cardView),
+                screenInteractive && !wakeTransitionActive);
+    }
+
+    private static void syncCollapsedPillMarquee(
+            View cardView, AuraAttachment state, float dark, int depth, boolean animAllowed) {
+        if (state == null || !state.wantsPillMarquee) return;
+        boolean active = animAllowed && dark < 0.25f && depth == 0 && !readCardExpanded(cardView);
+        applyMarqueeToTextView(state.marqueeMainText, active);
+        applyMarqueeToTextView(state.marqueeSubText, active);
+        state.lastMarqueeActive = active;
+    }
+
+    private static void applyMarqueeToTextView(android.widget.TextView tv, boolean active) {
+        if (tv == null) return;
+        if (active) {
+            tv.setSingleLine(true);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.MARQUEE);
+            tv.setMarqueeRepeatLimit(-1);
+            tv.setHorizontallyScrolling(true);
+            tv.setHorizontalFadingEdgeEnabled(true);
+            tv.setFadingEdgeLength(Math.round(12f * tv.getResources().getDisplayMetrics().density));
+            if (!tv.isSelected()) tv.setSelected(true);
+        } else {
+            if (tv.isSelected()) tv.setSelected(false);
+            tv.setHorizontalFadingEdgeEnabled(false);
+            tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        }
+    }
+
+    private static void clearCollapsedPillMarquee(AuraAttachment state) {
+        if (state == null) return;
+        applyMarqueeToTextView(state.marqueeMainText, false);
+        applyMarqueeToTextView(state.marqueeSubText, false);
+        state.marqueeMainText = null;
+        state.marqueeSubText = null;
+        state.wantsPillMarquee = false;
+        state.lastMarqueeActive = false;
+    }
+
+    static View findAodViewPublic(View root, String idName) {
+        return root == null ? null : findAodView(root, idName);
     }
 
     private static View findAodView(View root, String idName) {
@@ -1969,6 +2302,8 @@ final class DiyNowBarEffects {
         if (state == null) return;
         DiyNowBarNativeShaders.release(cardView, state.nativeState);
         DiyNowBarLiveViews.clearLiveExpandedView(cardView);
+        clearCollapsedNotiBadge(cardView, state);
+        clearCollapsedPillMarquee(state);
         state.liveView = null;
         clearAuraViewsOnly(state);
         if (state.trackedIconContainer != null) {

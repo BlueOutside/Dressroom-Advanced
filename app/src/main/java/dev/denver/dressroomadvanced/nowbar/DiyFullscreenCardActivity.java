@@ -32,6 +32,9 @@ import java.util.List;
  */
 public final class DiyFullscreenCardActivity extends Activity {
     static final String EXTRA_CARD_ID = "card_id";
+    static final String EXTRA_NOTI_SNAPSHOT = "noti_snapshot";
+    static final String EXTRA_NOTI_MASKED = "noti_masked";
+    static final String EXTRA_NOTI_CLEAR_ALL_PI = "noti_clear_all_pi";
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private FrameLayout rootBackdrop;
@@ -177,6 +180,41 @@ public final class DiyFullscreenCardActivity extends Activity {
                     card.statsMask,
                     card.statsRefreshSec,
                     rootEnabled,
+                    card,
+                    card.ignoreBouncer);
+            content.addView(panel);
+        } else if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+            DiyNowBarNotificationPanel panel =
+                    new DiyNowBarNotificationPanel(this, false, false);
+            Intent intent = getIntent();
+            if (intent != null) {
+                java.util.ArrayList<Bundle> snapBundles =
+                        intent.getParcelableArrayListExtra(EXTRA_NOTI_SNAPSHOT, Bundle.class);
+                boolean snapMasked = intent.getBooleanExtra(EXTRA_NOTI_MASKED, false);
+                android.app.PendingIntent clearAllPi =
+                        intent.getParcelableExtra(
+                                EXTRA_NOTI_CLEAR_ALL_PI, android.app.PendingIntent.class);
+                if (snapBundles != null) {
+                    java.util.Map<String, android.app.PendingIntent> dismissMap =
+                            new java.util.LinkedHashMap<>();
+                    List<DiyNowBarNotifications.NotiItem> items =
+                            DiyNowBarNotifications.fromSnapshotBundles(snapBundles, dismissMap);
+                    panel.setExternalSnapshot(items, dismissMap, clearAllPi, snapMasked);
+                }
+            }
+            panel.bind(
+                    null,
+                    card.id,
+                    card.title,
+                    card.accentColor,
+                    card.notiFilterMode,
+                    card.notiPackages,
+                    card.notiIncludeOngoing,
+                    card.notiGroupByApp,
+                    card.notiShowRemoteViews,
+                    card.notiMaskSensitive,
+                    card.hideOnLock,
+                    card.notiMaxItems,
                     card,
                     card.ignoreBouncer);
             content.addView(panel);

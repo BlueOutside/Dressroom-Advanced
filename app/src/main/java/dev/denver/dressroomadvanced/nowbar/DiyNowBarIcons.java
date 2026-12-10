@@ -485,6 +485,25 @@ final class DiyNowBarIcons {
                 p.lineTo(9.5f * u, 17.5f * u);
                 c.drawPath(p, stroke);
             }
+            case "chevron_down" -> {
+                stroke.setStrokeWidth(Math.max(2.0f, s * 0.095f));
+                p.moveTo(5.5f * u, 8.8f * u);
+                p.lineTo(12f * u, 15.2f * u);
+                p.lineTo(18.5f * u, 8.8f * u);
+                c.drawPath(p, stroke);
+            }
+            case "chevron_up" -> {
+                stroke.setStrokeWidth(Math.max(2.0f, s * 0.095f));
+                p.moveTo(5.5f * u, 15.2f * u);
+                p.lineTo(12f * u, 8.8f * u);
+                p.lineTo(18.5f * u, 15.2f * u);
+                c.drawPath(p, stroke);
+            }
+            case "close" -> {
+                stroke.setStrokeWidth(Math.max(2.0f, s * 0.095f));
+                c.drawLine(6.5f * u, 6.5f * u, 17.5f * u, 17.5f * u, stroke);
+                c.drawLine(17.5f * u, 6.5f * u, 6.5f * u, 17.5f * u, stroke);
+            }
             case "more" -> {
                 float r = 1.65f * u;
                 c.drawCircle(cx, 6.2f * u, r, fill);
@@ -571,6 +590,17 @@ final class DiyNowBarIcons {
         d.setBounds(0, 0, size, size);
         d.draw(canvas);
         return bmp;
+    }
+
+    static Bitmap drawableToClippedBitmap(Drawable d, int sizePx, float radiusRatio) {
+        if (d == null) return null;
+        int s = Math.max(24, sizePx);
+        Bitmap out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        Bitmap raw = drawableToBitmap(d, s);
+        drawClippedBitmap(canvas, raw, s, s * radiusRatio);
+        raw.recycle();
+        return out;
     }
 
     static Drawable loadAppIcon(Context context, String packageName) {
