@@ -28,17 +28,26 @@ final class EditorWidgets {
             java.util.Collections.synchronizedMap(new java.util.HashMap<>());
     private final java.util.Set<String> dirtyLayouts =
             java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private static final String WIDGET_LIST_GRID_LM =
+            "comsamsung.android.lockscreen.editor.item.presentation.component.item.widget.widgetlist.WidgetListGridLayoutManager";
+
     private static final class PickerScope {
         final boolean lockScreen;
         final boolean largeGrid;
         final boolean internalWidgets;
+        final boolean allWidgets;
         boolean twoRowAllowed;
         int subGridCalls;
 
-        PickerScope(boolean lockScreen, boolean largeGrid, boolean internalWidgets) {
+        PickerScope(
+                boolean lockScreen,
+                boolean largeGrid,
+                boolean internalWidgets,
+                boolean allWidgets) {
             this.lockScreen = lockScreen;
             this.largeGrid = largeGrid;
             this.internalWidgets = internalWidgets;
+            this.allWidgets = allWidgets;
         }
     }
 
@@ -69,6 +78,12 @@ final class EditorWidgets {
 
     void clearRotationGuide() {
         rotationGuide.clear();
+    }
+
+    static boolean hasValidRawModuleInfo(String uri, int width, int height) {
+        if (uri == null || width <= 0 || height <= 0) return false;
+        int sep = uri.indexOf(';');
+        return sep > 0 && sep < uri.length() - 1;
     }
 
     private static Object findDeviceTypeArg(List<?> args) {
@@ -1312,6 +1327,11 @@ final class EditorWidgets {
         return c != null && RuntimeExtras.enabled(c, InternalAodWidgets.KEY);
     }
 
+    private boolean allLockscreenWidgetsEnabled() {
+        Context c = host.get();
+        return c != null && RuntimeExtras.enabled(c, AllLockscreenWidgets.KEY);
+    }
+
     private void installEarlyCatalog(Class<?> preview, HookTransaction hooks)
             throws ReflectiveOperationException {
         OneUi80WidgetPanel.Catalog catalog = OneUi80WidgetPanel.catalog(preview);
@@ -1323,7 +1343,8 @@ final class EditorWidgets {
                     if (item != owner.get() || !legacyGridReady) return chain.proceed();
                     int state =
                             (largeWidgetGrid() ? 1 : 0)
-                                    | (internalAodWidgetsEnabled() ? 2 : 0);
+                                    | (internalAodWidgetsEnabled() ? 2 : 0)
+                                    | (allLockscreenWidgetsEnabled() ? 4 : 0);
                     Integer previous = pickerStates.get(item);
                     if (previous == null || previous != state)
                         catalog.loaded().setBoolean(item, false);
@@ -1919,7 +1940,7 @@ final class EditorWidgets {
                         .intercept(
                                 chain -> {
                                     PickerScope scope = pickerScopeState.get();
-                                    if (scope != null && scope.largeGrid) {
+                                    if (scope != null && (scope.largeGrid || scope.allWidgets)) {
                                         scope.twoRowAllowed = true;
                                         return true;
                                     }
@@ -1990,10 +2011,16 @@ final class EditorWidgets {
                                                     Reflect.call(chain.getArg(0), "isLockScreen"));
                                     boolean large = lockScreen && largeWidgetGrid();
                                     boolean internal = lockScreen && internalAodWidgetsEnabled();
-                                    pickerScopeState.set(
-                                            new PickerScope(lockScreen, large, internal));
+                                    boolean all = lockScreen && allLockscreenWidgetsEnabled();
+                                    PickerScope currentScope =
+                                            new PickerScope(lockScreen, large, internal, all);
+                                    pickerScopeState.set(currentScope);
                                     try {
-                                        return chain.proceed();
+                                        Object result = chain.proceed();
+                                        if (internal && result instanceof List<?> groups) {
+                                            mergeDualTimeTiles(groups, currentScope.twoRowAllowed);
+                                        }
+                                        return result;
                                     } finally {
                                         if (previous == null) pickerScopeState.remove();
                                         else pickerScopeState.set(previous);
@@ -2001,6 +2028,486 @@ final class EditorWidgets {
                                 })
                         ::unhook);
         module.deoptimize(scopeMethod);
+        installPickerWideSpanHook(loader, idPrefix, hooks);
+        installSpaceCheckHook(loader, idPrefix, hooks);
+    }
+
+    private void mergeDualTimeTiles(List<?> groups, boolean twoRowAllowed) {
+        try {
+            List<Object> dualTiles = InternalAodWidgets.capturedDualTimeTiles(twoRowAllowed);
+            if (dualTiles.isEmpty()) return;
+            for (Object group : groups) {
+                if (group == null || !Boolean.TRUE.equals(Reflect.call(group, "isInternal"))) {
+                    continue;
+                }
+                Object rawChildren = Reflect.call(group, "getChildList");
+                if (!(rawChildren instanceof List<?> children) || children.isEmpty()) continue;
+                boolean timeDateGroup = false;
+                java.util.Set<String> existingNames = new java.util.HashSet<>();
+                for (Object child : children) {
+                    if (child == null) continue;
+                    Object compObj = Reflect.call(child, "getComponentName");
+                    if (compObj instanceof String comp) {
+                        existingNames.add(comp);
+                        if (comp.contains("InformativeDate")
+                                || comp.contains("InformativeDigitalTime")
+                                || comp.contains("InformativeAnalogTime")
+                                || comp.contains("InformativeTimeDate")) {
+                            timeDateGroup = true;
+                        }
+                    }
+                }
+                if (!timeDateGroup) continue;
+                List<Object> merged = new ArrayList<>(children);
+                boolean changed = false;
+                for (Object tile : dualTiles) {
+                    Object compObj = Reflect.call(tile, "getComponentName");
+                    if (compObj instanceof String comp && !existingNames.contains(comp)) {
+                        merged.add(tile);
+                        existingNames.add(comp);
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    Reflect.call(group, "setChildList", merged);
+                }
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            DressroomModule.note("Optional Dual Time picker merge unavailable", error);
+        }
+    }
+
+    private void installPickerWideSpanHook(
+            ClassLoader loader, String idPrefix, HookTransaction hooks) {
+        try {
+            Class<?> glmClass =
+                    Class.forName("androidx.recyclerview.widget.GridLayoutManager", false, loader);
+            Class<?> lmClass =
+                    Class.forName(
+                            "androidx.recyclerview.widget.RecyclerView$LayoutManager",
+                            false,
+                            loader);
+            Class<?> rvClass =
+                    Class.forName("androidx.recyclerview.widget.RecyclerView", false, loader);
+            Class<?> lookupBase =
+                    Class.forName(
+                            "androidx.recyclerview.widget.GridLayoutManager$SpanSizeLookup",
+                            false,
+                            loader);
+            Class<?> tileIface =
+                    Class.forName(
+                            "com.samsung.android.clockpack.plugins.tile.ITileContent",
+                            false,
+                            loader);
+            Method getTileWidth = NativeContract.method(tileIface, "getTargetCellWidth", int.class);
+            Method onAttached = lmClass.getDeclaredMethod("onAttachedToWindow", rvClass);
+            Method setLookup = glmClass.getDeclaredMethod("setSpanSizeLookup", lookupBase);
+
+            java.util.Map<Object, WeakReference<Object>> lmToRv =
+                    java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+            java.util.Map<Object, WeakReference<Object>> lookupToLm =
+                    java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+            java.util.Set<Class<?>> hookedLookupClasses =
+                    java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+            java.util.Map<Class<?>, java.lang.reflect.Field> adapterListFieldCache =
+                    java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+            java.util.Map<Class<?>, java.lang.reflect.Field> itemTileFieldCache =
+                    java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+            hooks.add(
+                    module.hook(onAttached)
+                            .setId(idPrefix + "-wide-span-attach")
+                            .intercept(
+                                    chain -> {
+                                        Object lm = chain.getThisObject();
+                                        if (lm != null
+                                                && WIDGET_LIST_GRID_LM.equals(
+                                                        lm.getClass().getName())) {
+                                            lmToRv.put(lm, new WeakReference<>(chain.getArg(0)));
+                                        }
+                                        return chain.proceed();
+                                    })
+                            ::unhook);
+            module.deoptimize(onAttached);
+
+            hooks.add(
+                    module.hook(setLookup)
+                            .setId(idPrefix + "-wide-span-lookup")
+                            .intercept(
+                                    chain -> {
+                                        Object lm = chain.getThisObject();
+                                        Object lookup = chain.getArg(0);
+                                        if (lm != null
+                                                && lookup != null
+                                                && WIDGET_LIST_GRID_LM.equals(
+                                                        lm.getClass().getName())) {
+                                            lookupToLm.put(lookup, new WeakReference<>(lm));
+                                            Class<?> lookupCls = lookup.getClass();
+                                            if (hookedLookupClasses.add(lookupCls)) {
+                                                try {
+                                                    Method getSpanSize =
+                                                            lookupCls.getDeclaredMethod(
+                                                                    "getSpanSize", int.class);
+                                                    module.hook(getSpanSize)
+                                                            .setId(
+                                                                    idPrefix
+                                                                            + "-wide-span-"
+                                                                            + lookupCls
+                                                                                    .getSimpleName())
+                                                            .intercept(
+                                                                    spanChain -> {
+                                                                        Object lk =
+                                                                                spanChain
+                                                                                        .getThisObject();
+                                                                        WeakReference<Object>
+                                                                                lmRef =
+                                                                                        lookupToLm
+                                                                                                .get(
+                                                                                                        lk);
+                                                                        Object manager =
+                                                                                lmRef != null
+                                                                                        ? lmRef
+                                                                                                .get()
+                                                                                        : null;
+                                                                        WeakReference<Object>
+                                                                                rvRef =
+                                                                                        manager
+                                                                                                        != null
+                                                                                                ? lmToRv
+                                                                                                        .get(
+                                                                                                                manager)
+                                                                                                : null;
+                                                                        Object rv =
+                                                                                rvRef != null
+                                                                                        ? rvRef
+                                                                                                .get()
+                                                                                        : null;
+                                                                        if (rv != null
+                                                                                && spanChain.getArg(
+                                                                                                0)
+                                                                                        instanceof
+                                                                                        Number
+                                                                                                posNum) {
+                                                                            int[] widths =
+                                                                                    extractPickerItemWidths(
+                                                                                            rv,
+                                                                                            tileIface,
+                                                                                            getTileWidth,
+                                                                                            adapterListFieldCache,
+                                                                                            itemTileFieldCache);
+                                                                            if (widths != null
+                                                                                    && hasWideWidth(
+                                                                                            widths)) {
+                                                                                return AllLockscreenWidgets
+                                                                                        .pickerSpanSize(
+                                                                                                widths,
+                                                                                                posNum
+                                                                                                        .intValue());
+                                                                            }
+                                                                        }
+                                                                        return spanChain.proceed();
+                                                                    });
+                                                    module.deoptimize(getSpanSize);
+                                                } catch (ReflectiveOperationException
+                                                        | RuntimeException
+                                                        | LinkageError error) {
+                                                    DressroomModule.note(
+                                                            "Optional picker span lookup hook unavailable",
+                                                            error);
+                                                }
+                                            }
+                                        }
+                                        return chain.proceed();
+                                    })
+                            ::unhook);
+            module.deoptimize(setLookup);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            DressroomModule.note("Optional picker wide span hook unavailable", error);
+        }
+    }
+
+    private static boolean hasWideWidth(int[] widths) {
+        for (int w : widths) {
+            if (w >= 3) return true;
+        }
+        return false;
+    }
+
+    private static int[] extractPickerItemWidths(
+            Object rv,
+            Class<?> tileIface,
+            Method getTileWidth,
+            java.util.Map<Class<?>, java.lang.reflect.Field> adapterListCache,
+            java.util.Map<Class<?>, java.lang.reflect.Field> itemTileCache) {
+        try {
+            Object adapter = Reflect.call(rv, "getAdapter");
+            if (adapter == null) return null;
+            Class<?> adapterCls = adapter.getClass();
+            java.lang.reflect.Field listField = adapterListCache.get(adapterCls);
+            if (listField == null && !adapterListCache.containsKey(adapterCls)) {
+                for (java.lang.reflect.Field f : adapterCls.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                            && List.class.isAssignableFrom(f.getType())) {
+                        f.setAccessible(true);
+                        listField = f;
+                        break;
+                    }
+                }
+                adapterListCache.put(adapterCls, listField);
+            }
+            if (listField == null) return null;
+            Object rawList = listField.get(adapter);
+            if (!(rawList instanceof List<?> items) || items.isEmpty()) return null;
+            int[] widths = new int[items.size()];
+            for (int i = 0; i < items.size(); i++) {
+                Object entry = items.get(i);
+                if (entry == null) {
+                    widths[i] = 1;
+                    continue;
+                }
+                Class<?> entryCls = entry.getClass();
+                java.lang.reflect.Field tileField = itemTileCache.get(entryCls);
+                if (tileField == null && !itemTileCache.containsKey(entryCls)) {
+                    for (java.lang.reflect.Field f : entryCls.getDeclaredFields()) {
+                        if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())
+                                && tileIface.isAssignableFrom(f.getType())) {
+                            f.setAccessible(true);
+                            tileField = f;
+                            break;
+                        }
+                    }
+                    itemTileCache.put(entryCls, tileField);
+                }
+                if (tileField == null) {
+                    widths[i] = 1;
+                    continue;
+                }
+                Object tile = tileField.get(entry);
+                if (tile == null) {
+                    widths[i] = 1;
+                    continue;
+                }
+                widths[i] = ((Number) getTileWidth.invoke(tile)).intValue();
+            }
+            return widths;
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private void installSpaceCheckHook(
+            ClassLoader loader, String idPrefix, HookTransaction hooks) {
+        try {
+            Class<?> gridType =
+                    Class.forName(
+                            "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetGridData",
+                            false,
+                            loader);
+            java.util.Set<Class<?>> storeClasses = new java.util.LinkedHashSet<>();
+            for (DexSignatures.Body body :
+                    DexSignatures.find(loader, java.util.Set.of("WidgetListStoreRepositoryImpl"))) {
+                Class<?> owner = body.loadOwner(loader);
+                if (!owner.isInterface()
+                        && !java.lang.reflect.Modifier.isAbstract(owner.getModifiers())) {
+                    storeClasses.add(owner);
+                }
+            }
+            if (storeClasses.size() != 1) return;
+            Class<?> storeClass = storeClasses.iterator().next();
+            installRawModuleInfoPreserveHook(loader, storeClass, idPrefix, hooks);
+            Method spaceMethod = null;
+            for (Method m : storeClass.getDeclaredMethods()) {
+                if (m.isBridge()
+                        || java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                        || m.getReturnType() != boolean.class) {
+                    continue;
+                }
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length == 4
+                        && params[0] == List.class
+                        && params[1] == gridType
+                        && params[2] == int.class
+                        && params[3] == int.class) {
+                    if (spaceMethod != null) return;
+                    spaceMethod = m;
+                }
+            }
+            if (spaceMethod == null) return;
+            hooks.add(
+                    module.hook(spaceMethod)
+                            .setId(idPrefix + "-space-check")
+                            .intercept(
+                                    chain -> {
+                                        if (chain.getArg(0) instanceof List<?> placed
+                                                && chain.getArg(1) != null
+                                                && chain.getArg(2) instanceof Number wn
+                                                && chain.getArg(3) instanceof Number hn) {
+                                            int w = wn.intValue();
+                                            int h = hn.intValue();
+                                            Object gridData = chain.getArg(1);
+                                            int cols =
+                                                    ((Number) Reflect.call(gridData, "getCol"))
+                                                            .intValue();
+                                            int rows =
+                                                    ((Number) Reflect.call(gridData, "getRow"))
+                                                            .intValue();
+                                            if (cols > 0 && rows > 0) {
+                                                if (w <= 0 || h <= 0 || w > cols || h > rows) {
+                                                    return false;
+                                                }
+                                                int[][] items = new int[placed.size() + 1][2];
+                                                for (int i = 0; i < placed.size(); i++) {
+                                                    Object mi =
+                                                            Reflect.call(
+                                                                    placed.get(i),
+                                                                    "getRawModuleInfo");
+                                                    items[i][0] =
+                                                            ((Number) Reflect.call(mi, "getWidth"))
+                                                                    .intValue();
+                                                    items[i][1] =
+                                                            ((Number) Reflect.call(mi, "getHeight"))
+                                                                    .intValue();
+                                                }
+                                                items[placed.size()][0] = w;
+                                                items[placed.size()][1] = h;
+                                                if (!WidgetLayout.fits(cols, rows, items)) {
+                                                    return false;
+                                                }
+                                            }
+                                        }
+                                        return chain.proceed();
+                                    })
+                            ::unhook);
+            module.deoptimize(spaceMethod);
+        } catch (ReflectiveOperationException
+                | java.io.IOException
+                | RuntimeException
+                | LinkageError error) {
+            DressroomModule.note("Optional picker space check hook unavailable", error);
+        }
+    }
+
+    private void installRawModuleInfoPreserveHook(
+            ClassLoader loader, Class<?> storeClass, String idPrefix, HookTransaction hooks) {
+        try {
+            Method anchorMatch = null;
+            int anchorCount = 0;
+            Method singleListMethod = null;
+            int listMethodCount = 0;
+            for (Method m : storeClass.getDeclaredMethods()) {
+                if (m.isBridge()
+                        || java.lang.reflect.Modifier.isStatic(m.getModifiers())
+                        || m.getReturnType() != void.class) {
+                    continue;
+                }
+                Class<?>[] params = m.getParameterTypes();
+                if (params.length != 1 || params[0] != List.class) {
+                    continue;
+                }
+                listMethodCount++;
+                singleListMethod = m;
+                try {
+                    if (DexSignatures.body(m, java.util.Set.of("updateRawModuleInfoList: list="))
+                            .anchors()
+                            .containsKey("updateRawModuleInfoList: list=")) {
+                        anchorCount++;
+                        anchorMatch = m;
+                    }
+                } catch (ReflectiveOperationException | java.io.IOException | LinkageError ignored) {
+                }
+            }
+            Method updateRawMethod =
+                    anchorCount == 1
+                            ? anchorMatch
+                            : (anchorCount == 0 && listMethodCount == 1 ? singleListMethod : null);
+            if (updateRawMethod == null) return;
+            hooks.add(
+                    module.hook(updateRawMethod)
+                            .setId(idPrefix + "-preserve-raw-module-info")
+                            .intercept(
+                                    chain -> {
+                                        if (!(chain.getArg(0) instanceof List<?> items)
+                                                || items.isEmpty()) {
+                                            return chain.proceed();
+                                        }
+                                        Object[] preserved = new Object[items.size()];
+                                        boolean allValid = true;
+                                        for (int i = 0; i < items.size(); i++) {
+                                            Object item = items.get(i);
+                                            if (item == null) {
+                                                allValid = false;
+                                                continue;
+                                            }
+                                            Object mi = Reflect.call(item, "getRawModuleInfo");
+                                            if (mi != null) {
+                                                String uri =
+                                                        Reflect.call(mi, "getUri") instanceof String s
+                                                                ? s
+                                                                : null;
+                                                int w =
+                                                        Reflect.call(mi, "getWidth")
+                                                                        instanceof Number wn
+                                                                ? wn.intValue()
+                                                                : 0;
+                                                int h =
+                                                        Reflect.call(mi, "getHeight")
+                                                                        instanceof Number hn
+                                                                ? hn.intValue()
+                                                                : 0;
+                                                if (hasValidRawModuleInfo(uri, w, h)) {
+                                                    preserved[i] = mi;
+                                                } else {
+                                                    allValid = false;
+                                                }
+                                            } else {
+                                                allValid = false;
+                                            }
+                                        }
+                                        if (allValid) {
+                                            return null;
+                                        }
+                                        Object result = chain.proceed();
+                                        for (int i = 0; i < items.size(); i++) {
+                                            Object item = items.get(i);
+                                            if (item == null) continue;
+                                            if (preserved[i] != null) {
+                                                Reflect.call(item, "setRawModuleInfo", preserved[i]);
+                                            } else {
+                                                Object mi = Reflect.call(item, "getRawModuleInfo");
+                                                if (mi != null) {
+                                                    String uri =
+                                                            Reflect.call(mi, "getUri")
+                                                                            instanceof String s
+                                                                    ? s
+                                                                    : null;
+                                                    if (uri == null || uri.isEmpty()) {
+                                                        String comp =
+                                                                Reflect.call(
+                                                                                        item,
+                                                                                        "getComponentName")
+                                                                                instanceof String s
+                                                                        ? s
+                                                                        : null;
+                                                        int id =
+                                                                Reflect.call(item, "getId")
+                                                                                instanceof Number n
+                                                                        ? n.intValue()
+                                                                        : Integer.MIN_VALUE;
+                                                        if (comp != null && !comp.isEmpty()) {
+                                                            Reflect.call(mi, "setUri", id + ";" + comp);
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        return result;
+                                    })
+                            ::unhook);
+            module.deoptimize(updateRawMethod);
+        } catch (RuntimeException | LinkageError error) {
+            DressroomModule.note("Optional raw module info preserve hook unavailable", error);
+        }
     }
 
     private void addMenu(Object toolbar, Class<?> rendererOwner) throws Exception {

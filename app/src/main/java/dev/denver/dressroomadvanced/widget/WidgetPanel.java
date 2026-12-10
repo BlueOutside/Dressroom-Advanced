@@ -638,6 +638,8 @@ final class WidgetPanel {
         }
         extraToggle(b, str(R.string.extras_internal_aod_widgets), InternalAodWidgets.KEY);
         note(str(R.string.extras_internal_aod_widgets_note));
+        extraToggle(b, str(R.string.extras_all_lockscreen_widgets), AllLockscreenWidgets.KEY);
+        note(str(R.string.extras_all_lockscreen_widgets_note));
 
         // Tab 3: AOD & StandBy Nightstand
         if (showAodTab) {

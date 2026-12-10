@@ -337,7 +337,9 @@
     <string name="extras_disable_widget_clicks_note">Prevents tapping lockscreen widgets from opening apps while keeping swipe-to-unlock working.</string>
     <string name="extras_remove_picture_frame_dimming">Remove Picture Frame dimming</string>
     <string name="extras_internal_aod_widgets">Unlock internal AOD widgets (Experimental)</string>
-    <string name="extras_internal_aod_widgets_note">Shows Samsung\'s built-in Date, Time, and Notification tiles in the lockscreen widget picker.</string>
+    <string name="extras_internal_aod_widgets_note">Shows Samsung\'s built-in Date, Time, Dual Time, Battery, and Notification tiles in the lockscreen widget picker.</string>
+    <string name="extras_all_lockscreen_widgets">Unlock all lockscreen widgets (Experimental)</string>
+    <string name="extras_all_lockscreen_widgets_note">Shows every installed Samsung and Android widget in the lockscreen widget picker, including colorful home screen and third-party widgets. Use Custom Grid for larger sizes.</string>
 
     <!-- Extras: Always On Display & StandBy Nightstand -->
     <string name="extras_section_aod">Always On Display</string>

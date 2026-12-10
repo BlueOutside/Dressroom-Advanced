@@ -99,6 +99,7 @@ public final class WidgetLayoutTest {
         verifyWidgetWiper();
         verifyCrossVersionWidgetContracts();
         verifySection4Contracts();
+        verifyAllWidgetsUnlockContracts();
         System.out.println("Widget layout contracts: " + checks + " checks passed");
     }
 
@@ -791,9 +792,18 @@ public final class WidgetLayoutTest {
                 "Non-internal tiles and typos must not match");
         check(
                 InternalAodWidgets.shouldSkipWidgetId(Integer.MIN_VALUE)
+                        && InternalAodWidgets.shouldSkipWidgetId(
+                                InternalAodWidgets.SYNTHETIC_WIDGET_ID_MIN)
+                        && InternalAodWidgets.shouldSkipWidgetId(
+                                InternalAodWidgets.SYNTHETIC_WIDGET_ID_MAX)
                         && !InternalAodWidgets.shouldSkipWidgetId(0)
-                        && !InternalAodWidgets.shouldSkipWidgetId(42),
-                "shouldSkipWidgetId must match only Integer.MIN_VALUE");
+                        && !InternalAodWidgets.shouldSkipWidgetId(42)
+                        && !InternalAodWidgets.shouldSkipWidgetId(100029)
+                        && !InternalAodWidgets.shouldSkipWidgetId(
+                                InternalAodWidgets.SYNTHETIC_WIDGET_ID_MIN - 1)
+                        && !InternalAodWidgets.shouldSkipWidgetId(
+                                InternalAodWidgets.SYNTHETIC_WIDGET_ID_MAX + 1),
+                "shouldSkipWidgetId must match Integer.MIN_VALUE and the synthetic ID range only");
 
         check(
                 !InternalAodWidgets.allowSubGridModule(false, true, true, 0)
@@ -813,12 +823,14 @@ public final class WidgetLayoutTest {
         check(
                 InternalAodWidgets.isWhiteWallpaperValue(Boolean.TRUE)
                         && !InternalAodWidgets.isWhiteWallpaperValue(Boolean.FALSE)
-                        && InternalAodWidgets.isWhiteWallpaperValue(1)
                         && !InternalAodWidgets.isWhiteWallpaperValue(0)
-                        && InternalAodWidgets.isWhiteWallpaperValue(0.8f)
-                        && !InternalAodWidgets.isWhiteWallpaperValue(0.2f)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(50)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(70)
+                        && InternalAodWidgets.isWhiteWallpaperValue(71)
+                        && !InternalAodWidgets.isWhiteWallpaperValue(0.8f)
+                        && InternalAodWidgets.isWhiteWallpaperValue(80.0f)
                         && !InternalAodWidgets.isWhiteWallpaperValue(null),
-                "isWhiteWallpaperValue must normalize boolean, int, float, and null brightness values");
+                "isWhiteWallpaperValue must normalize boolean and 0..100 brightness values");
 
         check(
                 java.util.Arrays.asList(ExtrasPreferences.FLAGS).contains(InternalAodWidgets.KEY),
@@ -921,5 +933,259 @@ public final class WidgetLayoutTest {
                         && InternalAodWidgets.previewBackgroundColorForState(false, false, true)
                                 == InternalAodWidgets.PREVIEW_BG_DARK,
                 "previewBackgroundColorForState must pick light/dark preview pill color accurately");
+    }
+
+    private static void verifyAllWidgetsUnlockContracts() {
+        check(
+                InternalAodWidgets.BATTERY_1X1_ID == 100029
+                        && InternalAodWidgets.DUAL_TIME_2X1_ID == 100030
+                        && InternalAodWidgets.DUAL_TIME_2X2_ID == 100031,
+                "Extra internal AOD tile IDs must match Samsung config IDs");
+        check(
+                InternalAodWidgets.includeDualTimeTile(1, false)
+                        && !InternalAodWidgets.includeDualTimeTile(2, false)
+                        && InternalAodWidgets.includeDualTimeTile(2, true),
+                "Dual time tile gating must follow 2-row grid allowance");
+
+        check(
+                AllLockscreenWidgets.parseHexBitmask("0x1f") == 0x1f
+                        && AllLockscreenWidgets.parseHexBitmask("1F") == 0x1f
+                        && AllLockscreenWidgets.parseHexBitmask("0x0") == 0
+                        && AllLockscreenWidgets.parseHexBitmask(null) == 0
+                        && AllLockscreenWidgets.parseHexBitmask("xyz") == 0,
+                "parseHexBitmask must parse Samsung hex bitmasks safely");
+
+        check(
+                AllLockscreenWidgets.parseResourceId("@2131558400") == 2131558400
+                        && AllLockscreenWidgets.parseResourceId("2131558400") == 2131558400
+                        && AllLockscreenWidgets.parseResourceId(null) == 0
+                        && AllLockscreenWidgets.parseResourceId("bad") == 0,
+                "parseResourceId must parse Samsung @resId strings safely");
+
+        java.util.List<int[]> maskSpans = AllLockscreenWidgets.spansFromWidgetSizeMask(0x1f | 64);
+        check(
+                maskSpans.size() == 5
+                        && maskSpans.get(0)[0] == 1 && maskSpans.get(0)[1] == 1
+                        && maskSpans.get(1)[0] == 2 && maskSpans.get(1)[1] == 1
+                        && maskSpans.get(2)[0] == 4 && maskSpans.get(2)[1] == 1
+                        && maskSpans.get(3)[0] == 2 && maskSpans.get(3)[1] == 2
+                        && maskSpans.get(4)[0] == 4 && maskSpans.get(4)[1] == 2,
+                "spansFromWidgetSizeMask must decode 1x1..4x2 and skip 4x6 bit 64");
+
+        check(
+                AllLockscreenWidgets.spanToSemWidgetSize(1, 1) == 1
+                        && AllLockscreenWidgets.spanToSemWidgetSize(2, 1) == 2
+                        && AllLockscreenWidgets.spanToSemWidgetSize(4, 1) == 4
+                        && AllLockscreenWidgets.spanToSemWidgetSize(2, 2) == 8
+                        && AllLockscreenWidgets.spanToSemWidgetSize(4, 2) == 16
+                        && AllLockscreenWidgets.spanToSemWidgetSize(4, 4) == 32
+                        && AllLockscreenWidgets.spanToSemWidgetSize(3, 1) == 4
+                        && AllLockscreenWidgets.spanToSemWidgetSize(3, 2) == 16,
+                "spanToSemWidgetSize must map standard and 3-col spans cleanly");
+
+        java.util.List<int[]> resizableSpans =
+                AllLockscreenWidgets.deriveAndroidSpans(5, 3, 250, 120, 3, 250, 70);
+        check(
+                resizableSpans.size() == 2
+                        && resizableSpans.get(0)[0] == 4 && resizableSpans.get(0)[1] == 1
+                        && resizableSpans.get(1)[0] == 4 && resizableSpans.get(1)[1] == 3,
+                "deriveAndroidSpans must clamp target to 4x3 and prepend 4x1 compact span when vertically resizable");
+        java.util.List<int[]> singleRowSpans =
+                AllLockscreenWidgets.deriveAndroidSpans(0, 0, 110, 40, 2, 110, 40);
+        check(
+                singleRowSpans.size() == 1
+                        && singleRowSpans.get(0)[0] == 2 && singleRowSpans.get(0)[1] == 1,
+                "deriveAndroidSpans must convert legacy dp to 2x1 without duplicating single-row");
+
+        check(
+                AllLockscreenWidgets.classifyWidgetStyle(
+                                true, 2, 0x3, false, 0, false, 0, 0, 8192, 2, 1)
+                        == AllLockscreenWidgets.WidgetStyle.NATIVE_MONOTONE,
+                "Monotone lockscreen widget must stay NATIVE_MONOTONE");
+        check(
+                AllLockscreenWidgets.classifyWidgetStyle(
+                                false, 0, 0, true, 0x10, false, 0, 0, 1, 4, 2)
+                        == AllLockscreenWidgets.WidgetStyle.SAMSUNG_COLORFUL,
+                "Colorful-only Samsung widget must classify as SAMSUNG_COLORFUL");
+        check(
+                AllLockscreenWidgets.classifyWidgetStyle(
+                                true, 2, 0x3, true, 0x13, false, 0, 0, 8193, 2, 1)
+                        == AllLockscreenWidgets.WidgetStyle.NATIVE_MONOTONE
+                        && AllLockscreenWidgets.classifyWidgetStyle(
+                                        true, 2, 0x3, true, 0x13, false, 0, 0, 8193, 4, 2)
+                                == AllLockscreenWidgets.WidgetStyle.SAMSUNG_COLORFUL,
+                "Dual widget must use NATIVE_MONOTONE on 2x1 and SAMSUNG_COLORFUL on colorful-only 4x2");
+        check(
+                AllLockscreenWidgets.classifyWidgetStyle(
+                                false, 0, 0, false, 0, false, 0, 0, 8192, 2, 1)
+                        == AllLockscreenWidgets.WidgetStyle.NATIVE_MONOTONE,
+                "One UI 8.0/8.5 category 8192 widget must stay NATIVE_MONOTONE");
+        check(
+                AllLockscreenWidgets.classifyWidgetStyle(
+                                false, 0, 0, false, 0, false, 0, 0, 1, 4, 1)
+                        == AllLockscreenWidgets.WidgetStyle.STANDARD_ANDROID,
+                "Third-party home widget must classify as STANDARD_ANDROID");
+
+        float[] exact1to1 = AllLockscreenWidgets.computeUnlockedSizeSpec(800, 200, 600f, 150f);
+        check(
+                Math.abs(exact1to1[0] - 800f) < 0.01f
+                        && Math.abs(exact1to1[1] - 200f) < 0.01f
+                        && Math.abs(exact1to1[2] - 1f) < 0.001f,
+                "computeUnlockedSizeSpec must keep 1:1 when view satisfies min target");
+        float[] capped = AllLockscreenWidgets.computeUnlockedSizeSpec(200, 100, 1000f, 100f);
+        check(
+                Math.abs(capped[0] - 500f) < 0.01f
+                        && Math.abs(capped[2] - 0.4f) < 0.001f,
+                "computeUnlockedSizeSpec must cap scaleUp ratio at 2.5x");
+        float[] wide4x1 =
+                AllLockscreenWidgets.computeNonStandardMonotoneSizeSpec(4, 1, 900, 220, 3f);
+        check(
+                wide4x1[2] > 0.7f,
+                "4x1 non-standard monotone spec must not shrink to 4x6 (20% scale)");
+
+        int[] mixed = {1, 1, 1, 2, 2, 4};
+        check(
+                AllLockscreenWidgets.pickerSpanSize(mixed, 0) == 2
+                        && AllLockscreenWidgets.pickerSpanSize(mixed, 1) == 2
+                        && AllLockscreenWidgets.pickerSpanSize(mixed, 2) == 2
+                        && AllLockscreenWidgets.pickerSpanSize(mixed, 3) == 3
+                        && AllLockscreenWidgets.pickerSpanSize(mixed, 4) == 3
+                        && AllLockscreenWidgets.pickerSpanSize(mixed, 5) == 6,
+                "pickerSpanSize must assign 2,2,2,3,3,6 cleanly");
+        int[] wideRow = {1, 1, 4};
+        check(
+                AllLockscreenWidgets.pickerSpanSize(wideRow, 0) == 3
+                        && AllLockscreenWidgets.pickerSpanSize(wideRow, 1) == 3
+                        && AllLockscreenWidgets.pickerSpanSize(wideRow, 2) == 6,
+                "pickerSpanSize must stretch trailing pair of 1x1 before 4x1 row");
+        int[] twoThenFour = {2, 4};
+        check(
+                AllLockscreenWidgets.pickerSpanSize(twoThenFour, 0) == 6
+                        && AllLockscreenWidgets.pickerSpanSize(twoThenFour, 1) == 6,
+                "pickerSpanSize must stretch singleton 2x1 before 4x1 row");
+
+        java.util.Set<Integer> used = new java.util.HashSet<>(java.util.List.of(50000, 50001));
+        int id = AllLockscreenWidgets.nextProxyId(used, 50000);
+        check(
+                id == 50002 && id < 100000,
+                "nextProxyId must skip collisions and stay below Samsung's 100000 internal threshold");
+
+        verifyWidgetSaveAndReloadContracts();
+        verifyInternalWidgetTintContracts();
+    }
+
+    private static void verifyInternalWidgetTintContracts() {
+        check(
+                InternalAodWidgets.opaqueWidgetColor(0xE6FCFCFF) == 0xFFFCFCFF,
+                "opaqueWidgetColor must preserve RGB and force opaque alpha");
+        check(
+                InternalAodWidgets.opaqueWidgetColor(0x00123456) == 0xFF123456,
+                "opaqueWidgetColor must force alpha even when input alpha is zero");
+
+        check(InternalAodWidgets.isWhiteWallpaperValue(Boolean.TRUE), "boolean true -> white wallpaper");
+        check(!InternalAodWidgets.isWhiteWallpaperValue(Boolean.FALSE), "boolean false -> dark wallpaper");
+        check(!InternalAodWidgets.isWhiteWallpaperValue(1), "small 0..100 brightness 1 is not white wallpaper");
+        check(!InternalAodWidgets.isWhiteWallpaperValue(70), "brightness 70 is threshold boundary (false)");
+        check(!InternalAodWidgets.isWhiteWallpaperValue(70.0f), "float brightness 70.0 is false");
+        check(InternalAodWidgets.isWhiteWallpaperValue(71), "brightness 71 > 70 is white wallpaper");
+        check(InternalAodWidgets.isWhiteWallpaperValue(85.5d), "brightness 85.5 > 70 is white wallpaper");
+        check(!InternalAodWidgets.isWhiteWallpaperValue(null), "null brightness is false");
+
+        check(InternalAodWidgets.isDarkContentColor(0xFF010102), "near-black content color is dark");
+        check(!InternalAodWidgets.isDarkContentColor(0xFFFAFAFA), "near-white content color is light");
+
+        check(
+                InternalAodWidgets.reduceTransparencyTextColor(true, 0.0f)
+                        == InternalAodWidgets.REDUCE_TRANSPARENCY_LIGHT_TEXT,
+                "white wallpaper reduce transparency uses light text at lockscreen");
+        check(
+                InternalAodWidgets.reduceTransparencyTextColor(true, 1.0f)
+                        == InternalAodWidgets.REDUCE_TRANSPARENCY_LIGHT_TEXT,
+                "white wallpaper reduce transparency uses light text at AOD");
+        check(
+                InternalAodWidgets.reduceTransparencyTextColor(false, 0.0f)
+                        == InternalAodWidgets.REDUCE_TRANSPARENCY_DARK_TEXT,
+                "dark wallpaper reduce transparency uses dark text at lockscreen");
+        check(
+                InternalAodWidgets.reduceTransparencyTextColor(false, 1.0f)
+                        == InternalAodWidgets.REDUCE_TRANSPARENCY_LIGHT_TEXT,
+                "dark wallpaper reduce transparency uses light text at AOD");
+        int mid = InternalAodWidgets.reduceTransparencyTextColor(false, 0.5f);
+        int midR = (mid >>> 16) & 0xFF;
+        check(
+                (mid >>> 24) == 0xFF && midR > 1 && midR < 0xFA,
+                "midpoint reduce transparency color blends RGB while keeping opaque alpha");
+    }
+
+    private static void verifyWidgetSaveAndReloadContracts() {
+        int firstId = InternalAodWidgets.allocateSyntheticWidgetId();
+        int secondId = InternalAodWidgets.allocateSyntheticWidgetId();
+        check(
+                firstId >= InternalAodWidgets.SYNTHETIC_WIDGET_ID_MIN
+                        && firstId <= InternalAodWidgets.SYNTHETIC_WIDGET_ID_MAX
+                        && secondId >= InternalAodWidgets.SYNTHETIC_WIDGET_ID_MIN
+                        && secondId <= InternalAodWidgets.SYNTHETIC_WIDGET_ID_MAX
+                        && firstId > 0
+                        && firstId != secondId
+                        && !String.valueOf(firstId).contains("-")
+                        && !String.valueOf(secondId).contains("-"),
+                "allocateSyntheticWidgetId must return distinct positive IDs without minus signs");
+
+        // Round-trip through Samsung's "-" and ";" serialization format (negative coords serialize as null).
+        String stockComp = "com.sec.android.daemonapp/com.sec.android.daemonapp.appwidget.WeatherAppWidget";
+        String internalComp = "com.samsung.android.app.aodservice/InformativeDate1x1Tile";
+        String thirdPartyComp = "com.example.widgets/.ExampleProvider";
+        String serialized =
+                stockComp + ";42;2;1;0~0,null~null-"
+                        + internalComp + ";" + firstId + ";1;1;2~0,null~null-"
+                        + thirdPartyComp + ";77;1;1;3~0,null~null";
+        String[] entries = serialized.split("-");
+        check(entries.length == 3, "Synthetic ID must not break Samsung '-' delimiter split");
+        java.util.List<String> parsedComps = new java.util.ArrayList<>();
+        java.util.List<Integer> parsedIds = new java.util.ArrayList<>();
+        for (String entry : entries) {
+            String[] fields = entry.split(";");
+            check(fields.length >= 2, "Serialized entry must have component and ID: " + entry);
+            parsedComps.add(fields[0]);
+            parsedIds.add(Integer.parseInt(fields[1]));
+        }
+        check(
+                parsedComps.equals(java.util.List.of(stockComp, internalComp, thirdPartyComp))
+                        && parsedIds.equals(java.util.List.of(42, firstId, 77)),
+                "Serialization round-trip must preserve stock, internal AOD, and unlocked widgets");
+
+        java.util.List<Integer> extractedIds = WidgetWiper.extractWidgetIds(serialized);
+        check(
+                extractedIds.equals(java.util.List.of(42, firstId, 77)),
+                "WidgetWiper.extractWidgetIds must parse positive synthetic and real widget IDs cleanly");
+
+        int[] unchanged = {12, 42, 77};
+        check(
+                InternalAodWidgets.filterHostWidgetIds(unchanged) == unchanged,
+                "filterHostWidgetIds must return original array when all IDs are real AppWidget IDs");
+        int[] mixedIds = {12, firstId, 42, Integer.MIN_VALUE, secondId, 77};
+        int[] filtered = InternalAodWidgets.filterHostWidgetIds(mixedIds);
+        check(
+                java.util.Arrays.equals(filtered, new int[] {12, 42, 77}),
+                "filterHostWidgetIds must strip synthetic and MIN_VALUE IDs while preserving order");
+        int[] onlySynthetic = {firstId, Integer.MIN_VALUE, secondId};
+        check(
+                InternalAodWidgets.filterHostWidgetIds(onlySynthetic).length == 0
+                        && InternalAodWidgets.filterHostWidgetIds(null) == null
+                        && InternalAodWidgets.filterHostWidgetIds(new int[0]).length == 0,
+                "filterHostWidgetIds must handle all-synthetic, null, and empty arrays");
+
+        check(
+                EditorWidgets.hasValidRawModuleInfo("42;pkg/cls", 2, 1)
+                        && EditorWidgets.hasValidRawModuleInfo(
+                                firstId + ";" + internalComp, 1, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo(null, 1, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo("", 1, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo("nosplit", 1, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo(";pkg/cls", 1, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo("42;", 1, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo("42;pkg/cls", 0, 1)
+                        && !EditorWidgets.hasValidRawModuleInfo("42;pkg/cls", 1, 0),
+                "hasValidRawModuleInfo must accept complete uri+span entries and reject empty/malformed ones");
     }
 }

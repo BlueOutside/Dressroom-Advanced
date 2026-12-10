@@ -233,8 +233,10 @@ final class WidgetHostSizing {
                 threadSafe ? 0f : ((Number) Reflect.field(manager, "_scaleFactor")).floatValue();
         boolean wasUnscaled = unscaled.get();
         UnscaleScope previousScope = unscaleScope.get();
+        AppWidgetHostView prevSizingHost = AllLockscreenWidgets.activeSizingHost.get();
         Object spec;
         try {
+            AllLockscreenWidgets.activeSizingHost.set(host);
             unscaled.set(true);
             if (threadSafe) {
                 unscaleScope.set(new UnscaleScope(manager, zoom));
@@ -282,6 +284,8 @@ final class WidgetHostSizing {
                 Reflect.set(manager, "_scaleFactor", scaled);
             }
             unscaled.set(wasUnscaled);
+            if (prevSizingHost == null) AllLockscreenWidgets.activeSizingHost.remove();
+            else AllLockscreenWidgets.activeSizingHost.set(prevSizingHost);
         }
         spec =
                 Reflect.call(

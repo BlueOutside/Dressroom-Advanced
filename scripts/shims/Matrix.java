@@ -188,6 +188,20 @@ public final class Matrix {
         String uiMode="Lcom/samsung/android/lockscreen/editor/item/domain/entity/preview/UIMode;";
         one(methods(uiMode,"isLockScreen","Z",List.of(),false).size(),"uiMode isLockScreen");
         one(methods(uiMode,"isSubGridModule","Z",List.of(),false).size(),"uiMode isSubGridModule");
+        type("Lcomsamsung/android/lockscreen/editor/item/presentation/component/item/widget/widgetlist/WidgetListGridLayoutManager;");
+        var storeBodies=DexSignatures.read(apk,Set.of("WidgetListStoreRepositoryImpl"));
+        Set<String> storeOwners=new LinkedHashSet<>();
+        for(var body:storeBodies) {
+            if((type(body.owner()).getAccessFlags()&0x600)==0)storeOwners.add(body.owner());
+        }
+        one(storeOwners.size(),"WidgetListStoreRepositoryImpl");
+        String storeOwner=storeOwners.iterator().next();
+        one(methods(storeOwner,null,"Z",List.of("Ljava/util/List;",gridData,"I","I"),false).size(),"widget list space check");
+        var updateRawBodies=DexSignatures.read(apk,Set.of("updateRawModuleInfoList: list=")).stream()
+                .filter(b->b.owner().equals(storeOwner) && (b.access()&8)==0 && b.result().equals("V")
+                        && b.parameters().equals(List.of("Ljava/util/List;")))
+                .count();
+        one(updateRawBodies,"widget list updateRawModuleInfoList");
         details.add("widget editor icon/panel/size/grid/picker contracts verified (multiFold="+(multiFold==1)+")");
     }
 
@@ -308,6 +322,7 @@ public final class Matrix {
         one(methods(grid,"isLargeScreenWidget","Z",List.of(),false).size(),"grid isLargeScreenWidget");
         one(methods(grid,"sendAppWidgetOptions","V",List.of("I","I","I"),false).size(),"grid sendAppWidgetOptions");
         one(methods(grid,"forEachWidgetView","V",List.of("Ljava/util/function/Consumer;"),false).size(),"grid forEachWidgetView");
+        one(methods(grid,"updateClockColor","V",List.of("I"),false).size(),"grid updateClockColor");
         one(methods(grid,"animateOffsetX","V",List.of("Z"),false).size(),"grid animateOffsetX");
 
         boolean createAwait=false;
@@ -358,6 +373,9 @@ public final class Matrix {
         one(methods(host,"removePreviewDimBG","V",List.of("Z"),false).size(),"host removePreviewDimBG");
         one(methods(host,"addDimBackground","V",List.of("I","D"),false).size(),"host addDimBackground");
         boolean redTrans=hasField(host,"reduceTransparencyEnabled","Z");
+        if(redTrans) {
+            one(methods(host,"updateComplicationContentColorForReduceTransparency","V",List.of(),false).size(),"host updateComplicationContentColorForReduceTransparency");
+        }
         int blendCount=methods(host,"startPresetBlend","V",List.of(comp+"WidgetBlurType;"),false).size();
         if(blendCount>1)throw new AssertionError("Ambiguous startPresetBlend: "+blendCount);
 
@@ -381,6 +399,16 @@ public final class Matrix {
         int update2=methods(bg,"updateBackground","V",List.of(host,bgInfo),false).size();
         int update3=methods(bg,"updateBackground","V",List.of(host,bgInfo,display),false).size();
         one(update2+update3,"bg updateBackground");
+        long updateColorCount=0, updatePreviewBgCount=0;
+        for(var m:type(bg).getMethods()) {
+            if((m.getAccessFlags()&0x48)!=0 || !m.getReturnType().equals("V") || m.getParameterTypes().size()!=2)continue;
+            if(m.getName().equals("updateWidgetColor") && m.getParameterTypes().get(1).equals("I"))updateColorCount++;
+            else if(m.getName().equals("updateWidgetPreviewBgColor") && m.getParameterTypes().get(0).equals(dimInfo))updatePreviewBgCount++;
+        }
+        one(updateColorCount,"bg updateWidgetColor");
+        one(updatePreviewBgCount,"bg updateWidgetPreviewBgColor");
+        var colorFilterBodies=DexSignatures.read(apk,Set.of("applyAppWidgetColorFilter","setAppWidgetColorFilter: color="));
+        if(colorFilterBodies.isEmpty())throw new AssertionError("Missing widget color filter anchor");
 
         String compMgr=comp+"ComplicationManager;";
         one(methods(compMgr,"isInContentBounds","Z",List.of("F","F"),false).size(),"compMgr isInContentBounds");
@@ -444,6 +472,21 @@ public final class Matrix {
                 tileContents.add(body.owner());
         }
         one(sharedFacades.size(),"SharedAppWidgetFacade");
+        String sharedFacadeOwner=sharedFacades.iterator().next();
+        one(methods(sharedFacadeOwner,"getWidgetList","Ljava/util/List;",List.of(),false).size(),"sharedFacade getWidgetList");
+        one(methods(sharedFacadeOwner,"enable","I",List.of("Lcom/samsung/android/clockpack/plugins/tile/ITileContent;"),false).size(),"sharedFacade enable(ITileContent)");
+        one(methods(sharedFacadeOwner,"enable","I",List.of("Ljava/lang/String;"),false).size(),"sharedFacade enable(String)");
+        one(methods(sharedFacadeOwner,"disable","V",List.of("I"),false).size(),"sharedFacade disable");
+        one(methods(sharedFacadeOwner,"changeHostIds","V",List.of("[I","I"),false).size(),"sharedFacade changeHostIds");
+        one(methods(sharedFacadeOwner,"sendAppWidgetInitOption","V",List.of("I","I"),false).size(),"sharedFacade sendAppWidgetInitOption");
+        one(methods(sharedFacadeOwner,"setHostViewListener","V",List.of("I","Landroid/view/View;"),false).size(),"sharedFacade setHostViewListener");
+        long startConfigCount=0;
+        for(var m:type(sharedFacadeOwner).getMethods()) {
+            if((m.getAccessFlags()&0x48)==0 && m.getName().equals("startConfigActivity") && m.getReturnType().equals("V")
+                    && m.getParameterTypes().size()>=2 && m.getParameterTypes().get(0).equals("Landroid/app/Activity;")
+                    && m.getParameterTypes().get(1).equals(swInfo))startConfigCount++;
+        }
+        if(startConfigCount<1)throw new AssertionError("Missing SharedAppWidgetFacade startConfigActivity");
         one(tileCtrls.size(),"LockscreenInternalTileContentController");
         one(tileContents.size(),"TileContent");
         String tileCtrlOwner=tileCtrls.iterator().next();

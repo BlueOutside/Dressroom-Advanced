@@ -17,6 +17,7 @@ public final class ExtrasPreferences {
         "swipeBlur", AodWidgetAppearance.KEY, WallpaperAod.CLOCK_BLUR, StretchSuggestions.KEY,
         WidgetBackgroundOptions.CAMERA, WidgetBackgroundOptions.PICTURE_FRAME,
         InternalAodWidgets.KEY,
+        AllLockscreenWidgets.KEY,
         ClockBlurDelays.KEY, NotificationBlurOptions.COLORIZED, NotificationBlurOptions.CUSTOM,
         BlurAppearanceSettings.NEUTRAL_CLOCK, MediaWidgetFade.KEY, AodWidgetAppearance.NEUTRAL,
         NowBarGlass.KEY, ClockInlineSeconds.KEEP_OPEN, MediaClockVisibility.KEY,

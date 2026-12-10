@@ -59,6 +59,7 @@ final class WidgetDepthBlur {
         AodWidgetBackground.install(module, loader);
         WidgetBackgroundOptions.install(module, loader);
         InternalAodWidgets.install(module, loader);
+        AllLockscreenWidgets.install(module, loader);
         MediaWidgetFade.install(module, loader);
         try {
             if (ScreenIdentity.supported()) separateSurfaces = true;

@@ -132,6 +132,7 @@ final class RuntimeWidgetHooks {
             installed.add(loader);
             WidgetClickBlock.install(module, loader);
             InternalAodWidgets.install(module, loader);
+            AllLockscreenWidgets.install(module, loader);
         }
     }
 
@@ -269,6 +270,7 @@ final class RuntimeWidgetHooks {
             installed.add(loader);
             WidgetClickBlock.install(module, loader);
             InternalAodWidgets.install(module, loader);
+            AllLockscreenWidgets.install(module, loader);
             android.util.Log.i(
                     DressroomModule.TAG, "Native complication controller owns runtime widgets");
         } catch (Exception | LinkageError error) {
