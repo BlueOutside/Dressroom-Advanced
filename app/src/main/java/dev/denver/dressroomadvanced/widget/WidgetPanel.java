@@ -641,6 +641,20 @@ final class WidgetPanel {
         extraToggle(b, str(R.string.extras_all_lockscreen_widgets), AllLockscreenWidgets.KEY);
         note(str(R.string.extras_all_lockscreen_widgets_note));
 
+        PanelRows.heading(label(str(R.string.extras_section_shortcuts)));
+        String[] shortcutModes = {
+            str(R.string.extras_shortcut_monochrome_off),
+            str(R.string.extras_shortcut_monochrome_default),
+            str(R.string.extras_shortcut_monochrome_all)
+        };
+        choice(
+                str(R.string.extras_shortcut_monochrome),
+                shortcutModes,
+                ShortcutMonochrome.mode(b),
+                (next, index) -> next.putInt(ShortcutMonochrome.KEY, ShortcutMonochrome.clampMode(index)),
+                false);
+        note(str(R.string.extras_shortcut_monochrome_note));
+
         // Tab 3: AOD & StandBy Nightstand
         if (showAodTab) {
             group = extraPages.group(content, 3);

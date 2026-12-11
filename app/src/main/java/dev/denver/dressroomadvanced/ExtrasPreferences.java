@@ -98,6 +98,7 @@ public final class ExtrasPreferences {
         b.putString("message", text(input == null ? null : input.getString("message"), 180));
         BlurAppearanceSettings.clean(input, b);
         AodTweaks.clean(input, b);
+        b.putInt(ShortcutMonochrome.KEY, ShortcutMonochrome.mode(input));
         return b;
     }
 
@@ -199,6 +200,7 @@ public final class ExtrasPreferences {
             json.put("message", b.getString("message"));
             BlurAppearanceSettings.write(b, json);
             AodTweaks.write(b, json);
+            json.put(ShortcutMonochrome.KEY, ShortcutMonochrome.mode(b));
             if (!prefs.edit().putString(key, json.toString()).commit())
                 throw new IllegalStateException("Could not save lockscreen extras");
             Bundle result = new Bundle();
@@ -237,6 +239,10 @@ public final class ExtrasPreferences {
         b.putString("message", json.optString("message"));
         BlurAppearanceSettings.read(json, b);
         AodTweaks.read(json, b);
+        b.putInt(
+                ShortcutMonochrome.KEY,
+                ShortcutMonochrome.clampMode(
+                        json.optInt(ShortcutMonochrome.KEY, ShortcutMonochrome.MODE_OFF)));
         return clean(b);
     }
 }

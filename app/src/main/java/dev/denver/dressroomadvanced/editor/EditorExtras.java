@@ -32,6 +32,7 @@ final class EditorExtras {
         changed.add(ScreenIdentity.value(draft));
         BlurAppearance.preview(draft);
         AodTweaksRuntime.editorDraft(draft);
+        ShortcutMonochromeEditor.onDraftChanged(context, draft);
     }
 
     Bundle freeze() {
@@ -60,6 +61,7 @@ final class EditorExtras {
         if (ScreenIdentity.value(draft) != ScreenIdentity.value(saved)) return;
         if (!BlurAppearanceSettings.same(draft, saved)) return;
         if (!ExtrasPreferences.sameFlags(draft, saved)) return;
+        if (ShortcutMonochrome.mode(draft) != ShortcutMonochrome.mode(saved)) return;
         if (draft.getInt("stackCards", 3) != saved.getInt("stackCards", 3)) return;
         if (!AodTweaks.same(draft, saved)) return;
         if (draft.getInt("lyricsTextSize", 28) != saved.getInt("lyricsTextSize", 28)) return;
@@ -77,6 +79,7 @@ final class EditorExtras {
     void reset() {
         BlurAppearance.clearPreview();
         AodTweaksRuntime.editorDraft(null);
+        ShortcutMonochromeEditor.onDraftChanged(context, null);
         context = null;
         draft = null;
         dirty = false;
@@ -88,6 +91,7 @@ final class EditorExtras {
         if (a == null || b == null) return false;
         if (!BlurAppearanceSettings.same(a, b)) return false;
         if (!ExtrasPreferences.sameFlags(a, b)) return false;
+        if (ShortcutMonochrome.mode(a) != ShortcutMonochrome.mode(b)) return false;
         return a.getInt("stackCards", 3) == b.getInt("stackCards", 3)
                 && AodTweaks.same(a, b)
                 && a.getInt("lyricsTextSize", 28) == b.getInt("lyricsTextSize", 28)

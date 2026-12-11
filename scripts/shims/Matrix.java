@@ -118,6 +118,7 @@ public final class Matrix {
         if (!hasResourceName("preview_menu_icon_effect_enable"))
             throw new AssertionError("Missing preview_menu_icon_effect_enable resource");
         auditWidgetEditor(abi);
+        auditShortcutEditor();
         details.add("controller/save-entry/save-completion unique");
         details.add("weather use-case signature unique");
         details.add("tabs="+(namedLegacy?"validated legacy contract":namedModern?"validated reference contract":"structural early/revised resolver"));
@@ -203,6 +204,48 @@ public final class Matrix {
                 .count();
         one(updateRawBodies,"widget list updateRawModuleInfoList");
         details.add("widget editor icon/panel/size/grid/picker contracts verified (multiFold="+(multiFold==1)+")");
+    }
+
+    private void auditShortcutEditor() throws Exception {
+        String shortcutData="Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/shortcut/ShortcutData;";
+        String uiMode="Lcom/samsung/android/lockscreen/editor/item/domain/entity/preview/UIMode;";
+        one(methods(shortcutData,"getPackageName","Ljava/lang/String;",List.of(),false).size(),"shortcutData getPackageName");
+        one(methods(shortcutData,"getActivityName","Ljava/lang/String;",List.of(),false).size(),"shortcutData getActivityName");
+        if(methods(shortcutData,"getShortcutType","Lcom/samsung/android/lockscreen/editor/item/domain/entity/item/shortcut/ShortcutType;",List.of(),false).size()!=1)
+            throw new AssertionError("Missing ShortcutData.getShortcutType");
+        one(methods(shortcutData,"isMonotoneIcon","Z",List.of(),false).size(),"shortcutData isMonotoneIcon");
+        one(methods(shortcutData,"setMonotoneIcon","V",List.of("Z"),false).size(),"shortcutData setMonotoneIcon");
+        one(methods(shortcutData,"setIcon","V",List.of("Landroid/graphics/drawable/Drawable;"),false).size(),"shortcutData setIcon");
+
+        String themeRepo=uniqueConcreteOwner(Set.of("IsIconThemeAppliedSettingRepositoryImpl","current_sec_appicon_theme_package"),"IsIconThemeAppliedSettingRepositoryImpl");
+        one(methods(themeRepo,null,"Ljava/lang/Boolean;",List.of(),false).size(),"isIconThemeApplied readBoolean");
+
+        String iconRepo=uniqueConcreteOwner(Set.of("ShortcutIconRepositoryImpl"),"ShortcutIconRepositoryImpl");
+        one(methods(iconRepo,null,"V",List.of(shortcutData),false).size(),"shortcutIconRepository loadIcon");
+        one(fields(iconRepo,"Landroid/content/Context;"),"shortcutIconRepository context field");
+
+        String decoRepo=uniqueConcreteOwner(Set.of("ShortcutIconDecoRepositoryImpl"),"ShortcutIconDecoRepositoryImpl");
+        one(methods(decoRepo,null,"V",List.of(shortcutData,uiMode,"Z"),false).size(),"shortcutIconDecoRepository updateIcon");
+        one(fields(decoRepo,"Landroid/content/Context;"),"shortcutIconDecoRepository context field");
+
+        String refreshUc=uniqueConcreteOwner(Set.of("RefreshShortcutUseCase"),"RefreshShortcutUseCase");
+        one(methods(refreshUc,null,"V",List.of(),false).size(),"refreshShortcutUseCase invoke");
+        details.add("shortcuts=ok");
+    }
+
+    private String uniqueConcreteOwner(Set<String> anchors,String role) throws Exception {
+        Map<String,Set<String>> byOwner=new LinkedHashMap<>();
+        for(var body:DexSignatures.read(apk,anchors)) {
+            if((type(body.owner()).getAccessFlags()&0x600)==0) {
+                byOwner.computeIfAbsent(body.owner(),k->new LinkedHashSet<>()).addAll(body.anchors().keySet());
+            }
+        }
+        Set<String> owners=new LinkedHashSet<>();
+        for(var entry:byOwner.entrySet()) {
+            if(entry.getValue().containsAll(anchors))owners.add(entry.getKey());
+        }
+        one(owners.size(),role);
+        return owners.iterator().next();
     }
 
     private boolean hasResourceName(String name) throws Exception {

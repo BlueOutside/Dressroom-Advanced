@@ -13,13 +13,13 @@
     "StatusTransitionTest",
     "VideoDepthCacheTest",
     "FoldSupportTest", "FoldStateMonitorTest", "FontAxesTest", "BlurOpacityTest", "BlurAppearanceMathTest", "ChargingStateTest", "DeferredDiscoveryTest", "IdentityLocksTest",
-    "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest"
+    "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest", "ShortcutMonochromeTest"
   ],
   "AndroidActivity": [
     "EditorAdvancedFallbackProbe",
     "MediaCompactArtworkProbe",
     "GraphicalDepthVisibilityProbe",
-    "LyricsVocalProbe",
+    "MediaStatusBarToneProbe", "LyricsVocalProbe",
     "LyricsPresentationProbe",
     "AodPositionProbe",
     "AodCoordinatorProbe",
@@ -31,7 +31,7 @@
     "EditorAdvancedFallbackProbe",
     "MediaCompactArtworkProbe",
     "GraphicalDepthVisibilityProbe",
-    "LyricsVocalProbe",
+    "MediaStatusBarToneProbe", "LyricsVocalProbe",
     "LyricsPresentationProbe",
     "AodPositionProbe",
     "AodCoordinatorProbe",

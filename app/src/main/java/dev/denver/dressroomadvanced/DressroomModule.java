@@ -1618,6 +1618,7 @@ public final class DressroomModule extends XposedModule {
                             BuiltInVideoDepthSync.install(this, classes);
                             UnlockBlur.install(this, classes);
                             DozeBlurRegions.install(this, classes);
+                            ShortcutMonochrome.installSystemUi(this, classes);
                             LowLightClockController.install(this, classes);
                             try {
                                 MediaStatusBarContrast.install(this, classes);
@@ -1685,6 +1686,7 @@ public final class DressroomModule extends XposedModule {
                 }
                 installCommitHook(loader);
                 AodTweaksRuntime.installEraseUnlock(this, loader);
+                ShortcutMonochromeEditor.install(this, loader);
                 installClockBindingHook(loader);
                 record(
                         hook(open)
