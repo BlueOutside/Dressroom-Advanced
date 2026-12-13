@@ -1,8 +1,8 @@
 # Compatibility status and AOD depth blending (2026-12-02)
 
-## Studio Status tab
+## Module Status page
 
-Studio has a fourth manager tab, Status, with installed versions, the OS version gate,
+The editor's Advanced -> More -> Status page shows installed versions, the OS version gate,
 system blur restrictions and dated editor/runtime/wallpaper capability observations.
 Copy diagnostic report copies plain text locally; it performs no upload. Refresh rereads
 versions, current system settings and the latest observations. It does not initialize a

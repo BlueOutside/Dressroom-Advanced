@@ -22,6 +22,8 @@
             android:resource="@mipmap/ic_launcher"/>
         <activity android:name=".CreditsActivity" android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
+        <activity android:name=".ModuleSettingsActivity" android:exported="true"
+            android:theme="@style/Theme.NowBarStudio"/>
         <activity android:name=".FontPickerActivity" android:exported="true"
             android:excludeFromRecents="true" android:theme="@android:style/Theme.DeviceDefault.NoActionBar"/>
         <activity android:name=".NowBarStudioActivity" android:exported="true"

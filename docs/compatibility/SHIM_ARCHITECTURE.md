@@ -56,7 +56,7 @@ semantic call/field ownership evidence, never additional guessed obfuscated name
 - `HookTransaction` retains existing reverse-order rollback and child-to-parent
   transfer. It is not replaced by a second installation framework.
 
-Studio Status reports the actually observed editor/renderer ABI along with the
+Advanced -> More -> Status reports the actually observed editor/renderer ABI along with the
 loaded build. The labels are fixed and sanitized. Presence of an ABI or library is
 not proof that every feature, detector initialization or animation works.
 

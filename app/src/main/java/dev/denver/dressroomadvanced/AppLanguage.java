@@ -66,7 +66,7 @@ final class AppLanguage {
     private static synchronized void refresh(Context context, long now) {
         if (refreshing || now < nextRefresh) return;
         refreshing = true;
-        // Also catches language changes made in Android Settings, outside Studio.
+        // Also catches language changes made in Android Settings, outside the module picker.
         nextRefresh = now + 30_000L;
         Context application = context.getApplicationContext();
         Context safe = application == null ? context : application;

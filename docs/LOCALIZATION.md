@@ -12,7 +12,7 @@ Dressroom Advanced uses standard Android string resources compiled with `aapt2` 
 
 ## Runtime language and layout
 
-Studio has an **App language** button in its top bar. The picker offers **System default**, English,
+The editor's **Advanced -> More -> App language** page offers **System default**, English,
 and only languages with actual string resources packaged in that APK. Android persists the choice
 as the module's per-app language, including when it is changed from Android Settings. It applies
 to module activities and module strings in Samsung's editor and lockscreen. Samsung's own controls
@@ -33,7 +33,7 @@ No Crowdin credentials or downloads are needed at runtime.
 Its cache includes the full host configuration (locale list, RTL, font scale, density and night mode),
 with the selected module locale layered on top. Formatted strings and plurals use that resolved locale.
 Host processes read the module preference asynchronously and cache it in memory. An observer handles
-Studio changes, and a 30-second background refresh catches Android Settings changes. Until the first
+language-picker changes, and a 30-second background refresh catches Android Settings changes. Until the first
 read completes, a cold host follows its native locale; the editor warms the cache when its activity opens.
 Preference or provider failures keep the last known choice and preserve native-locale fallback.
 
@@ -73,5 +73,5 @@ This checks XML validity, Android apostrophe/quote escaping, duplicate resource 
 
 For a release, verify System default and explicit English independently; then import a real Crowdin
 overlay and check that its native language name appears. Verify missing keys still use English,
-restart Studio to check persistence, and reopen Advanced in Dressroom to check the same choice there.
+reopen App language to check persistence, and reopen Advanced in Dressroom to check the same choice there.
 Changing font scale, density or night mode must rebuild the module resource configuration as well.

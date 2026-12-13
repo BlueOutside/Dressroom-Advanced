@@ -50,7 +50,7 @@
     <string name="credits_no_browser">No app is available to open this link.</string>
     <string name="status_title">Status</string>
     <string name="status_loading">Checking versions and recorded capabilities…</string>
-    <string name="status_unavailable">Status is unavailable. Reopen Studio to retry.</string>
+    <string name="status_unavailable">Status is unavailable. Tap Refresh to retry.</string>
     <string name="status_copy">Copy diagnostic report</string>
     <string name="status_copy_summary">Versions and capability observations. Nothing is uploaded.</string>
     <string name="status_refresh">Refresh</string>

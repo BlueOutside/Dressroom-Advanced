@@ -41,7 +41,6 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -184,7 +183,6 @@ public final class NowBarStudioActivity extends Activity {
         super.onCreate(savedInstanceState);
         ui = new DiyStudioUi(this);
         actionPicker = new StudioActionPicker(this, ui, worker);
-        if(getIntent().getBooleanExtra("show_status",false))managerTab=3;
         Window window = getWindow();
 
         rootHost = new FrameLayout(this);
@@ -384,18 +382,15 @@ public final class NowBarStudioActivity extends Activity {
                                 str(R.string.nowbar_add_card),
                                 this::showTemplatePickerDialog)
                         : null;
-        ImageView languageIcon = ui.toolbarIconButton(
-                "more", ui.primaryText, str(R.string.app_language), this::showLanguagePicker);
         page.addView(ui.toolbar(str(R.string.diy_nowbar_setting_title), this::finish,
-                addIcon, languageIcon));
+                addIcon));
 
         page.addView(
                 ui.subTabBar(
                         new String[] {
                             str(R.string.nowbar_tab_cards),
                             str(R.string.nowbar_tab_stack_order),
-                            str(R.string.nowbar_tab_labs),
-                            str(R.string.status_title)
+                            str(R.string.nowbar_tab_labs)
                         },
                         managerTab,
                         idx -> {
@@ -416,9 +411,7 @@ public final class NowBarStudioActivity extends Activity {
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(0, 0, 0, ui.dp(24));
 
-        if (managerTab == 3) {
-            buildCompatibilityTab(body);
-        } else if (managerTab == 1) {
+        if (managerTab == 1) {
             buildStackOrderManagerTab(body);
         } else if (managerTab == 2) {
             buildLabsManagerTab(body);
@@ -429,85 +422,6 @@ public final class NowBarStudioActivity extends Activity {
         scroll.addView(body);
         page.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         rootHost.addView(page);
-    }
-
-    private void showLanguagePicker() {
-        android.os.LocaleList available = AppLanguage.available(this);
-        android.os.LocaleList selected = AppLanguage.selection(this);
-        String[] tags = new String[available.size() + 1];
-        String[] labels = new String[tags.length];
-        tags[0] = "";
-        labels[0] = str(R.string.app_language_system);
-        int checked = 0;
-        for (int i = 0; i < available.size(); i++) {
-            Locale locale = available.get(i);
-            tags[i + 1] = locale.toLanguageTag();
-            labels[i + 1] = locale.getDisplayName(locale);
-            if (!selected.isEmpty() && locale.equals(selected.get(0))) checked = i + 1;
-        }
-        LinearLayout title = new LinearLayout(this);
-        title.setOrientation(LinearLayout.VERTICAL);
-        title.setPaddingRelative(ui.dp(24), ui.dp(20), ui.dp(24), ui.dp(8));
-        TextView heading = new TextView(this);
-        heading.setText(str(R.string.app_language));
-        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        heading.setTextColor(ui.primaryText);
-        title.addView(heading);
-        TextView summary = ui.footerNote(str(R.string.app_language_summary));
-        summary.setPaddingRelative(0, ui.dp(8), 0, 0);
-        title.addView(summary);
-        new AlertDialog.Builder(this)
-                .setCustomTitle(title)
-                .setSingleChoiceItems(labels, checked, (dialog, index) -> {
-                    dialog.dismiss();
-                    AppLanguage.select(this, tags[index]);
-                })
-                .setNegativeButton(str(R.string.common_cancel), null)
-                .setNeutralButton(str(R.string.app_language_translate), (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW,
-                                Uri.parse("https://crowdin.com/project/dressroom")));
-                    } catch (android.content.ActivityNotFoundException unavailable) {
-                        Toast.makeText(this, str(R.string.credits_no_browser), Toast.LENGTH_SHORT).show();
-                    }
-                })
-                .show();
-    }
-
-    private void buildCompatibilityTab(LinearLayout body) {
-        body.addView(ui.footerNote(str(R.string.status_loading)));
-        worker.execute(()->{
-            CompatibilityStatus.Report report;
-            try {report=CompatibilityStatus.collect(this);}
-            catch(RuntimeException unavailable) {
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed() || managerTab!=3)return;
-                    body.removeAllViews();body.addView(ui.footerNote(str(R.string.status_unavailable)));
-                });
-                return;
-            }
-            runOnUiThread(()->{
-                if(isFinishing() || isDestroyed() || managerTab!=3 || body.getParent()==null)return;
-                body.removeAllViews();
-                LinearLayout actions=ui.cardGroup();
-                actions.addView(ui.prefRow(str(R.string.status_copy),str(R.string.status_copy_summary),true,()->{
-                    android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
-                    if(clipboard!=null)clipboard.setPrimaryClip(android.content.ClipData.newPlainText(str(R.string.status_title),report.text()));
-                }));
-                actions.addView(ui.insetDivider());
-                actions.addView(ui.prefRow(str(R.string.status_refresh),null,true,this::showManager));
-                body.addView(actions);
-                String section="";LinearLayout group=null;
-                for(CompatibilityStatus.Row row:report.rows()) {
-                    if(!row.section().equals(section)) {
-                        section=row.section();body.addView(ui.sectionHeader(section,""));
-                        group=ui.cardGroup();body.addView(group);
-                    } else group.addView(ui.insetDivider());
-                    group.addView(ui.prefRow(row.title(),row.detail(),false,null));
-                }
-                body.addView(ui.footerNote(str(R.string.status_footer)));
-            });
-        });
     }
 
     private void buildCardsManagerTab(LinearLayout body) {

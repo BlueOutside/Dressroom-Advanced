@@ -774,8 +774,12 @@ final class WidgetPanel {
         // Blur tab
         renderExtraBlur(b, extraPages, blurPage);
 
-        // More tab (Updates & Reset)
+        // More tab (module-wide settings, updates and reset)
         group = extraPages.group(content, morePage);
+        moduleSettingsAction(R.string.app_language, R.string.app_language_summary,
+                ModuleSettingsActivity.LANGUAGE);
+        moduleSettingsAction(R.string.status_title, R.string.status_copy_summary,
+                ModuleSettingsActivity.STATUS);
         renderUpdatesSection();
         TextView credits = label(str(R.string.credits_title));
         PanelRows.action(credits, str(R.string.credits_title), str(R.string.credits_entry_summary));
@@ -823,6 +827,20 @@ final class WidgetPanel {
         group = content;
         status = label("");
         status.setVisibility(View.GONE);
+    }
+
+    private void moduleSettingsAction(int title, int summary, String page) {
+        TextView action = label(str(title));
+        PanelRows.action(action, str(title), str(summary));
+        action.setOnClickListener(v -> {
+            try {
+                context.startActivity(new android.content.Intent()
+                        .setClassName("dev.denver.dressroomadvanced",
+                                "dev.denver.dressroomadvanced.ModuleSettingsActivity")
+                        .putExtra(ModuleSettingsActivity.PAGE, page)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException error) { error(error); }
+        });
     }
 
     private TextView renderLyricsFontPreview(Bundle b) {
