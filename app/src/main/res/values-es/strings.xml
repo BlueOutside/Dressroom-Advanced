@@ -55,7 +55,6 @@ Lidera el trabajo de personalización, la investigación de compatibilidad, las 
     <string name="credits_no_browser">No hay ninguna aplicación disponible para abrir este enlace.</string>
     <string name="status_title">Estado</string>
     <string name="status_loading">Comprobando versiones y capacidades registradas...</string>
-    <string name="status_unavailable">El estado no está disponible. Pulse Actualizar para intentarlo de nuevo.</string>
     <string name="status_copy">Copiar informe de diagnóstico</string>
     <string name="status_copy_summary">Versiones y observaciones de capacidad. No se ha subido nada.</string>
     <string name="status_refresh">Actualizar</string>
