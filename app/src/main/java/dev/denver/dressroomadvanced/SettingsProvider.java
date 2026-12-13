@@ -95,6 +95,10 @@ public final class SettingsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String argument, Bundle extras) {
+        if (AppLanguage.READ.equals(method)) {
+            checkCaller(false);
+            return AppLanguage.preferences(getContext());
+        }
         if (RuntimeDiagnostics.READ.equals(method)) {
             if (Binder.getCallingUid()!=android.os.Process.myUid())throw new SecurityException("Private capability report");
             return RuntimeDiagnostics.read(getContext());

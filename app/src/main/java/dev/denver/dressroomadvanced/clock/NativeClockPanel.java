@@ -159,6 +159,7 @@ final class NativeClockPanel {
         content.setPadding(0, 0, 0, dp(16));
         scroll.addView(content);
         advanced = new LinearLayout(context);
+        ModuleStrings.applyLayoutDirection(advanced);
         advanced.setOrientation(LinearLayout.VERTICAL);
         advanced.setVisibility(View.GONE);
         int tabInset =

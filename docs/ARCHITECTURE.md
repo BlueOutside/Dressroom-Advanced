@@ -134,6 +134,20 @@ frame rather than jumping to the endpoint; clearing artwork cancels the animator
 restoring Samsung's colors. Unsupported optional icon-manager methods leave the native
 path intact.
 
+Notification Hub content is owned by SystemUI's final visibility and sensitivity policy,
+not the raw Android PRIVATE flag or the card's legacy masking switch. The hub reads
+the native coordinator's live inputs; cached `mSensitive` may never update on entries
+without native rows. Sanitized models have no private text,
+conversation history, custom views, images or app actions. IPC snapshots carry a
+versioned privacy marker. Fullscreen views obtain fresh sanitized models through
+a verified SystemUI PendingIntent/ResultReceiver channel. Settings may strengthen
+redaction but cannot disable native policy. A privacy generation prevents worker
+results from repainting stale content after lock, profile or sensitivity changes.
+
+Expanded notification lists anchor the viewport to stable notification keys across
+rebuilds, including several updates before layout. Host resize animations keep their
+owner through same-size rebinds; cancellation never submits an obsolete final height.
+
 ## Diagnostics and tests
 
 Production retains installation/capability messages and error reporting. Repeated

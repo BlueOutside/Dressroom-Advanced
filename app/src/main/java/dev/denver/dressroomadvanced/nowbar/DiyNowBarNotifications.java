@@ -6,6 +6,9 @@ import android.app.Notification;
 import android.app.PendingIntent;
 import android.app.Person;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
@@ -18,7 +21,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
-import android.provider.Settings;
+import android.os.UserHandle;
+import android.os.UserManager;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 import android.util.LruCache;
@@ -36,12 +40,18 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Consumer;
 
 /**
  * Bridges SystemUI's active Android notifications into DIY Now Bar Notification Hub cards and
  * optionally hides mirrored notifications from the default lockscreen card stack.
  */
 final class DiyNowBarNotifications {
+    static final String ACTION_SNAPSHOT_INVALIDATED =
+            "dev.denver.dressroomadvanced.DIY_NOTI_SNAPSHOT_INVALIDATED";
+    // Android assigns each user's app UIDs a range of 100,000 identifiers.
+    private static final int UID_USER_RANGE = 100_000;
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ExecutorService NOTI_IO =
             Executors.newSingleThreadExecutor(
@@ -52,6 +62,23 @@ final class DiyNowBarNotifications {
                     });
 
     private static final Map<String, NotiItem> activeMap = new ConcurrentHashMap<>();
+    private record PrivacySnapshot(NotiItem source, NotiItem safe, long generation) {}
+    private static volatile Map<String, PrivacySnapshot> privacySnapshots = Collections.emptyMap();
+    private static volatile Object visibilityProvider;
+    private static volatile Object sensitivityCoordinator;
+    private static volatile DiyNotificationPrivacyBinding sensitivityBinding;
+    private static volatile Method visibilityMethod;
+    private static volatile Object privacyListenerOwner;
+    private static volatile boolean privacyReceiverRegistered;
+    private static volatile boolean screenOff;
+    private static volatile boolean externalSnapshotUpdatesEnabled;
+    private static final AtomicLong privacyEpoch = new AtomicLong();
+    private static final Consumer<String> PRIVACY_CHANGED = ignored -> {
+        privacyEpoch.incrementAndGet();
+        scheduleNotify(0L);
+    };
+    private static final ThreadLocal<Boolean> READING_PRIVACY =
+            ThreadLocal.withInitial(() -> false);
     private static final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
     private static final LruCache<String, String> APP_LABEL_CACHE = new LruCache<>(64);
     private static final LruCache<String, Bitmap> ITEM_ICON_CACHE = new LruCache<>(72);
@@ -94,10 +121,21 @@ final class DiyNowBarNotifications {
 
     private static final Runnable notifyRunnable =
             () -> {
+                refreshPrivacySnapshot();
                 for (Runnable r : listeners) {
                     try {
                         r.run();
                     } catch (Throwable ignored) {
+                    }
+                }
+                if (externalSnapshotUpdatesEnabled) {
+                    Context ctx = hostAppContext;
+                    if (ctx != null) {
+                        try {
+                            ctx.sendBroadcast(new Intent(ACTION_SNAPSHOT_INVALIDATED)
+                                    .setPackage(DiyNowBarCard.PACKAGE_ID));
+                        } catch (Throwable ignored) {
+                        }
                     }
                 }
             };
@@ -149,6 +187,8 @@ final class DiyNowBarNotifications {
         final boolean hasProgress;
         final boolean isLive;
         final boolean isSensitive;
+        final boolean redacted;
+        final int userId;
         final int accentColor;
         final Icon smallIcon;
         final Icon largeIcon;
@@ -249,6 +289,24 @@ final class DiyNowBarNotifications {
                 List<String> messageLines,
                 Icon pictureIcon,
                 Bitmap pictureBitmap) {
+            this(key, packageName, appLabel, postTime, whenMs, showWhen, usesChronometer,
+                    chronometerCountDown, title, text, subText, messageCount, ongoing, clearable,
+                    progress, progressMax, progressIndeterminate, hasProgress, isLive, isSensitive,
+                    accentColor, smallIcon, largeIcon, contentIntent, actions, customRemoteViews,
+                    messageLines, pictureIcon, pictureBitmap, -10000, false);
+        }
+
+        private NotiItem(
+                String key, String packageName, String appLabel, long postTime, long whenMs,
+                boolean showWhen, boolean usesChronometer, boolean chronometerCountDown,
+                String title, String text, String subText, int messageCount, boolean ongoing,
+                boolean clearable, int progress, int progressMax, boolean progressIndeterminate,
+                boolean hasProgress, boolean isLive, boolean isSensitive, int accentColor,
+                Icon smallIcon, Icon largeIcon, PendingIntent contentIntent, List<NotiAction> actions,
+                RemoteViews customRemoteViews, List<String> messageLines, Icon pictureIcon,
+                Bitmap pictureBitmap, int userId, boolean redacted) {
+            this.userId = userId;
+            this.redacted = redacted;
             this.key = key == null ? "" : key;
             this.packageName = packageName == null ? "" : packageName;
             this.appLabel = appLabel == null ? "" : appLabel;
@@ -305,11 +363,17 @@ final class DiyNowBarNotifications {
                                     this.progressIndeterminate,
                                     this.hasProgress,
                                     this.actions.size(),
-                                    this.customRemoteViews != null));
+                                    this.customRemoteViews != null,
+                                    this.redacted,
+                                    this.userId));
         }
     }
 
     private DiyNowBarNotifications() {}
+
+    static void enableExternalSnapshotUpdates() {
+        externalSnapshotUpdatesEnabled = true;
+    }
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (installed || module == null || loader == null) return;
@@ -427,6 +491,9 @@ final class DiyNowBarNotifications {
                                                     instanceof NotificationListenerService nls) {
                                                 captureListenerIfNeeded(nls);
                                             }
+                                            if (chain.getArg(0) instanceof NotificationListenerService.RankingMap) {
+                                                scheduleNotify(0L);
+                                            }
                                             return res;
                                         })
                                 ::unhook);
@@ -435,6 +502,7 @@ final class DiyNowBarNotifications {
             }
 
             installKeyguardVisibilityHook(module, loader, hooks);
+            installSensitivityHook(module, loader, hooks);
             hooks.commit();
             android.util.Log.i(DressroomModule.TAG, "Live Now Bar Notification Hub hooks installed");
         } catch (Throwable error) {
@@ -458,24 +526,313 @@ final class DiyNowBarNotifications {
                             false,
                             loader);
             Method shouldHide = visClass.getDeclaredMethod("shouldHideNotification", entryClass);
+            shouldHide.setAccessible(true);
+            visibilityMethod = shouldHide;
             hooks.add(
                     module.hook(shouldHide)
                             .setId("dressroom-advanced.diy-noti-hide-lockscreen")
                             .intercept(
                                     chain -> {
-                                        if (anyCardHidesLockscreenCards) {
+                                        captureVisibilityProvider(chain.getThisObject());
+                                        // Always preserve the system result before applying our optional
+                                        // duplicate-card suppression. Privacy reads bypass only our rule.
+                                        Object result = chain.proceed();
+                                        if (!READING_PRIVACY.get() && anyCardHidesLockscreenCards
+                                                && Boolean.TRUE.equals(policyBoolean(
+                                                        chain.getThisObject(), "isLockedOrLocking"))) {
                                             StatusBarNotification sbn = extractEntrySbn(chain.getArg(0));
                                             if (sbn != null && isCoveredByLockscreenHidePolicy(sbn)) {
                                                 return true;
                                             }
                                         }
-                                        return chain.proceed();
+                                        return result;
                                     })
                             ::unhook);
             module.deoptimize(shouldHide);
         } catch (Throwable error) {
             DressroomModule.note("Keyguard notification hide hook unavailable", error);
         }
+    }
+
+    private static void installSensitivityHook(
+            DressroomModule module, ClassLoader loader, HookTransaction hooks) {
+        try {
+            Class<?> coordinator = Class.forName(
+                    "com.android.systemui.statusbar.notification.collection.coordinator"
+                            + ".SensitiveContentCoordinatorImpl", false, loader);
+            Method render = coordinator.getDeclaredMethod("onBeforeRenderList", List.class);
+            Class<?> rune = Class.forName("com.android.systemui.NotiRune", false, loader);
+            Field alwaysHideSensitive = Reflect.findField(rune, "NOTI_LOCKSCREEN_ALWAYS_HIDE_SENSITIVE");
+            Field appLockEnabled = Reflect.findField(rune, "NOTI_STYLE_APP_LOCK");
+            // 9.5 switches this one input to the scene state. Older APKs also declare
+            // canSwipeToEnter, but their render method does not read it.
+            boolean readsSceneUnlock = DexSignatures.body(render).reads().stream().anyMatch(
+                    read -> read.field().owner().equals(DexSignatures.descriptor(coordinator))
+                            && read.field().name().equals("canSwipeToEnter"));
+            Field sceneContainer = readsSceneUnlock ? Reflect.findField(
+                    Class.forName("com.android.systemui.QpRune", false, loader),
+                    "QUICK_PANEL_BLOCK_SCENE_CONTAINER") : null;
+            hooks.add(module.hook(render)
+                    .setId("dressroom-advanced.diy-noti-privacy")
+                    .intercept(chain -> {
+                        Object result = chain.proceed();
+                        sensitivityCoordinator = chain.getThisObject();
+                        if (sensitivityBinding == null
+                                || sensitivityBinding.coordinator != sensitivityCoordinator) {
+                            try {
+                                // Samsung has now used NotiRune itself. Reading its values in
+                                // onPackageReady would initialize QpRune before Dependency exists.
+                                sensitivityBinding = new DiyNotificationPrivacyBinding(
+                                        sensitivityCoordinator, alwaysHideSensitive.getBoolean(null),
+                                        appLockEnabled.getBoolean(null),
+                                        sceneContainer != null && !sceneContainer.getBoolean(null));
+                            } catch (ReflectiveOperationException error) {
+                                DressroomModule.note("Native notification privacy binding unavailable", error);
+                            }
+                        }
+                        privacyEpoch.incrementAndGet();
+                        // Runs after SystemUI updates sensitivity, including work challenges,
+                        // dynamic unlock, Samsung app lock and screen sharing protection.
+                        scheduleNotify(32L);
+                        return result;
+                    })::unhook);
+            module.deoptimize(render);
+        } catch (Throwable error) {
+            DressroomModule.note("Notification sensitivity policy unavailable", error);
+        }
+    }
+
+    private static void captureVisibilityProvider(Object provider) {
+        visibilityProvider = provider;
+        if (provider == null || privacyListenerOwner == provider) return;
+        try {
+            Reflect.call(Reflect.field(provider, "onStateChangedListeners"),
+                    "addIfAbsent", PRIVACY_CHANGED);
+            privacyListenerOwner = provider;
+        } catch (Throwable ignored) {
+            // The coordinator refresh still applies policy when this listener API differs.
+        }
+    }
+
+    private static synchronized void registerPrivacyReceiver(Context ctx) {
+        if (ctx == null || privacyReceiverRegistered) return;
+        try {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(Intent.ACTION_SCREEN_OFF);
+            filter.addAction(Intent.ACTION_SCREEN_ON);
+            filter.addAction(Intent.ACTION_USER_PRESENT);
+            filter.addAction(Intent.ACTION_USER_UNLOCKED);
+            filter.addAction("android.intent.action.USER_SWITCHED");
+            filter.addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE);
+            filter.addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE);
+            ctx.registerReceiver(new BroadcastReceiver() {
+                @Override
+                public void onReceive(Context context, Intent intent) {
+                    if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) screenOff = true;
+                    if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())
+                            || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) screenOff = false;
+                    privacyEpoch.incrementAndGet();
+                    scheduleNotify(0L);
+                }
+            }, filter, Context.RECEIVER_NOT_EXPORTED);
+            privacyReceiverRegistered = true;
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static Object lockscreenPolicy() {
+        for (Object source : new Object[] {visibilityProvider, sensitivityCoordinator}) {
+            if (source == null) continue;
+            try {
+                return Reflect.field(source, "lockscreenUserManager");
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static Boolean policyBoolean(Object target, String method, Object... args) {
+        if (target == null) return null;
+        try {
+            Object value = Reflect.call(target, method, args);
+            return value instanceof Boolean b ? b : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static Boolean deviceLocked(Context ctx) {
+        try {
+            if (screenOff) return true;
+            KeyguardManager km = ctx == null ? null : ctx.getSystemService(KeyguardManager.class);
+            return km == null ? null : km.isDeviceLocked();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /** Reject worker results built before lock/profile/sensitivity changed. */
+    static long privacyGeneration() {
+        long generation = privacyEpoch.get();
+        return generation * 4L + (screenOff ? 2L : 0L)
+                + (Boolean.FALSE.equals(deviceLocked(resolveHostContext(null))) ? 0L : 1L);
+    }
+
+    private static Boolean profileLocked(Context ctx, int userId, int currentUser) {
+        if (userId == currentUser || userId == -1) return false;
+        if (userId < 0 || currentUser < 0 || ctx == null) return null;
+        try {
+            UserManager users = ctx.getSystemService(UserManager.class);
+            UserHandle profile = userHandle(userId);
+            Boolean quiet = policyBoolean(users, "isQuietModeEnabled", profile);
+            if (!Boolean.FALSE.equals(quiet)) return true;
+            if (!Boolean.TRUE.equals(policyBoolean(users, "isUserUnlocked", profile))) {
+                return true;
+            }
+            return policyBoolean(ctx.getSystemService(KeyguardManager.class), "isDeviceLocked", userId);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static UserHandle userHandle(int userId) {
+        long uid = (long) userId * UID_USER_RANGE;
+        if (userId < 0 || uid > Integer.MAX_VALUE) throw new IllegalArgumentException("Invalid user ID");
+        // Public SDK API also works in the unprivileged fullscreen recipient process.
+        return UserHandle.getUserHandleForUid((int) uid);
+    }
+
+    /** Native SettingsHelper and collection policy are main-thread-only. Never block a publisher. */
+    private static void refreshPrivacySnapshot() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            scheduleNotify(0L);
+            return;
+        }
+        long generation = privacyGeneration();
+        Map<String, PrivacySnapshot> next = new java.util.HashMap<>();
+        for (NotiItem item : activeMap.values()) {
+            next.put(item.key, new PrivacySnapshot(item, readSystemPrivacy(item), generation));
+        }
+        if (privacyGeneration() != generation) {
+            privacySnapshots = Collections.emptyMap();
+            scheduleNotify(0L);
+            return;
+        }
+        privacySnapshots = Collections.unmodifiableMap(next);
+    }
+
+    private static NotiItem applySystemPrivacy(NotiItem item) {
+        if (item == null) return null;
+        if (Looper.myLooper() == Looper.getMainLooper()) return readSystemPrivacy(item);
+        PrivacySnapshot snapshot = privacySnapshots.get(item.key);
+        if (snapshot != null && snapshot.generation == privacyGeneration()
+                && activeMap.get(item.key) == snapshot.source
+                && (item == snapshot.source || item == snapshot.safe)) return snapshot.safe;
+        // The next main-loop refresh will republish authorized content. Do not make
+        // native policy calls or wait on the main thread from the publisher's worker.
+        scheduleNotify(0L);
+        return redactedItem(item);
+    }
+
+    private static NotiItem readSystemPrivacy(NotiItem item) {
+        if (item == null) return null;
+        Context ctx = resolveHostContext(null);
+        Object manager = lockscreenPolicy();
+        Boolean currentProfile = policyBoolean(manager, "isCurrentProfile", item.userId);
+        if (!Boolean.TRUE.equals(currentProfile)) return null;
+        try {
+            int currentUser = ((Number) Reflect.field(manager, "mCurrentUserId")).intValue();
+            Object pipeline = Reflect.call(Reflect.field(manager, "mCommonNotifCollectionLazy"), "get");
+            Object collection;
+            try {
+                collection = Reflect.field(pipeline, "mNotifCollection");
+            } catch (Throwable ignored) {
+                collection = pipeline;
+            }
+            Object entry = Reflect.call(collection, "getEntry", item.key);
+            StatusBarNotification sbn = extractEntrySbn(entry);
+            // Never authorize old cached content with a different post's policy state.
+            if (sbn == null || sbn.getPostTime() != item.postTime) {
+                DressroomModule.note("Notification privacy waiting for matching native entry", null);
+                return redactedItem(item);
+            }
+            DiyNotificationPrivacyBinding binding = sensitivityBinding;
+            if (binding == null) return redactedItem(item);
+            if (binding.hidesForScreenshare(entry, android.os.SystemClock.uptimeMillis())) return null;
+            Boolean hidden = null;
+            Object provider = visibilityProvider;
+            Method method = visibilityMethod;
+            if (provider != null && method != null) {
+                READING_PRIVACY.set(true);
+                try {
+                    Object value = method.invoke(provider, entry);
+                    if (value instanceof Boolean b) hidden = b;
+                } finally {
+                    READING_PRIVACY.remove();
+                }
+            }
+            // mSensitive starts true and is only updated for rowExists entries in the
+            // native render list. It is not authoritative for our independently drawn hub.
+            boolean sensitive = binding.sensitive(entry, item.userId, currentUser);
+            // Once per process and decision, with no notification identifiers or payloads.
+            DressroomModule.note(sensitive ? "Native notification policy: protected content"
+                    : "Native notification policy: content allowed", null);
+            int decision = DiyNotificationPrivacyPolicy.evaluate(currentProfile, hidden, sensitive,
+                    profileLocked(ctx, item.userId, currentUser));
+            if (decision == DiyNotificationPrivacyPolicy.HIDE) return null;
+            return decision == DiyNotificationPrivacyPolicy.SHOW && !item.redacted
+                    ? item : redactedItem(item);
+        } catch (Throwable error) {
+            DressroomModule.note("Native notification privacy read unavailable", error);
+            return redactedItem(item);
+        }
+    }
+
+    private static NotiItem redactedItem(NotiItem item) {
+        // Use the installed package label, never the app-supplied substituted name.
+        String label = resolveAppLabel(resolveHostContext(null), null, Bundle.EMPTY, item.packageName);
+        return new NotiItem(item.key, item.packageName, label, item.postTime, 0L,
+                false, false, false, "", "", "", 0, item.ongoing, item.clearable,
+                0, 0, false, false, false, true, item.accentColor,
+                null, null, null, Collections.emptyList(), null,
+                Collections.emptyList(), null, null, item.userId, true);
+    }
+
+    /** Drop every notification-owned payload when an IPC snapshot loses authentication. */
+    static List<NotiItem> redactSnapshotItems(List<NotiItem> items) {
+        List<NotiItem> redacted = new ArrayList<>();
+        if (items == null) return redacted;
+        for (NotiItem item : items) {
+            if (item != null) redacted.add(redactedItem(item));
+        }
+        return redacted;
+    }
+
+    /** Re-check stale IPC snapshots locally before any view, icon or action can use them. */
+    static List<NotiItem> privacyFilteredItems(Context ctx, List<NotiItem> items) {
+        List<NotiItem> safe = new ArrayList<>();
+        if (items == null) return safe;
+        Boolean locked = deviceLocked(ctx);
+        int currentUser = android.os.Process.myUid() / UID_USER_RANGE;
+        for (NotiItem item : items) {
+            if (item == null) continue;
+            Boolean member = null;
+            try {
+                UserManager users = ctx == null ? null : ctx.getSystemService(UserManager.class);
+                if (users != null && item.userId >= 0) {
+                    member = users.getUserProfiles().contains(userHandle(item.userId));
+                } else if (item.userId == -1 && currentUser >= 0) {
+                    member = true;
+                }
+            } catch (Throwable ignored) {
+            }
+            if (Boolean.FALSE.equals(member)) continue;
+            boolean authenticated = Boolean.FALSE.equals(locked)
+                    && Boolean.TRUE.equals(member)
+                    && Boolean.FALSE.equals(profileLocked(ctx, item.userId, currentUser));
+            safe.add(authenticated && !item.redacted ? item : redactedItem(item));
+        }
+        return safe;
     }
 
     private static StatusBarNotification extractEntrySbn(Object entry) {
@@ -522,11 +879,15 @@ final class DiyNowBarNotifications {
         if (ctx == null) return;
         Context app = ctx.getApplicationContext();
         hostAppContext = app != null ? app : ctx;
+        registerPrivacyReceiver(hostAppContext);
     }
 
     private static Context resolveHostContext(Object listenerObj) {
         Context cached = hostAppContext;
-        if (cached != null) return cached;
+        if (cached != null) {
+            registerPrivacyReceiver(cached);
+            return cached;
+        }
         try {
             Class<?> at = Class.forName("android.app.ActivityThread");
             Method m = at.getMethod("currentApplication");
@@ -534,6 +895,7 @@ final class DiyNowBarNotifications {
             if (app instanceof Context ctx) {
                 Context appCtx = ctx.getApplicationContext();
                 hostAppContext = appCtx != null ? appCtx : ctx;
+                registerPrivacyReceiver(hostAppContext);
                 return hostAppContext;
             }
         } catch (Throwable ignored) {
@@ -561,6 +923,7 @@ final class DiyNowBarNotifications {
                     if (val instanceof Context c && c.getPackageManager() != null) {
                         Context appCtx = c.getApplicationContext();
                         hostAppContext = appCtx != null ? appCtx : c;
+                        registerPrivacyReceiver(hostAppContext);
                         return hostAppContext;
                     }
                 } catch (Throwable ignored) {
@@ -874,7 +1237,9 @@ final class DiyNowBarNotifications {
                 rv,
                 messageLines,
                 pictureIcon,
-                pictureBitmap);
+                pictureBitmap,
+                sbn.getUserId(),
+                false);
     }
 
     private static String extractSenderName(Bundle msgBundle) {
@@ -992,7 +1357,8 @@ final class DiyNowBarNotifications {
                     filterMode,
                     packages,
                     includeOngoing)) {
-                matching.add(item);
+                NotiItem safe = applySystemPrivacy(item);
+                if (safe != null) matching.add(safe);
             }
         }
         matching.sort(
@@ -1026,18 +1392,10 @@ final class DiyNowBarNotifications {
 
     static boolean shouldMaskSensitive(
             Context ctx, boolean cardHideOnLock, boolean cardMaskSensitive) {
-        if (ctx == null) return false;
-        KeyguardManager km = ctx.getSystemService(KeyguardManager.class);
-        if (km == null || !km.isKeyguardLocked()) return false;
-        if (cardHideOnLock) return true;
-        if (!cardMaskSensitive) return false;
-        try {
-            return Settings.Secure.getInt(
-                            ctx.getContentResolver(), "lock_screen_allow_private_notifications", 1)
-                    == 0;
-        } catch (Throwable ignored) {
-            return false;
-        }
+        // Per-entry system privacy is mandatory. Only the explicit hide-on-lock card
+        // preference strengthens it; the legacy sensitivity toggle is not a mask-all rule.
+        if (!cardHideOnLock) return false;
+        return !Boolean.FALSE.equals(deviceLocked(ctx));
     }
 
     static Icon resolvePillIcon(
@@ -1053,6 +1411,7 @@ final class DiyNowBarNotifications {
 
     static Bitmap resolvePillIconBitmap(Context ctx, NotiItem top, int sizePx) {
         if (top == null) return null;
+        if (top.redacted) return resolveAppChipIconBitmap(ctx, top.packageName, sizePx);
         Context realCtx = ctx != null ? ctx : resolveHostContext(null);
         if (realCtx == null) return null;
         int s = Math.max(36, sizePx);
@@ -1073,7 +1432,7 @@ final class DiyNowBarNotifications {
     }
 
     static Bitmap resolvePictureThumbBitmap(Context ctx, NotiItem item, int sizePx) {
-        if (item == null || (item.pictureBitmap == null && item.pictureIcon == null)) {
+        if (item == null || item.redacted || (item.pictureBitmap == null && item.pictureIcon == null)) {
             return null;
         }
         Context realCtx = ctx != null ? ctx : resolveHostContext(null);
@@ -1100,6 +1459,7 @@ final class DiyNowBarNotifications {
 
     static Bitmap resolveTileAvatarBitmap(Context ctx, NotiItem item, int sizePx) {
         if (item == null) return null;
+        if (item.redacted) return resolveAppChipIconBitmap(ctx, item.packageName, sizePx);
         Context realCtx = ctx != null ? ctx : resolveHostContext(null);
         if (realCtx == null) return null;
         int s = Math.max(32, sizePx);
@@ -1196,16 +1556,15 @@ final class DiyNowBarNotifications {
         if (ctx == null || pi == null) return;
         try {
             KeyguardManager km = ctx.getSystemService(KeyguardManager.class);
-            if (!ignoreBouncer && pi.isActivity() && km != null && km.isKeyguardLocked()) {
+            if (km == null) return;
+            if (km.isDeviceLocked()) {
                 if (ctx instanceof android.app.Activity act) {
-                    km.requestDismissKeyguard(
-                            act,
-                            new KeyguardManager.KeyguardDismissCallback() {
-                                @Override
-                                public void onDismissSucceeded() {
-                                    sendPendingIntentDirect(ctx, pi);
-                                }
-                            });
+                    km.requestDismissKeyguard(act, new KeyguardManager.KeyguardDismissCallback() {
+                        @Override
+                        public void onDismissSucceeded() {
+                            if (Boolean.FALSE.equals(deviceLocked(ctx))) sendPendingIntentDirect(ctx, pi);
+                        }
+                    });
                 } else {
                     android.content.Intent fill = new android.content.Intent();
                     fill.putExtra("dismissIfInsecure", true);
@@ -1214,11 +1573,8 @@ final class DiyNowBarNotifications {
                 return;
             }
             sendPendingIntentDirect(ctx, pi);
-        } catch (Throwable error) {
-            try {
-                pi.send();
-            } catch (Throwable ignored) {
-            }
+        } catch (Throwable ignored) {
+            // Authentication failures must never fall back to an immediate send.
         }
     }
 
@@ -1242,9 +1598,12 @@ final class DiyNowBarNotifications {
         if (items == null || items.isEmpty()) return out;
         int limit = Math.min(20, items.size());
         for (int i = 0; i < limit; i++) {
-            NotiItem item = items.get(i);
+            NotiItem item = applySystemPrivacy(items.get(i));
             if (item == null) continue;
             Bundle b = new Bundle();
+            b.putInt("pv", 1);
+            b.putInt("ui", item.userId);
+            b.putBoolean("rd", item.redacted);
             b.putString("k", item.key);
             b.putString("p", item.packageName);
             b.putString("al", item.appLabel);
@@ -1267,7 +1626,7 @@ final class DiyNowBarNotifications {
             b.putBoolean("sn", item.isSensitive);
             b.putInt("ac", item.accentColor);
             if (item.contentIntent != null) b.putParcelable("ci", item.contentIntent);
-            if (dismissIntents != null) {
+            if (!item.redacted && dismissIntents != null) {
                 PendingIntent di = dismissIntents.get(item.key);
                 if (di != null) b.putParcelable("di", di);
             }
@@ -1296,11 +1655,28 @@ final class DiyNowBarNotifications {
 
     static List<NotiItem> fromSnapshotBundles(
             List<Bundle> bundles, Map<String, PendingIntent> outDismissIntents) {
+        return parseSnapshotBundles(bundles, outDismissIntents, false);
+    }
+
+    /** Only for a fresh response from the verified SystemUI-created snapshot capability. */
+    static List<NotiItem> fromFreshSnapshotBundles(
+            List<Bundle> bundles, Map<String, PendingIntent> outDismissIntents) {
+        return parseSnapshotBundles(bundles, outDismissIntents, true);
+    }
+
+    private static List<NotiItem> parseSnapshotBundles(
+            List<Bundle> bundles, Map<String, PendingIntent> outDismissIntents, boolean fresh) {
         List<NotiItem> out = new ArrayList<>();
-        if (bundles == null || bundles.isEmpty()) return out;
-        for (Bundle b : bundles) {
-            if (b == null) continue;
+        if (bundles == null || bundles.isEmpty()) {
+            if (outDismissIntents != null) outDismissIntents.clear();
+            return out;
+        }
+        for (Bundle b : bundles.subList(0, Math.min(20, bundles.size()))) {
+            if (b == null || b.getInt("pv", 0) != 1) continue;
             String key = b.getString("k", "");
+            String pkg = b.getString("p", "");
+            if (key == null || key.isEmpty() || pkg == null || pkg.isEmpty()
+                    || b.getInt("ui", -10000) < -1) continue;
             PendingIntent ci = b.getParcelable("ci", PendingIntent.class);
             PendingIntent di = b.getParcelable("di", PendingIntent.class);
             if (outDismissIntents != null && !key.isEmpty() && di != null) {
@@ -1313,7 +1689,7 @@ final class DiyNowBarNotifications {
             List<NotiAction> actions = Collections.emptyList();
             if (titles != null && !titles.isEmpty()) {
                 List<NotiAction> parsed = new ArrayList<>(titles.size());
-                for (int i = 0; i < titles.size(); i++) {
+                for (int i = 0; i < Math.min(3, titles.size()); i++) {
                     PendingIntent ai =
                             intents != null && i < intents.size() ? intents.get(i) : null;
                     boolean rep = replies != null && i < replies.length && replies[i];
@@ -1322,10 +1698,13 @@ final class DiyNowBarNotifications {
                 actions = parsed;
             }
             ArrayList<String> msgLines = b.getStringArrayList("ml");
+            if (msgLines != null && msgLines.size() > 3) {
+                msgLines = new ArrayList<>(msgLines.subList(0, 3));
+            }
             out.add(
                     new NotiItem(
                             key,
-                            b.getString("p", ""),
+                            pkg,
                             b.getString("al", ""),
                             b.getLong("pt", 0L),
                             b.getLong("wm", 0L),
@@ -1352,9 +1731,26 @@ final class DiyNowBarNotifications {
                             null,
                             msgLines,
                             null,
-                            null));
+                            null,
+                            b.getInt("ui", -10000),
+                            b.getBoolean("rd", true)));
         }
-        return out;
+        List<NotiItem> safe;
+        if (fresh) {
+            safe = new ArrayList<>(out.size());
+            for (NotiItem item : out) safe.add(item.redacted ? redactedItem(item) : item);
+        } else {
+            safe = privacyFilteredItems(resolveHostContext(null), out);
+        }
+        if (outDismissIntents != null) {
+            List<String> allowedDismissKeys = new ArrayList<>();
+            for (NotiItem item : safe) {
+                if (!item.redacted && item.clearable) allowedDismissKeys.add(item.key);
+            }
+            // Also discard intents for profiles/items omitted entirely by the privacy filter.
+            outDismissIntents.keySet().retainAll(allowedDismissKeys);
+        }
+        return safe;
     }
 
     static List<NotiItem> samplePreviewItems(Context ctx) {

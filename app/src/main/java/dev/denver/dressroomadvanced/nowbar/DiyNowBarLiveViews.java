@@ -353,17 +353,25 @@ final class DiyNowBarLiveViews {
 
             String layoutSig = expandW + ":" + targetH;
             Object prevSig = panel.getTag(TAG_LAST_LAYOUT_SIG);
-            if (layoutSig.equals(prevSig) && !expanded) return;
+            // A publisher rebind can arrive during our resize. The same geometry must
+            // not cancel its animator or force the card to its final height early.
+            if (layoutSig.equals(prevSig) && (!expanded || heightAnimators.containsKey(cardView)
+                    || Math.abs(readCurrentHeight(cardView) - targetH) < 2f)) {
+                Reflect.call(cardView, "setExpandCardHeight", (float) targetH);
+                return;
+            }
             panel.setTag(TAG_LAST_LAYOUT_SIG, layoutSig);
 
+            float startH = expanded ? readCurrentHeight(cardView) : 0f;
             ValueAnimator prevAnim = heightAnimators.remove(cardView);
             if (prevAnim != null) prevAnim.cancel();
 
             Reflect.call(cardView, "setExpandCardHeight", (float) targetH);
             if (expanded) {
                 final int finalExpandW = expandW;
-                float startH = readCurrentHeight(cardView);
-                if (animate && startH > 0f && Math.abs(startH - targetH) >= 2f) {
+                boolean animateResize = animate || prevAnim != null
+                        || (prevSig != null && panel instanceof DiyNowBarNotificationPanel);
+                if (animateResize && startH > 0f && Math.abs(startH - targetH) >= 2f) {
                     ValueAnimator va = ValueAnimator.ofFloat(startH, (float) targetH);
                     va.setDuration(Math.max(120L, durationMs));
                     va.setInterpolator(
@@ -380,9 +388,12 @@ final class DiyNowBarLiveViews {
                             });
                     va.addListener(
                             new AnimatorListenerAdapter() {
+                                private boolean cancelled;
+
                                 @Override
                                 public void onAnimationEnd(Animator animation) {
-                                    heightAnimators.remove(cardView);
+                                    if (cancelled || heightAnimators.get(cardView) != va) return;
+                                    heightAnimators.remove(cardView, va);
                                     applyExpandedCardHeight(
                                             cardView,
                                             expandRoot,
@@ -393,7 +404,8 @@ final class DiyNowBarLiveViews {
 
                                 @Override
                                 public void onAnimationCancel(Animator animation) {
-                                    heightAnimators.remove(cardView);
+                                    cancelled = true;
+                                    heightAnimators.remove(cardView, va);
                                 }
                             });
                     heightAnimators.put(cardView, va);
@@ -582,8 +594,6 @@ final class DiyNowBarLiveViews {
         if (cardView == null || panel == null) return;
         ViewGroup expandRoot = resolveExpandRoot(cardView);
         if (expandRoot == null) return;
-        panel.setTag(TAG_LAST_PANEL_CONTENT_SIG, null);
-        panel.setTag(TAG_LAST_LAYOUT_SIG, null);
         resizeExpandedHostToFit(
                 cardView,
                 expandRoot,

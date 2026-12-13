@@ -26,6 +26,56 @@ locally to preserve native foreground/cutout contrast. These fixture tests do no
 establish the final appearance of every firmware's real status-bar icons; the installed
 lyrics-polish preview still needs a visual check with real songs.
 
+## Notification Hub privacy, dismissal and language support (2026-12-11)
+
+The named notification privacy bridge was checked against the original One UI 9
+SystemUI APK. It follows native visibility and the final per-entry sensitivity
+decision, including profile checks. Private details are removed from the model before
+rendering/IPC; app actions require authentication. Dismissability still follows
+the native notification flag in the SystemUI hub. Unknown APIs fail closed.
+Worker-built card updates are rejected if privacy changes before publication.
+Fullscreen snapshots are purged on screen-off or work-profile unavailability.
+
+On the SM-S948B, three isolated real-window probes pass: 47 notification payload
+and IPC checks, 11 viewport/header/resize checks, and 10 configuration/RTL checks.
+The viewport test removes two notifications before layout and keeps the same
+remaining row at the same offset. Resize tests cover identical rebinds, target
+replacement and cancellation. The temporary harness supports RTL like the module
+and Samsung hosts, and is removed after testing. No user notification or language
+settings are changed by these fixtures.
+
+Crowdin validation includes generated locale metadata for both build paths.
+There are no translated overlays yet; only System default and English are offered.
+Real notification/app policies, live dismissal and the language picker still need
+a visual check in the installed preview. The fixture checks do not establish
+runtime coverage for every One UI/SystemUI build.
+
+### Per-entry privacy correction (2026-12-13)
+
+The first previews masked native-approved PRIVATE notifications while locked.
+Using cached `mSensitive` also proved incorrect: it starts true, and Samsung only
+updates entries with rendered native rows. The new binding mirrors the coordinator's
+expression using its actual redaction, public-mode, dynamic-unlock, screen-sharing
+and app-lock services. Named source contracts agree on 8.0, 8.5 and 9.0; the 9.5
+scene-state input is selected from the actual render method's DEX reads.
+The 47-check native fixture includes two PRIVATE notifications with opposite native
+app/channel decisions and initially true cached sensitivity, protected-thumbnail cache rejection, mixed rendered rows,
+and the real fullscreen snapshot request handler. The fullscreen view accepts fresh
+policy-filtered snapshots only through a SystemUI-created PendingIntent; old
+snapshots remain conservative. See [privacy ownership](research/NOTIFICATION_PRIVACY.md).
+The focused JVM run passes 40 privacy, 306 DIY logic and 12 string checks. Preview 3
+read NotiRune values before Samsung initialized its dependencies, causing SystemUI
+startup failures; preview 2 was restored. Flag values now read only after the native
+privacy pass completes. Real per-app lockscreen policy still requires user confirmation.
+
+Preview 4's live trace exposed a main-thread assertion in Samsung SettingsHelper
+when the publisher worker called `getRedactionType`. Preview 5 reads native policy
+on the main loop, then supplies immutable sanitized snapshots to workers. The
+Android privacy probe passes 70 checks, including a main-thread-enforcing fixture,
+nonblocking worker reads/serialization, invalidation and recovery. The focused JVM
+privacy, DIY and native-card suites pass again after this threading correction.
+The user confirmed the notification hub is working correctly after preview 5.
+
 ## Feature coverage
 
 | Device | Software | Coverage |

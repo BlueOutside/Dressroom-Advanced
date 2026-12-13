@@ -157,7 +157,7 @@ final class DiyStudioUi {
         titleTv.setTextColor(primaryText);
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
         titleTv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        titleTv.setSingleLine(true);
+        titleTv.setMaxLines(2);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams tLp =
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -188,6 +188,10 @@ final class DiyStudioUi {
             iv.setScaleType(ImageView.ScaleType.CENTER);
         }
         iv.setContentDescription(desc);
+        if ("back".equals(glyph)) {
+            iv.setScaleX(host.getResources().getConfiguration().getLayoutDirection()
+                    == View.LAYOUT_DIRECTION_RTL ? -1f : 1f);
+        }
         iv.setBackground(makeRecoilDrawable(Color.TRANSPARENT, dp(22)));
         iv.setClickable(true);
         iv.setFocusable(true);
@@ -225,10 +229,10 @@ final class DiyStudioUi {
         TextView left = bottomBarButton(leftLabel, primaryText, onLeft);
         TextView right = bottomBarButton(rightLabel, accent, onRight);
 
-        LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+        LinearLayout.LayoutParams lLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lLp.setMarginEnd(dp(8));
         bar.addView(left, lLp);
-        bar.addView(right, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        bar.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return bar;
     }
 
@@ -239,7 +243,8 @@ final class DiyStudioUi {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
+        tv.setMinimumHeight(dp(46));
+        tv.setPaddingRelative(dp(8), dp(10), dp(8), dp(10));
         tv.setBackground(makeRecoilDrawable(Color.TRANSPARENT, dp(23)));
         tv.setClickable(true);
         tv.setFocusable(true);
@@ -267,7 +272,8 @@ final class DiyStudioUi {
             right.setText(trailing);
             right.setTextColor(secondaryText);
             right.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            row.addView(right);
+            right.setGravity(Gravity.END);
+            row.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
         return row;
     }
@@ -326,8 +332,7 @@ final class DiyStudioUi {
         titleTv.setText(title);
         titleTv.setTextColor(enabled ? primaryText : withAlpha(primaryText, 0x73));
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        titleTv.setSingleLine(true);
-        titleTv.setEllipsize(TextUtils.TruncateAt.END);
+        titleTv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         texts.addView(titleTv);
 
         if (summary != null && !summary.isEmpty()) {
@@ -336,8 +341,7 @@ final class DiyStudioUi {
             int subColor = accentSummary ? accent : secondaryText;
             subTv.setTextColor(enabled ? subColor : withAlpha(secondaryText, 0x73));
             subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            subTv.setMaxLines(2);
-            subTv.setEllipsize(TextUtils.TruncateAt.END);
+            subTv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
             LinearLayout.LayoutParams slp =
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -658,8 +662,7 @@ final class DiyStudioUi {
             TextView tv = new TextView(host);
             tv.setText(labels[i]);
             tv.setGravity(Gravity.CENTER);
-            tv.setSingleLine(true);
-            tv.setEllipsize(TextUtils.TruncateAt.END);
+            tv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             tv.setTypeface(
                     Typeface.create(
@@ -698,8 +701,7 @@ final class DiyStudioUi {
         TextView tv = new TextView(host);
         tv.setText(label);
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
-        tv.setEllipsize(TextUtils.TruncateAt.END);
+        tv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         tv.setTypeface(
                 Typeface.create(selected ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
@@ -732,7 +734,7 @@ final class DiyStudioUi {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
+        tv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         tv.setMinHeight(dp(40));
         tv.setPaddingRelative(dp(16), dp(8), dp(16), dp(8));
         int btnFill =

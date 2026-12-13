@@ -43,6 +43,9 @@ public final class ModuleStringsTest {
         check(
                 ModuleStrings.localeOf(null) != null,
                 "localeOf(null) returns JVM default locale");
+        check(
+                "1,5".equals(ModuleStrings.formatSafely(Locale.GERMANY, "%1$.1f", 1.5)),
+                "number formatting uses the resource language rather than the process default");
 
         System.out.println("ModuleStrings: " + checks + " checks passed");
     }

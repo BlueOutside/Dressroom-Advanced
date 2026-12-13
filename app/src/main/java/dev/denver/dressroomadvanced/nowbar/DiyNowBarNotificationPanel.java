@@ -5,6 +5,9 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.content.BroadcastReceiver;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -15,6 +18,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Bundle;
+import android.os.ResultReceiver;
 import android.os.SystemClock;
 import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
@@ -123,6 +128,12 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     private WeakReference<View> hostCardRef = new WeakReference<>(null);
     private boolean hasExternalSnapshot = false;
     private boolean externalMasked = false;
+    private BroadcastReceiver externalPrivacyReceiver;
+    private BroadcastReceiver externalPolicyReceiver;
+    private android.app.PendingIntent externalSnapshotChannel;
+    private boolean externalSnapshotFresh;
+    private boolean externalScreenOff;
+    private int externalRequestGeneration;
     private android.app.PendingIntent externalClearAllPi = null;
 
     private String cardId = "";
@@ -146,8 +157,22 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     private boolean listenerBound = false;
     private boolean animateNextCategoryTransition = false;
     private boolean resetScrollOnNextRebuild = false;
+    private ViewTreeObserver.OnPreDrawListener scrollRestoreListener;
+    private int scrollRestoreGeneration;
+    private ScrollAnchor pendingScrollAnchor;
+
+    private record RowPosition(String key, int topInViewport) {}
+    private record ScrollAnchor(List<RowPosition> rows, int fallbackY) {}
 
     private final Runnable onNotificationsChanged = this::handleLiveNotificationsUpdate;
+
+    @Override
+    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        if (clearAllBtn != null && width > 0) {
+            clearAllBtn.setMaxWidth(Math.max(dp(48), (width - getPaddingLeft() - getPaddingRight()) / 3));
+        }
+    }
 
     DiyNowBarNotificationPanel(Context context, boolean previewOnly) {
         this(context, previewOnly, true);
@@ -158,6 +183,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         this.previewOnly = previewOnly;
         this.compactScroll = compactScroll;
         setOrientation(VERTICAL);
+        ModuleStrings.applyLayoutDirection(this);
         setPadding(dp(12), dp(10), dp(12), dp(10));
 
         if (previewOnly) {
@@ -173,7 +199,8 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         LinearLayout titleWrap = new LinearLayout(context);
         titleWrap.setOrientation(HORIZONTAL);
         titleWrap.setGravity(Gravity.START);
-        titleWrap.setBaselineAligned(true);
+        titleWrap.setBaselineAligned(false);
+        titleWrap.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         if (!previewOnly) {
             titleWrap.setOnLongClickListener(
                     v -> {
@@ -188,12 +215,12 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         titleTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f);
         titleTv.setTypeface(TYPEFACE_MEDIUM);
         titleTv.setIncludeFontPadding(false);
-        titleTv.setSingleLine(true);
+        titleTv.setMaxLines(2);
         titleTv.setEllipsize(TextUtils.TruncateAt.END);
         titleWrap.addView(
                 titleTv,
                 new LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         metaTv = new TextView(context);
         metaTv.setTextColor(0x8AFFFFFF);
@@ -218,6 +245,10 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         clearAllBtn.setTextColor(0xEEFFFFFF);
         clearAllBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
         clearAllBtn.setTypeface(TYPEFACE_MEDIUM);
+        clearAllBtn.setMaxLines(2);
+        clearAllBtn.setEllipsize(TextUtils.TruncateAt.END);
+        clearAllBtn.setGravity(Gravity.CENTER);
+        clearAllBtn.setMinHeight(dp(40));
         clearAllBtn.setIncludeFontPadding(false);
         clearAllBtn.setGravity(Gravity.CENTER);
         clearAllBtn.setPadding(dp(12), dp(5), dp(12), dp(5));
@@ -325,6 +356,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             android.app.PendingIntent clearAllPi,
             boolean masked) {
         hasExternalSnapshot = true;
+        externalSnapshotFresh = false;
         externalMasked = masked;
         externalClearAllPi = clearAllPi;
         externalSnapshot.clear();
@@ -332,6 +364,105 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         externalDismissIntents.clear();
         if (dismissIntents != null) externalDismissIntents.putAll(dismissIntents);
         lastRenderedSig = "";
+        if (isAttachedToWindow()) registerExternalPrivacyReceiver();
+    }
+
+    void setExternalSnapshotChannel(android.app.PendingIntent channel) {
+        externalSnapshotChannel = null;
+        if (channel == null) return;
+        try {
+            int systemUiUid = getContext().getPackageManager()
+                    .getApplicationInfo("com.android.systemui", 0).uid;
+            if (channel.getCreatorUid() != systemUiUid) return;
+            externalSnapshotChannel = channel;
+            if (isAttachedToWindow()) {
+                registerExternalPolicyReceiver();
+                requestExternalSnapshot();
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
+    }
+
+    private void registerExternalPolicyReceiver() {
+        if (externalSnapshotChannel == null || externalPolicyReceiver != null) return;
+        externalPolicyReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                requestExternalSnapshot();
+            }
+        };
+        // Only a platform sender such as SystemUI can invalidate this channel.
+        getContext().registerReceiver(externalPolicyReceiver,
+                new IntentFilter(DiyNowBarNotifications.ACTION_SNAPSHOT_INVALIDATED),
+                "android.permission.STATUS_BAR_SERVICE", handler, Context.RECEIVER_EXPORTED);
+    }
+
+    private void requestExternalSnapshot() {
+        android.app.PendingIntent channel = externalSnapshotChannel;
+        if (channel == null || externalScreenOff || !isAttachedToWindow() || !isShown()) return;
+        int generation = ++externalRequestGeneration;
+        ResultReceiver result = new ResultReceiver(handler) {
+            @Override protected void onReceiveResult(int code, Bundle data) {
+                if (generation != externalRequestGeneration || channel != externalSnapshotChannel
+                        || !isAttachedToWindow()) return;
+                if (code != 0 || data == null) {
+                    purgeExternalSnapshot();
+                    rebuildIfNeeded();
+                    return;
+                }
+                Map<String, android.app.PendingIntent> dismiss = new LinkedHashMap<>();
+                List<DiyNowBarNotifications.NotiItem> items = DiyNowBarNotifications.fromFreshSnapshotBundles(
+                        data.getParcelableArrayList(DiyFullscreenCardActivity.EXTRA_NOTI_SNAPSHOT, Bundle.class), dismiss);
+                setExternalSnapshot(items, dismiss, null,
+                        data.getBoolean(DiyFullscreenCardActivity.EXTRA_NOTI_MASKED, false));
+                externalSnapshotFresh = true;
+                rebuildIfNeeded();
+            }
+        };
+        try {
+            channel.send(getContext(), 0, new Intent().putExtra(DiyNowBarPublisher.SNAPSHOT_REPLY, result));
+        } catch (android.app.PendingIntent.CanceledException | RuntimeException unavailable) {
+            purgeExternalSnapshot();
+            rebuildIfNeeded();
+        }
+    }
+
+    private void purgeExternalSnapshot() {
+        externalRequestGeneration++;
+        externalSnapshotFresh = false;
+        List<DiyNowBarNotifications.NotiItem> safe = DiyNowBarNotifications.redactSnapshotItems(externalSnapshot);
+        externalSnapshot.clear();
+        externalSnapshot.addAll(safe);
+        externalDismissIntents.clear();
+        externalClearAllPi = null;
+        lastRenderedSig = "";
+    }
+
+    private void registerExternalPrivacyReceiver() {
+        if (!hasExternalSnapshot || externalPrivacyReceiver != null) return;
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(Intent.ACTION_SCREEN_OFF);
+        filter.addAction(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        filter.addAction(Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE);
+        filter.addAction(Intent.ACTION_MANAGED_PROFILE_AVAILABLE);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) externalScreenOff = true;
+                if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) externalScreenOff = false;
+                boolean purge = Intent.ACTION_SCREEN_OFF.equals(intent.getAction())
+                        || Intent.ACTION_MANAGED_PROFILE_UNAVAILABLE.equals(intent.getAction());
+                if (purge) {
+                    // This activity may stay visible over keyguard. Never retain a previously
+                    // authenticated snapshot to redisplay after another lock/profile change.
+                    purgeExternalSnapshot();
+                }
+                lastRenderedSig = "";
+                rebuildIfNeeded();
+                requestExternalSnapshot();
+            }
+        };
+        getContext().registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        externalPrivacyReceiver = receiver;
     }
 
     int currentRowBucket() {
@@ -366,7 +497,8 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
 
     private List<DiyNowBarNotifications.NotiItem> resolveSourceItems() {
         if (hasExternalSnapshot) {
-            return new ArrayList<>(externalSnapshot);
+            return externalSnapshotFresh ? new ArrayList<>(externalSnapshot)
+                    : DiyNowBarNotifications.privacyFilteredItems(getContext(), externalSnapshot);
         }
         if (previewOnly) {
             List<DiyNowBarNotifications.NotiItem> filtered = new ArrayList<>();
@@ -388,12 +520,15 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     }
 
     private void rebuildIfNeeded() {
+        ModuleStrings.applyLayoutDirection(this);
         List<DiyNowBarNotifications.NotiItem> allItems = resolveSourceItems();
         boolean lockedMasked =
                 !previewOnly
                         && (externalMasked
                                 || DiyNowBarNotifications.shouldMaskSensitive(
                                         getContext(), hideOnLock, maskSensitive));
+
+        if (lockedMasked && hideOnLock) allItems = DiyNowBarNotifications.redactSnapshotItems(allItems);
 
         if (!groupByApp) {
             selectedPkgFilter = "";
@@ -442,7 +577,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         for (DiyNowBarNotifications.NotiItem item : allItems) {
             if (selectedPkgFilter.isEmpty() || selectedPkgFilter.equals(item.packageName)) {
                 visibleItems.add(item);
-                if (item.clearable) clearableVisible++;
+                if (canDismiss(item)) clearableVisible++;
             }
         }
         currentItemCount = visibleItems.size();
@@ -600,7 +735,11 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             boolean lockedMasked) {
         final boolean resetScroll = resetScrollOnNextRebuild;
         resetScrollOnNextRebuild = false;
-        final int savedScrollY = resetScroll ? 0 : listScroll.getScrollY();
+        // Multiple collection callbacks may arrive before layout. Keep the last
+        // visible geometry rather than reading the newly built, unlaid-out rows.
+        ScrollAnchor anchor = resetScroll ? null
+                : pendingScrollAnchor != null ? pendingScrollAnchor : captureScrollAnchor();
+        cancelScrollRestore();
 
         for (Chronometer c : activeChronos) {
             if (c != null) c.stop();
@@ -621,7 +760,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         List<DiyNowBarNotifications.NotiItem> liveItems = new ArrayList<>();
         List<DiyNowBarNotifications.NotiItem> standardItems = new ArrayList<>();
         for (DiyNowBarNotifications.NotiItem item : items) {
-            boolean masked = lockedMasked && (hideOnLock || item.isSensitive);
+            boolean masked = isMasked(item, lockedMasked);
             boolean hasCustomRv = showRemoteViews && !masked && item.customRemoteViews != null;
             if (item.isLive || hasCustomRv) {
                 liveItems.add(item);
@@ -635,8 +774,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         for (int i = 0; i < liveItems.size(); i++) {
             DiyNowBarNotifications.NotiItem item = liveItems.get(i);
             SwipeableRowLayout liveCard = buildLiveCard(item, lockedMasked, now);
+            liveCard.notificationKey = item.key;
             magneticRows.add(liveCard);
-            if (item.clearable) clearableRowViews.add(liveCard);
+            if (canDismiss(item)) clearableRowViews.add(liveCard);
             LayoutParams lp =
                     new LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -662,8 +802,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                 }
                 renderedByApp.put(item.packageName, seen + 1);
                 SwipeableRowLayout row = buildStandardRow(item, lockedMasked, now);
+                row.notificationKey = item.key;
                 magneticRows.add(row);
-                if (item.clearable) clearableRowViews.add(row);
+                if (canDismiss(item)) clearableRowViews.add(row);
                 LayoutParams rLp =
                         new LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -693,25 +834,81 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
 
         if (resetScroll) {
             listScroll.scrollTo(0, 0);
-        } else if (savedScrollY > 0) {
+        } else if (anchor != null) {
+            pendingScrollAnchor = anchor;
+            final int generation = scrollRestoreGeneration;
             ViewTreeObserver vto = listScroll.getViewTreeObserver();
             if (vto.isAlive()) {
-                vto.addOnPreDrawListener(
+                scrollRestoreListener =
                         new ViewTreeObserver.OnPreDrawListener() {
                             @Override
                             public boolean onPreDraw() {
                                 ViewTreeObserver current = listScroll.getViewTreeObserver();
                                 if (current.isAlive()) current.removeOnPreDrawListener(this);
-                                restoreClampedScroll(savedScrollY);
+                                if (scrollRestoreListener == this) scrollRestoreListener = null;
+                                if (generation == scrollRestoreGeneration) {
+                                    pendingScrollAnchor = null;
+                                    restoreScrollAnchor(anchor);
+                                }
                                 return true;
                             }
-                        });
+                        };
+                vto.addOnPreDrawListener(scrollRestoreListener);
             } else {
-                listScroll.post(() -> restoreClampedScroll(savedScrollY));
+                listScroll.post(() -> {
+                    if (generation == scrollRestoreGeneration) {
+                        pendingScrollAnchor = null;
+                        restoreScrollAnchor(anchor);
+                    }
+                });
             }
         }
 
         syncChronometers();
+    }
+
+    private ScrollAnchor captureScrollAnchor() {
+        int scrollY = listScroll.getScrollY();
+        List<RowPosition> positions = new ArrayList<>();
+        List<RowPosition> preceding = new ArrayList<>();
+        for (SwipeableRowLayout row : magneticRows) {
+            RowPosition position = new RowPosition(row.notificationKey, row.getTop() - scrollY);
+            if (row.getBottom() > scrollY) positions.add(position);
+            else preceding.add(position);
+        }
+        for (int i = preceding.size() - 1; i >= 0; i--) positions.add(preceding.get(i));
+        return new ScrollAnchor(positions, scrollY);
+    }
+
+    private void restoreScrollAnchor(ScrollAnchor anchor) {
+        int wantedY = anchor.fallbackY;
+        search:
+        for (RowPosition position : anchor.rows) {
+            for (SwipeableRowLayout row : magneticRows) {
+                if (position.key.equals(row.notificationKey)) {
+                    wantedY = row.getTop() - position.topInViewport;
+                    break search;
+                }
+            }
+        }
+        restoreClampedScroll(Math.max(0, wantedY));
+    }
+
+    private void cancelScrollRestore() {
+        scrollRestoreGeneration++;
+        pendingScrollAnchor = null;
+        if (scrollRestoreListener == null) return;
+        ViewTreeObserver observer = listScroll.getViewTreeObserver();
+        if (observer.isAlive()) observer.removeOnPreDrawListener(scrollRestoreListener);
+        scrollRestoreListener = null;
+    }
+
+    private boolean canDismiss(DiyNowBarNotifications.NotiItem item) {
+        return item.clearable && (!hasExternalSnapshot || externalDismissIntents.containsKey(item.key));
+    }
+
+    private boolean isMasked(DiyNowBarNotifications.NotiItem item, boolean lockedMasked) {
+        return item.redacted || (lockedMasked && hideOnLock);
     }
 
     private void restoreClampedScroll(int savedScrollY) {
@@ -727,10 +924,10 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
 
     private SwipeableRowLayout buildLiveCard(
             DiyNowBarNotifications.NotiItem item, boolean lockedMasked, long now) {
-        boolean masked = lockedMasked && (hideOnLock || item.isSensitive);
+        boolean masked = isMasked(item, lockedMasked);
         int tileAccent = DiyNowBarCard.normalizeNotificationAccent(item.accentColor, accentColor);
 
-        SwipeableRowLayout card = new SwipeableRowLayout(getContext(), item.clearable);
+        SwipeableRowLayout card = new SwipeableRowLayout(getContext(), canDismiss(item));
         card.setOrientation(VERTICAL);
         card.setPadding(dp(13), dp(11), dp(13), dp(11));
         GradientDrawable bg = new GradientDrawable();
@@ -754,7 +951,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         topRow.setOrientation(HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        topRow.addView(buildAvatarView(item, tileAccent), new LayoutParams(dp(36), dp(36)));
+        topRow.addView(buildAvatarView(item, tileAccent, masked), new LayoutParams(dp(36), dp(36)));
 
         LinearLayout textsCol = new LinearLayout(getContext());
         textsCol.setOrientation(VERTICAL);
@@ -846,7 +1043,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             topRow.addView(statusWrap);
         }
 
-        if (item.clearable) {
+        if (canDismiss(item)) {
             topRow.addView(
                     buildDismissX(() -> dismissRowAnimated(card, item)),
                     topActionLayoutParams(dp(4)));
@@ -919,10 +1116,10 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             DiyNowBarNotifications.NotiItem item,
             boolean lockedMasked,
             long now) {
-        boolean masked = lockedMasked && (hideOnLock || item.isSensitive);
+        boolean masked = isMasked(item, lockedMasked);
         int tileAccent = DiyNowBarCard.normalizeNotificationAccent(item.accentColor, accentColor);
 
-        SwipeableRowLayout row = new SwipeableRowLayout(getContext(), item.clearable);
+        SwipeableRowLayout row = new SwipeableRowLayout(getContext(), canDismiss(item));
         row.setOrientation(HORIZONTAL);
         row.setGravity(Gravity.TOP);
         row.setPadding(dp(12), dp(10), dp(10), dp(10));
@@ -941,7 +1138,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                                     getContext(), item.contentIntent, ignoreBouncer));
         }
 
-        row.addView(buildAvatarView(item, tileAccent), new LayoutParams(dp(36), dp(36)));
+        row.addView(buildAvatarView(item, tileAccent, masked), new LayoutParams(dp(36), dp(36)));
 
         LinearLayout center = new LinearLayout(getContext());
         center.setOrientation(VERTICAL);
@@ -1020,7 +1217,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             topLine.addView(chev, topActionLayoutParams(dp(4)));
         }
 
-        if (item.clearable) {
+        if (canDismiss(item)) {
             topLine.addView(
                     buildDismissX(() -> dismissRowAnimated(row, item)),
                     dismissXLayoutParams());
@@ -1140,9 +1337,11 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         return row;
     }
 
-    private ImageView buildAvatarView(DiyNowBarNotifications.NotiItem item, int tileAccent) {
+    private ImageView buildAvatarView(DiyNowBarNotifications.NotiItem item, int tileAccent, boolean masked) {
         ImageView avatar = new ImageView(getContext());
-        Bitmap bmp = DiyNowBarNotifications.resolveTileAvatarBitmap(getContext(), item, dp(36));
+        Bitmap bmp = masked
+                ? DiyNowBarNotifications.resolveAppChipIconBitmap(getContext(), item.packageName, dp(36))
+                : DiyNowBarNotifications.resolveTileAvatarBitmap(getContext(), item, dp(36));
         if (bmp != null) {
             avatar.setImageBitmap(bmp);
             avatar.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1604,15 +1803,19 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                                     });
                             collapse.addListener(
                                     new AnimatorListenerAdapter() {
+                                        private boolean cancelled;
+
                                         @Override
                                         public void onAnimationCancel(Animator animation) {
+                                            cancelled = true;
+                                            dismissingKeys.remove(item.key);
                                             activeRowAnimators.remove(collapse);
                                         }
 
                                         @Override
                                         public void onAnimationEnd(Animator animation) {
                                             activeRowAnimators.remove(collapse);
-                                            completeSingleDismiss(item);
+                                            if (!cancelled) completeSingleDismiss(item);
                                         }
                                     });
                             activeRowAnimators.add(collapse);
@@ -1669,7 +1872,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                     if (previewOnly) {
                         previewSamplePool.removeIf(
                                 i ->
-                                        i.clearable
+                                        canDismiss(i)
                                                 && (selectedPkgFilter.isEmpty()
                                                         || selectedPkgFilter.equals(
                                                                 i.packageName)));
@@ -1683,7 +1886,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                                     getContext(), externalClearAllPi, true);
                         } else {
                             for (DiyNowBarNotifications.NotiItem item : items) {
-                                if (item.clearable
+                                if (canDismiss(item)
                                         && (selectedPkgFilter.isEmpty()
                                                 || selectedPkgFilter.equals(item.packageName))) {
                                     DiyNowBarNotifications.firePendingIntent(
@@ -1695,7 +1898,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                         }
                         externalSnapshot.removeIf(
                                 i ->
-                                        i.clearable
+                                        canDismiss(i)
                                                 && (selectedPkgFilter.isEmpty()
                                                         || selectedPkgFilter.equals(
                                                                 i.packageName)));
@@ -1705,7 +1908,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                     }
                     List<String> keys = new ArrayList<>();
                     for (DiyNowBarNotifications.NotiItem item : items) {
-                        if (item.clearable
+                        if (canDismiss(item)
                                 && (selectedPkgFilter.isEmpty()
                                         || selectedPkgFilter.equals(item.packageName))) {
                             keys.add(item.key);
@@ -1724,6 +1927,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        registerExternalPrivacyReceiver();
+        registerExternalPolicyReceiver();
+        post(this::requestExternalSnapshot);
         if (!previewOnly && !hasExternalSnapshot && !listenerBound) {
             listenerBound = true;
             DiyNowBarNotifications.addListener(onNotificationsChanged);
@@ -1740,11 +1946,21 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         syncChronometers();
         if (!previewOnly && visibility == VISIBLE && isAttachedToWindow() && screenInteractive) {
             rebuildIfNeeded();
+            requestExternalSnapshot();
         }
     }
 
     @Override
     protected void onDetachedFromWindow() {
+        externalRequestGeneration++;
+        if (externalPolicyReceiver != null) {
+            getContext().unregisterReceiver(externalPolicyReceiver);
+            externalPolicyReceiver = null;
+        }
+        if (externalPrivacyReceiver != null) {
+            getContext().unregisterReceiver(externalPrivacyReceiver);
+            externalPrivacyReceiver = null;
+        }
         if (listenerBound) {
             listenerBound = false;
             DiyNowBarNotifications.removeListener(onNotificationsChanged);
@@ -1758,6 +1974,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         magneticRows.clear();
         clearableRowViews.clear();
         dismissingKeys.clear();
+        cancelScrollRestore();
         super.onDetachedFromWindow();
     }
 
@@ -2096,6 +2313,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
      * spring physics.
      */
     private static final class SwipeableRowLayout extends LinearLayout {
+        private String notificationKey = "";
         private final boolean dismissible;
         private final int touchSlop;
         private final float density;

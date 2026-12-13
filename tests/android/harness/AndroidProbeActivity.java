@@ -87,6 +87,9 @@ public final class AndroidProbeActivity extends Activity {
         System.setOut(output);
         try {
             if(!scene.root.isShown() || !scene.root.isAttachedToWindow())throw new AssertionError("Test window is not shown");
+            if("DiyNotificationPanelProbe".equals(name)) {
+                DiyNotificationPanelProbe.run(this,scene,complete);return;
+            }
             if("AodCoordinatorProbe".equals(name)) {
                 AodCoordinatorProbe.run(this,scene,complete);return;
             }
@@ -109,6 +112,8 @@ public final class AndroidProbeActivity extends Activity {
                 EditorAdvancedFallbackProbe.run(this,scene,complete);return;
             }
             switch(name==null?"":name) {
+                case "DiyNotificationPrivacyProbe" -> DiyNotificationPrivacyProbe.run(this,scene);
+                case "LocalizationResourcesProbe" -> LocalizationResourcesProbe.run(this,scene);
                 case "MediaCompactArtworkProbe" -> MediaCompactArtworkProbe.run(this,scene);
                 case "ClockContentClipProbe" -> ClockContentClipProbe.run(this,scene);
                 case "WidgetPlacementOrderProbe" -> WidgetPlacementOrderProbe.run(this,scene);

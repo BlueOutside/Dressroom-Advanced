@@ -384,7 +384,10 @@ public final class NowBarStudioActivity extends Activity {
                                 str(R.string.nowbar_add_card),
                                 this::showTemplatePickerDialog)
                         : null;
-        page.addView(ui.toolbar(str(R.string.diy_nowbar_setting_title), this::finish, addIcon));
+        ImageView languageIcon = ui.toolbarIconButton(
+                "more", ui.primaryText, str(R.string.app_language), this::showLanguagePicker);
+        page.addView(ui.toolbar(str(R.string.diy_nowbar_setting_title), this::finish,
+                addIcon, languageIcon));
 
         page.addView(
                 ui.subTabBar(
@@ -428,6 +431,49 @@ public final class NowBarStudioActivity extends Activity {
         rootHost.addView(page);
     }
 
+    private void showLanguagePicker() {
+        android.os.LocaleList available = AppLanguage.available(this);
+        android.os.LocaleList selected = AppLanguage.selection(this);
+        String[] tags = new String[available.size() + 1];
+        String[] labels = new String[tags.length];
+        tags[0] = "";
+        labels[0] = str(R.string.app_language_system);
+        int checked = 0;
+        for (int i = 0; i < available.size(); i++) {
+            Locale locale = available.get(i);
+            tags[i + 1] = locale.toLanguageTag();
+            labels[i + 1] = locale.getDisplayName(locale);
+            if (!selected.isEmpty() && locale.equals(selected.get(0))) checked = i + 1;
+        }
+        LinearLayout title = new LinearLayout(this);
+        title.setOrientation(LinearLayout.VERTICAL);
+        title.setPaddingRelative(ui.dp(24), ui.dp(20), ui.dp(24), ui.dp(8));
+        TextView heading = new TextView(this);
+        heading.setText(str(R.string.app_language));
+        heading.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        heading.setTextColor(ui.primaryText);
+        title.addView(heading);
+        TextView summary = ui.footerNote(str(R.string.app_language_summary));
+        summary.setPaddingRelative(0, ui.dp(8), 0, 0);
+        title.addView(summary);
+        new AlertDialog.Builder(this)
+                .setCustomTitle(title)
+                .setSingleChoiceItems(labels, checked, (dialog, index) -> {
+                    dialog.dismiss();
+                    AppLanguage.select(this, tags[index]);
+                })
+                .setNegativeButton(str(R.string.common_cancel), null)
+                .setNeutralButton(str(R.string.app_language_translate), (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW,
+                                Uri.parse("https://crowdin.com/project/dressroom")));
+                    } catch (android.content.ActivityNotFoundException unavailable) {
+                        Toast.makeText(this, str(R.string.credits_no_browser), Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .show();
+    }
+
     private void buildCompatibilityTab(LinearLayout body) {
         body.addView(ui.footerNote(str(R.string.status_loading)));
         worker.execute(()->{
@@ -436,7 +482,7 @@ public final class NowBarStudioActivity extends Activity {
             catch(RuntimeException unavailable) {
                 runOnUiThread(()->{
                     if(isFinishing() || isDestroyed() || managerTab!=3)return;
-                    body.removeAllViews();body.addView(ui.footerNote("Status is unavailable. Reopen Studio to retry."));
+                    body.removeAllViews();body.addView(ui.footerNote(str(R.string.status_unavailable)));
                 });
                 return;
             }
@@ -939,7 +985,7 @@ public final class NowBarStudioActivity extends Activity {
         title.setText(card.title);
         title.setTextColor(ui.primaryText);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        title.setSingleLine(true);
+        title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         info.addView(title);
 
@@ -952,8 +998,7 @@ public final class NowBarStudioActivity extends Activity {
                         + (sub.isEmpty() ? "" : " \u00B7 " + sub));
         subTv.setTextColor(ui.secondaryText);
         subTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        subTv.setSingleLine(true);
-        subTv.setEllipsize(TextUtils.TruncateAt.END);
+        subTv.setTextDirection(View.TEXT_DIRECTION_LOCALE);
         LinearLayout.LayoutParams slp =
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2580,7 +2625,7 @@ public final class NowBarStudioActivity extends Activity {
                             refreshPreview();
                             renderActiveEditorTab();
                         });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.dp(44), 1f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (c > 0) lp.setMarginStart(ui.dp(6));
                 row.addView(iv, lp);
             }
@@ -2634,7 +2679,7 @@ public final class NowBarStudioActivity extends Activity {
                             refreshPreview();
                             renderActiveEditorTab();
                         });
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ui.dp(44), 1f);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 if (c > 0) lp.setMarginStart(ui.dp(6));
                 row.addView(tv, lp);
             }
@@ -2822,15 +2867,9 @@ public final class NowBarStudioActivity extends Activity {
                                 editingCard.sanitize();
                             }));
             privGroup.addView(ui.insetDivider());
-            privGroup.addView(
-                    ui.switchRow(
-                            str(R.string.nowbar_noti_mask_sensitive),
-                            str(R.string.nowbar_noti_mask_sensitive_summary),
-                            editingCard.notiMaskSensitive,
-                            isOn -> {
-                                editingCard.notiMaskSensitive = isOn;
-                                editingCard.sanitize();
-                            }));
+            privGroup.addView(ui.prefRow(
+                    str(R.string.nowbar_noti_mask_sensitive),
+                    str(R.string.nowbar_noti_mask_sensitive_summary), false, null));
             privGroup.addView(ui.insetDivider());
             privGroup.addView(
                     ui.switchRow(

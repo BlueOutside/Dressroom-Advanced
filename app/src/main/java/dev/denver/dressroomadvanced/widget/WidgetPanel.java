@@ -51,6 +51,7 @@ final class WidgetPanel {
         this.loader = loader;
         this.editor = editor;
         content = new LinearLayout(context);
+        ModuleStrings.applyLayoutDirection(content);
         nativeHost = new NativeWidgetPanelHost(context, loader, editor, content);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(0, 0, 0, dp(16));
@@ -96,6 +97,7 @@ final class WidgetPanel {
 
     void showDialog(boolean widgetsAvailable) throws Exception {
         LinearLayout panel = new LinearLayout(context);
+        ModuleStrings.applyLayoutDirection(panel);
         panel.setOrientation(LinearLayout.VERTICAL);
         extrasSelected = !widgetsAvailable;
         if (widgetsAvailable) panel.addView(buildTabs());

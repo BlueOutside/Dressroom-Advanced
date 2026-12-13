@@ -29,6 +29,43 @@ JAVA_PLURAL_REF_RE = re.compile(r"\bR\.plurals\.([a-zA-Z0-9_]+)\b")
 MANIFEST_STRING_REF_RE = re.compile(r"@string/([a-zA-Z0-9_]+)")
 
 
+def locale_tag_for_directory(name: str) -> str | None:
+    """Return the BCP 47 locale part, excluding density/night/other qualifiers."""
+    if not name.startswith("values-"):
+        return None
+    qualifier = name[len("values-"):]
+    bcp = re.match(r"^b\+([a-zA-Z]{2,3}(?:\+[a-zA-Z0-9]{2,8})*)(?:-|$)", qualifier)
+    if bcp:
+        return bcp.group(1).replace("+", "-")
+    legacy = re.match(r"^([a-z]{2,3})(?:-r([A-Z]{2}|\d{3}))?(?:-|$)", qualifier)
+    if not legacy or legacy.group(1) in {"car"}:
+        return None
+    language = {"iw": "he", "in": "id", "ji": "yi"}.get(legacy.group(1), legacy.group(1))
+    return language + ("-" + legacy.group(2) if legacy.group(2) else "")
+
+
+def packaged_locale_tags(res_dir: Path) -> list[str]:
+    tags = {"en"}
+    for path in res_dir.glob("values-*/strings.xml"):
+        tag = locale_tag_for_directory(path.parent.name)
+        if tag:
+            strings, plurals, errors = parse_strings_xml(path, is_source=False)
+            if not errors and (strings or plurals):
+                tags.add(tag)
+    return ["en"] + sorted(tags - {"en"})
+
+
+def write_locale_config(path: Path, res_dir: Path = RES_DIR) -> None:
+    """Both build paths use the same metadata, based only on actual packaged resources."""
+    tags = packaged_locale_tags(res_dir)
+    items = "".join(f'    <locale android:name="{tag}"/>\n' for tag in tags)
+    value = ('<?xml version="1.0" encoding="utf-8"?>\n'
+             '<locale-config xmlns:android="http://schemas.android.com/apk/res/android">\n'
+             + items + '</locale-config>\n')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value, encoding="utf-8")
+
+
 def element_text(elem: ET.Element) -> str:
     """Concatenate element text including any inline child markup text."""
     return "".join(elem.itertext())
@@ -288,7 +325,8 @@ def validate_repository(res_dir: Path = RES_DIR, java_dir: Path = JAVA_DIR, mani
         trans_xml = child / "strings.xml"
         if not trans_xml.is_file():
             continue
-        locale_count += 1
+        if locale_tag_for_directory(child.name):
+            locale_count += 1
         t_strings, t_plurals, t_errors = parse_strings_xml(trans_xml, is_source=False)
         errors.extend(t_errors)
         errors.extend(compare_translation(source_strings, source_plurals, trans_xml, t_strings, t_plurals))
@@ -337,6 +375,17 @@ def run_self_test() -> int:
         )
         errors, _ = validate_repository(res, base / "no_java", base / "no_manifest.xml")
         assert not errors, f"Expected clean pass, got: {errors}"
+        assert packaged_locale_tags(res) == ["en", "fr"]
+        assert locale_tag_for_directory("values-b+sr+Latn") == "sr-Latn"
+        assert locale_tag_for_directory("values-zh-rTW-night") == "zh-TW"
+        assert locale_tag_for_directory("values-iw") == "he"
+        assert locale_tag_for_directory("values-night") is None
+        assert locale_tag_for_directory("values-car") is None
+        output = base / "generated" / "xml" / "module_locales.xml"
+        write_locale_config(output, res)
+        locales = ET.parse(output).getroot()
+        assert [item.attrib["{http://schemas.android.com/apk/res/android}name"]
+                for item in locales] == ["en", "fr"]
 
         # Escaped apostrophes must pass.
         fr.write_text(
@@ -387,6 +436,8 @@ def run_self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate Android string resources and translations.")
     parser.add_argument("--self-test", action="store_true", help="Run built-in validator unit tests.")
+    parser.add_argument("--write-locale-config", type=Path,
+                        help="Write generated Android locale metadata after validating resources.")
     args = parser.parse_args()
 
     if args.self_test:
@@ -398,6 +449,8 @@ def main() -> int:
             print(f"ERROR: {err}", file=sys.stderr)
         return 1
     print(summary)
+    if args.write_locale_config:
+        write_locale_config(args.write_locale_config)
     return 0
 
 

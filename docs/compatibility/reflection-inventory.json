@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 344,
+  "sourceFiles": 347,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -22,61 +22,61 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1167,
+      "line": 1169,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1182,
+      "line": 1184,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockFontData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1195,
+      "line": 1197,
       "kind": "declared-method",
       "target": "setFontType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1327,
+      "line": 1329,
       "kind": "declared-method",
       "target": "isStretchable"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1350,
+      "line": 1352,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1765,
+      "line": 1767,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockStretchData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1769,
+      "line": 1771,
       "kind": "declared-method",
       "target": "setFontHeight"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1853,
+      "line": 1855,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1880,
+      "line": 1882,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1883,
+      "line": 1885,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.extension.ClockBlurExtension"
     },
@@ -808,49 +808,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1168,
+      "line": 1169,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.extension."
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1205,
+      "line": 1206,
       "kind": "class",
       "target": "kotlin.jvm.functions.Function1"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1504,
+      "line": 1505,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ShadowStyle"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1539,
+      "line": 1540,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockDataKt"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1542,
+      "line": 1543,
       "kind": "declared-method",
       "target": "deepCopy"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1960,
+      "line": 1961,
       "kind": "class",
       "target": "androidx.picker3.app.SeslColorPickerDialog$OnColorSetListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1981,
+      "line": 1982,
       "kind": "class",
       "target": "androidx.picker3.app.SeslColorPickerDialog"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1990,
+      "line": 1991,
       "kind": "class",
       "target": "androidx.picker3.widget.SeslColorPicker$OnColorChangedListener"
     },
@@ -3478,25 +3478,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
-      "line": 559,
+      "line": 571,
       "kind": "resource",
       "target": "now_bar_cardview_min_expand_height"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
-      "line": 659,
+      "line": 669,
       "kind": "resource",
       "target": "nowbar_main_text_on_expanded_card"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
-      "line": 663,
+      "line": 673,
       "kind": "resource",
       "target": "nowbar_main_text_on_expanded_card"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
-      "line": 670,
+      "line": 680,
       "kind": "resource",
       "target": "nowbar_main_text_on_expanded_card"
     },
@@ -3526,127 +3526,151 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 1935,
+      "line": 2152,
       "kind": "public-method",
       "target": "semGetVibrationIndex"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 1941,
+      "line": 2158,
       "kind": "declared-method",
       "target": "hidden_semGetVibrationIndex"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 71,
+      "line": 98,
       "kind": "declared-field",
       "target": "contentView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 76,
+      "line": 103,
       "kind": "declared-field",
       "target": "bigContentView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 319,
+      "line": 383,
       "kind": "class",
       "target": "com.android.systemui.statusbar.NotificationListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 321,
+      "line": 385,
       "kind": "declared-method",
       "target": "onListenerConnected"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 339,
+      "line": 403,
       "kind": "declared-method",
       "target": "onNotificationPosted"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 364,
+      "line": 428,
       "kind": "declared-method",
       "target": "onNotificationRemoved"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 389,
+      "line": 453,
       "kind": "declared-method",
       "target": "onNotificationRemoved"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 417,
+      "line": 481,
       "kind": "declared-method",
       "target": "onNotificationRankingUpdate"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 449,
+      "line": 517,
       "kind": "class",
       "target": "com.android.systemui.statusbar.notification.interruption"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 455,
+      "line": 523,
       "kind": "class",
       "target": "com.android.systemui.statusbar.notification.collection"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 460,
+      "line": 528,
       "kind": "declared-method",
       "target": "shouldHideNotification"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 488,
+      "line": 560,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.notification.collection.coordinator"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 563,
+      "kind": "declared-method",
+      "target": "onBeforeRenderList"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 564,
+      "kind": "class",
+      "target": "com.android.systemui.NotiRune"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 573,
+      "kind": "class",
+      "target": "com.android.systemui.QpRune"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 845,
       "kind": "declared-field",
       "target": "mSbn"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 500,
+      "line": 857,
       "kind": "public-method",
       "target": "getSbn"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 531,
+      "line": 892,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 532,
+      "line": 893,
       "kind": "public-method",
       "target": "currentApplication"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
-      "line": 547,
+      "line": 909,
       "kind": "declared-field",
       "target": "mContext"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarPublisher.java",
-      "line": 233,
+      "line": 235,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarPublisher.java",
-      "line": 234,
+      "line": 236,
       "kind": "public-method",
       "target": "currentApplication"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarPublisher.java",
-      "line": 491,
+      "line": 530,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.NowBarItem"
     },
@@ -3664,25 +3688,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 560,
+      "line": 564,
       "kind": "resource",
       "target": "sesl_preference_widget_checkbox"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1045,
+      "line": 1047,
       "kind": "class",
       "target": "androidx.appcompat.widget.SwitchCompat"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1059,
+      "line": 1061,
       "kind": "public-method",
       "target": "setSmoothCorner"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1071,
+      "line": 1073,
       "kind": "class",
       "target": "androidx.appcompat.graphics.drawable.SeslRecoilDrawable"
     },
@@ -4234,25 +4258,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1010,
+      "line": 1012,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1498,
+      "line": 1500,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1567,
+      "line": 1569,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1616,
+      "line": 1618,
       "kind": "resource",
       "target": "clock_panel_layout"
     },

@@ -5,6 +5,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.os.LocaleList;
+import android.view.View;
 
 import java.util.IllegalFormatException;
 import java.util.Locale;
@@ -19,13 +20,17 @@ public final class ModuleStrings {
 
     private static final Object LOCK = new Object();
     private static volatile ApplicationInfo moduleInfo;
-    private static String cachedLocaleTags;
+    private static Configuration cachedConfiguration;
     private static Resources cachedResources;
 
     private ModuleStrings() {}
 
     static void setModuleInfo(ApplicationInfo info) {
         moduleInfo = info;
+        synchronized (LOCK) {
+            cachedResources = null;
+            cachedConfiguration = null;
+        }
     }
 
     public static Resources resources(Context context) {
@@ -35,19 +40,20 @@ public final class ModuleStrings {
                 return context.getResources();
             }
             Resources hostResources = context.getResources();
-            LocaleList hostLocales =
-                    hostResources == null ? null : hostResources.getConfiguration().getLocales();
-            String localeTags = hostLocales == null ? "" : hostLocales.toLanguageTags();
+            if (hostResources == null) return null;
+            Configuration configuration = new Configuration(hostResources.getConfiguration());
+            LocaleList selected = AppLanguage.hostLocales(context);
+            if (selected != null && !selected.isEmpty()) configuration.setLocales(selected);
             synchronized (LOCK) {
-                if (cachedResources != null && localeTags.equals(cachedLocaleTags)) {
+                if (cachedResources != null && configuration.equals(cachedConfiguration)) {
                     return cachedResources;
                 }
             }
-            Resources resolved = loadModuleResources(context, hostLocales);
+            Resources resolved = loadModuleResources(context, configuration);
             if (resolved != null) {
                 synchronized (LOCK) {
                     cachedResources = resolved;
-                    cachedLocaleTags = localeTags;
+                    cachedConfiguration = new Configuration(configuration);
                 }
             }
             return resolved;
@@ -56,14 +62,12 @@ public final class ModuleStrings {
         }
     }
 
-    private static Resources loadModuleResources(Context host, LocaleList locales) {
+    private static Resources loadModuleResources(Context host, Configuration configuration) {
         try {
             Context pkgCtx =
                     host.createPackageContext(MODULE_PACKAGE, Context.CONTEXT_IGNORE_SECURITY);
-            if (locales != null && !locales.isEmpty()) {
-                Configuration config = new Configuration(pkgCtx.getResources().getConfiguration());
-                config.setLocales(locales);
-                Context localized = pkgCtx.createConfigurationContext(config);
+            if (configuration != null) {
+                Context localized = pkgCtx.createConfigurationContext(configuration);
                 if (localized != null && localized.getResources() != null) {
                     return localized.getResources();
                 }
@@ -74,7 +78,10 @@ public final class ModuleStrings {
         ApplicationInfo info = moduleInfo;
         if (info != null) {
             try {
-                return host.getPackageManager().getResourcesForApplication(info);
+                Resources base = host.getPackageManager().getResourcesForApplication(info);
+                // Never update a shared host/framework Resources instance in place.
+                return new Resources(base.getAssets(), host.getResources().getDisplayMetrics(),
+                        configuration);
             } catch (Throwable ignored) {
             }
         }
@@ -83,6 +90,15 @@ public final class ModuleStrings {
 
     public static String get(Context context, int resId) {
         return getOrFallback(context, resId, "");
+    }
+
+    /** Apply the module language direction only to UI created by the module. */
+    public static void applyLayoutDirection(View view) {
+        if (view == null) return;
+        Resources res = resources(view.getContext());
+        if (res == null) return;
+        view.setLayoutDirection(res.getConfiguration().getLayoutDirection());
+        view.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
     }
 
     public static String get(Context context, int resId, Object... args) {
@@ -122,7 +138,7 @@ public final class ModuleStrings {
     static Locale localeOf(Context context) {
         if (context != null) {
             try {
-                Resources res = context.getResources();
+                Resources res = resources(context);
                 if (res != null) {
                     LocaleList locales = res.getConfiguration().getLocales();
                     if (locales != null && !locales.isEmpty()) {

@@ -2,6 +2,7 @@ package dev.denver.dressroomadvanced;
 
 import android.app.ActivityManager;
 import android.app.Notification;
+import android.graphics.Bitmap;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothManager;
@@ -44,6 +45,7 @@ import java.util.concurrent.Executors;
  * inside SystemUI and handles zero-unlock lockscreen/AOD quick actions in-process.
  */
 final class DiyNowBarPublisher {
+    static final String SNAPSHOT_REPLY = "noti_snapshot_reply";
     private static final String ACTION_INTERNAL =
             "dev.denver.dressroomadvanced.internal.DIY_NOWBAR_ACTION";
     private static final String EXTRA_CARD_ID = "card_id";
@@ -300,6 +302,40 @@ final class DiyNowBarPublisher {
         String op = intent.getStringExtra(EXTRA_OP);
         String cardId = intent.getStringExtra(EXTRA_CARD_ID);
         int index = intent.getIntExtra(EXTRA_INDEX, -1);
+        if ("noti_snapshot".equals(op)) {
+            android.os.ResultReceiver reply = intent.getParcelableExtra(SNAPSHOT_REPLY, android.os.ResultReceiver.class);
+            if (reply == null) return;
+            DiyNowBarCard definition = null;
+            synchronized (DiyNowBarPublisher.class) {
+                for (DiyNowBarCard candidate : cachedCards) {
+                    if (candidate.id.equals(cardId) && candidate.enabled
+                            && candidate.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
+                        definition = candidate.copy();
+                        break;
+                    }
+                }
+            }
+            if (definition == null) { reply.send(-1, Bundle.EMPTY); return; }
+            DiyNowBarNotifications.enableExternalSnapshotUpdates();
+            List<DiyNowBarNotifications.NotiItem> items = DiyNowBarNotifications.queryForCard(
+                    definition.notiFilterMode, definition.notiPackages,
+                    definition.notiIncludeOngoing, definition.notiMaxItems);
+            boolean masked = DiyNowBarNotifications.shouldMaskSensitive(
+                    context, definition.hideOnLock, definition.notiMaskSensitive);
+            if (masked) items = DiyNowBarNotifications.redactSnapshotItems(items);
+            Map<String, PendingIntent> dismiss = new LinkedHashMap<>();
+            for (int i = 0; i < items.size(); i++) {
+                DiyNowBarNotifications.NotiItem item = items.get(i);
+                if (item.clearable && !item.redacted) dismiss.put(item.key,
+                        internalBroadcastPi(context, cardId, "noti_clear_top", i, 600 + i, item.key));
+            }
+            Bundle result = new Bundle();
+            result.putParcelableArrayList(DiyFullscreenCardActivity.EXTRA_NOTI_SNAPSHOT,
+                    DiyNowBarNotifications.toSnapshotBundles(items, dismiss));
+            result.putBoolean(DiyFullscreenCardActivity.EXTRA_NOTI_MASKED, masked);
+            reply.send(0, result);
+            return;
+        }
         if ("flashlight".equals(op)) {
             toggleFlashlight(context);
             return;
@@ -472,6 +508,9 @@ final class DiyNowBarPublisher {
             needsPeriodicTick = wantsTick;
             hasStatsCard = statsPresent;
             hasNotificationCard = notiPresent;
+            final boolean checkNotificationPrivacy = notiPresent;
+            final long privacyGeneration = checkNotificationPrivacy
+                    ? DiyNowBarNotifications.privacyGeneration() : 0L;
             if (notiPresent && !notiListenerBound) {
                 notiListenerBound = true;
                 DiyNowBarNotifications.addListener(() -> scheduleSync(false, false));
@@ -537,6 +576,11 @@ final class DiyNowBarPublisher {
 
             MAIN.post(
                     () -> {
+                        if (checkNotificationPrivacy && privacyGeneration
+                                != DiyNowBarNotifications.privacyGeneration()) {
+                            scheduleSync(true, false);
+                            return;
+                        }
                         synchronized (DiyNowBarPublisher.class) {
                             if (host != hostRef.get()) return;
                             for (Object[] upd : updates) {
@@ -609,7 +653,7 @@ final class DiyNowBarPublisher {
                         ? notiItems.get(0)
                         : null;
         boolean topMasked =
-                topNoti != null && notiMasked && (card.hideOnLock || topNoti.isSensitive);
+                topNoti != null && (topNoti.redacted || (notiMasked && card.hideOnLock));
 
         boolean useNotiSummary =
                 card.type == DiyNowBarCard.TYPE_NOTIFICATIONS
@@ -631,10 +675,15 @@ final class DiyNowBarPublisher {
                         ? DiyNowBarCard.normalizeNotificationAccent(
                                 topNoti.accentColor, card.accentColor)
                         : card.accentColor;
-        Icon icon =
-                !useNotiSummary && topNoti != null
-                        ? DiyNowBarNotifications.resolvePillIcon(ctx, topNoti, card)
-                        : DiyNowBarIcons.pillIcon(ctx, card);
+        Icon icon;
+        if (topMasked && topNoti != null) {
+            Bitmap appIcon = DiyNowBarNotifications.resolveAppChipIconBitmap(ctx, topNoti.packageName, 128);
+            icon = appIcon != null ? Icon.createWithBitmap(appIcon) : DiyNowBarIcons.pillIcon(ctx, card);
+        } else {
+            icon = !useNotiSummary && topNoti != null
+                    ? DiyNowBarNotifications.resolvePillIcon(ctx, topNoti, card)
+                    : DiyNowBarIcons.pillIcon(ctx, card);
+        }
 
         int liveCount = 0;
         if (notiItems != null) {
@@ -1121,7 +1170,7 @@ final class DiyNowBarPublisher {
         int shown = Math.min(3, items.size());
         for (int i = 0; i < shown; i++) {
             DiyNowBarNotifications.NotiItem n = items.get(i);
-            boolean masked = lockedMasked && (card.hideOnLock || n.isSensitive);
+            boolean masked = n.redacted || (lockedMasked && card.hideOnLock);
             if (i > 0) body.append('\n');
             body.append(n.appLabel);
             if (masked) {
@@ -1139,7 +1188,7 @@ final class DiyNowBarPublisher {
         rv.setTextViewText(res.idExpandBody, body.toString());
         rv.setViewVisibility(res.idExpandBody, View.VISIBLE);
         DiyNowBarNotifications.NotiItem top = items.get(0);
-        boolean topMasked = lockedMasked && (card.hideOnLock || top.isSensitive);
+        boolean topMasked = top.redacted || (lockedMasked && card.hideOnLock);
         List<BtnSpec> btns = new ArrayList<>();
         if (top.contentIntent != null) {
             btns.add(
@@ -1312,6 +1361,12 @@ final class DiyNowBarPublisher {
                         .putExtra(DiyFullscreenCardActivity.EXTRA_CARD_ID, card.id)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS && notiItems != null) {
+            Intent request = new Intent(ACTION_INTERNAL).setPackage(ctx.getPackageName())
+                    .putExtra(EXTRA_CARD_ID, card.id).putExtra(EXTRA_OP, "noti_snapshot");
+            PendingIntent requestPi = PendingIntent.getBroadcast(ctx,
+                    ("snapshot:" + card.id).hashCode(), request,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_MUTABLE);
+            intent.putExtra(DiyFullscreenCardActivity.EXTRA_NOTI_REQUEST, requestPi);
             java.util.Map<String, PendingIntent> dismissMap = new java.util.LinkedHashMap<>();
             ArrayList<String> clearableKeys = new ArrayList<>();
             for (int i = 0; i < notiItems.size(); i++) {
@@ -1320,11 +1375,20 @@ final class DiyNowBarPublisher {
                 dismissMap.put(
                         item.key,
                         internalBroadcastPi(ctx, card.id, "noti_clear_top", i, 600 + i, item.key));
-                clearableKeys.add(item.key);
+            }
+            ArrayList<Bundle> snapshot = DiyNowBarNotifications.toSnapshotBundles(
+                    notiMasked ? DiyNowBarNotifications.redactSnapshotItems(notiItems) : notiItems, dismissMap);
+            // Policy may change while this item is being built. The sanitized snapshot,
+            // not the earlier raw list, owns every action exported to the activity.
+            for (Bundle row : snapshot) {
+                if (!row.getBoolean("rd", true) && row.getBoolean("cl", false)
+                        && row.getParcelable("di", PendingIntent.class) != null) {
+                    clearableKeys.add(row.getString("k", ""));
+                }
             }
             intent.putParcelableArrayListExtra(
                     DiyFullscreenCardActivity.EXTRA_NOTI_SNAPSHOT,
-                    DiyNowBarNotifications.toSnapshotBundles(notiItems, dismissMap));
+                    snapshot);
             intent.putExtra(DiyFullscreenCardActivity.EXTRA_NOTI_MASKED, notiMasked);
             if (!clearableKeys.isEmpty()) {
                 Intent clearAllIntent =

@@ -69,9 +69,14 @@ foreach ($name in @('minSdk','targetSdk')) {
 $null = $manifest.manifest.PrependChild($sdkElement)
 $generatedManifest = Join-Path $buildRoot 'AndroidManifest.xml'; $manifest.Save($generatedManifest)
 $resZip = Join-Path $buildRoot 'res.zip'
+$localeResDir = Join-Path $buildRoot 'locale-res'
+$localeXml = Join-Path $localeResDir 'xml/module_locales.xml'
+Invoke-ProjectTool 'python' @((Join-Path $project 'scripts/check-translations.py'),'--write-locale-config',$localeXml)
+$localeZip = Join-Path $buildRoot 'locale-res.zip'
 $baseApk = Join-Path $buildRoot 'unsigned.apk'
 Invoke-ProjectTool (Join-Path $tools 'aapt2.exe') @('compile','--dir',(Join-Path $project 'app/src/main/res'),'-o',$resZip)
-Invoke-ProjectTool (Join-Path $tools 'aapt2.exe') @('link','-o',$baseApk,'-I',$androidJar,'--manifest',$generatedManifest,'--java',$genDir,'--auto-add-overlay',$resZip)
+Invoke-ProjectTool (Join-Path $tools 'aapt2.exe') @('compile','--dir',$localeResDir,'-o',$localeZip)
+Invoke-ProjectTool (Join-Path $tools 'aapt2.exe') @('link','-o',$baseApk,'-I',$androidJar,'--manifest',$generatedManifest,'--java',$genDir,'--auto-add-overlay',$resZip,$localeZip)
 $sourceList = Join-Path $buildRoot 'javac-sources.txt'
 $sources = @(Get-ChildItem (Join-Path $project 'app/src/main/java') -Recurse -Filter '*.java') +
     @(Get-ChildItem $genDir -Recurse -Filter '*.java') |

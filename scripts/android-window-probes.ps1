@@ -6,7 +6,7 @@ function New-AndroidWindowProbeApk([string]$Root,[string]$Tools,[string]$Android
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.denver.dressroomadvanced.probe">
   <uses-sdk android:minSdkVersion="36" android:targetSdkVersion="36" />
   <queries><package android:name="com.samsung.android.app.dressroom" /></queries>
-  <application android:debuggable="true" android:label="Dressroom probe harness" android:theme="@android:style/Theme.Material.NoActionBar">
+  <application android:debuggable="true" android:supportsRtl="true" android:label="Dressroom probe harness" android:theme="@android:style/Theme.Material.NoActionBar">
     <activity android:name="dev.denver.dressroomadvanced.AndroidProbeActivity" android:exported="true" android:excludeFromRecents="true" />
   </application>
 </manifest>

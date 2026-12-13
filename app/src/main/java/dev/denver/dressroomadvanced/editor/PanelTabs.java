@@ -28,6 +28,7 @@ final class PanelTabs {
         boolean scrollable = names.length > 3;
 
         LinearLayout strip = new LinearLayout(context);
+        ModuleStrings.applyLayoutDirection(strip);
         strip.setOrientation(LinearLayout.HORIZONTAL);
         strip.setClipChildren(false);
         strip.setClipToPadding(false);
@@ -35,6 +36,7 @@ final class PanelTabs {
         HorizontalScrollView scroll = null;
         if (scrollable) {
             scroll = new HorizontalScrollView(context);
+            ModuleStrings.applyLayoutDirection(scroll);
             scroll.setHorizontalScrollBarEnabled(false);
             scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
             scroll.setClipChildren(false);

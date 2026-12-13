@@ -582,6 +582,8 @@ public final class DressroomModule extends XposedModule {
                         .intercept(
                                 chain -> {
                                     if (editMainActivity.isInstance(chain.getThisObject())) {
+                                        // Warm the module language before the first Advanced panel opens.
+                                        AppLanguage.hostLocales((android.app.Activity) chain.getThisObject());
                                         beginEditor();
                                         editorActivity =
                                                 new java.lang.ref.WeakReference<>(

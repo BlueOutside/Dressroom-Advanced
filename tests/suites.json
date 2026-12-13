@@ -13,10 +13,11 @@
     "StatusTransitionTest",
     "VideoDepthCacheTest",
     "FoldSupportTest", "FoldStateMonitorTest", "FontAxesTest", "BlurOpacityTest", "BlurAppearanceMathTest", "ChargingStateTest", "DeferredDiscoveryTest", "IdentityLocksTest",
-    "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest", "ShortcutMonochromeTest"
+    "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "DiyNotificationPrivacyPolicyTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest", "ShortcutMonochromeTest"
   ],
   "AndroidActivity": [
-    "EditorAdvancedFallbackProbe",
+    "LocalizationResourcesProbe",
+    "EditorAdvancedFallbackProbe", "DiyNotificationPanelProbe", "DiyNotificationPrivacyProbe",
     "MediaCompactArtworkProbe",
     "GraphicalDepthVisibilityProbe",
     "MediaStatusBarToneProbe", "LyricsVocalProbe",
@@ -27,8 +28,9 @@
     "DepthViewMotionProbe", "ClockLabelLayoutProbe"
   ],
   "Android": [
+    "LocalizationResourcesProbe",
     "ManualClockStretchProbe",
-    "EditorAdvancedFallbackProbe",
+    "EditorAdvancedFallbackProbe", "DiyNotificationPanelProbe", "DiyNotificationPrivacyProbe",
     "MediaCompactArtworkProbe",
     "GraphicalDepthVisibilityProbe",
     "MediaStatusBarToneProbe", "LyricsVocalProbe",

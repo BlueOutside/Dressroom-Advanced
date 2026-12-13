@@ -10,6 +10,37 @@ Dressroom Advanced uses standard Android string resources compiled with `aapt2` 
 - **Crowdin config:** [`crowdin.yml`](../crowdin.yml)
 - **Translated overlays:** `app/src/main/res/values-<android_code>/strings.xml` (managed by Crowdin PRs)
 
+## Runtime language and layout
+
+Studio has an **App language** button in its top bar. The picker offers **System default**, English,
+and only languages with actual string resources packaged in that APK. Android persists the choice
+as the module's per-app language, including when it is changed from Android Settings. It applies
+to module activities and module strings in Samsung's editor and lockscreen. Samsung's own controls
+keep their existing language. Reopen Advanced after changing the module language.
+
+Both `build-local.ps1` and Gradle generate `xml/module_locales.xml` from the checked-in
+`values-*/strings.xml` overlays using `scripts/check-translations.py --write-locale-config`.
+Crowdin exports become available automatically on the next build. Empty files and non-locale
+qualifiers such as `values-night` do not add picker entries. Legacy Android codes (`iw`, `in`, `ji`)
+are advertised using their modern BCP 47 equivalents. Region and script qualifiers are retained.
+Do not add language names or English copies merely to populate the picker.
+
+There are currently no translated overlays in the repository. Crowdin translations need to be
+exported and merged before a release can offer them. Partial overlays are supported: Android falls
+back to the English source for missing keys. No Crowdin credentials or downloads are needed at runtime.
+
+`ModuleStrings` creates a module configuration context without changing shared host resources.
+Its cache includes the full host configuration (locale list, RTL, font scale, density and night mode),
+with the selected module locale layered on top. Formatted strings and plurals use that resolved locale.
+Host processes read the module preference asynchronously and cache it in memory. An observer handles
+Studio changes, and a 30-second background refresh catches Android Settings changes. Until the first
+read completes, a cold host follows its native locale; the editor warms the cache when its activity opens.
+Preference or provider failures keep the last known choice and preserve native-locale fallback.
+
+Studio preference rows, chips, tabs and bottom actions wrap and grow for translated text and larger
+system fonts. Test new translations at increased font scale and in narrow/folded layouts. Also check
+an RTL language: navigation, reading order, switches and trailing summaries should follow layout direction.
+
 ## Maintainer setup (GitHub Integration)
 
 These are integration settings for maintainers; contributors should use the existing project linked above.
@@ -39,3 +70,8 @@ python scripts/check-translations.py
 ```
 
 This checks XML validity, Android apostrophe/quote escaping, duplicate resource keys, placeholder parity between English and every locale overlay, and Java/Manifest `R.string.*` / `R.plurals.*` references before `aapt2` builds the APK.
+
+For a release, verify System default and explicit English independently; then import a real Crowdin
+overlay and check that its native language name appears. Verify missing keys still use English,
+restart Studio to check persistence, and reopen Advanced in Dressroom to check the same choice there.
+Changing font scale, density or night mode must rebuild the module resource configuration as well.

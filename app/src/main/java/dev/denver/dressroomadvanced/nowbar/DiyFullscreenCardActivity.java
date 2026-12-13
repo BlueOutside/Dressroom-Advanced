@@ -33,6 +33,7 @@ import java.util.List;
 public final class DiyFullscreenCardActivity extends Activity {
     static final String EXTRA_CARD_ID = "card_id";
     static final String EXTRA_NOTI_SNAPSHOT = "noti_snapshot";
+    static final String EXTRA_NOTI_REQUEST = "noti_snapshot_request";
     static final String EXTRA_NOTI_MASKED = "noti_masked";
     static final String EXTRA_NOTI_CLEAR_ALL_PI = "noti_clear_all_pi";
 
@@ -201,6 +202,8 @@ public final class DiyFullscreenCardActivity extends Activity {
                             DiyNowBarNotifications.fromSnapshotBundles(snapBundles, dismissMap);
                     panel.setExternalSnapshot(items, dismissMap, clearAllPi, snapMasked);
                 }
+                panel.setExternalSnapshotChannel(intent.getParcelableExtra(
+                        EXTRA_NOTI_REQUEST, android.app.PendingIntent.class));
             }
             panel.bind(
                     null,
@@ -236,13 +239,13 @@ public final class DiyFullscreenCardActivity extends Activity {
                     DiyNowBarLiveViews.launchEditor(this, card.id, card.ignoreBouncer);
                     finish();
                 });
-        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams eLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         eLp.setMarginEnd(dp(8));
         footer.addView(editBtn, eLp);
 
         TextView closeBtn = makePill(ModuleStrings.get(this, R.string.common_close), withAlpha(card.accentColor, 0xCC));
         closeBtn.setOnClickListener(v -> finish());
-        footer.addView(closeBtn, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        footer.addView(closeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         content.addView(footer, fLp);
 
         scroll.addView(content);
@@ -534,7 +537,10 @@ public final class DiyFullscreenCardActivity extends Activity {
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         tv.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         tv.setGravity(Gravity.CENTER);
-        tv.setSingleLine(true);
+        tv.setMaxLines(2);
+        tv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tv.setMinHeight(dp(42));
+        tv.setPaddingRelative(dp(12), dp(8), dp(12), dp(8));
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(21));
         bg.setColor(bgColor);
