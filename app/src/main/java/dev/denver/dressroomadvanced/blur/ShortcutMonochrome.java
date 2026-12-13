@@ -260,8 +260,19 @@ final class ShortcutMonochrome {
     private static Bitmap extractStockMonochromeBitmap(
             Context context, ComponentName cn, int userId) {
         if (context == null || cn == null) return null;
+        return extractStockMonochromeBitmap(context, cn.getPackageName(), cn, userId);
+    }
+
+    /** Reuses the raw-APK fallback so icon packs cannot hide an app's monochrome layer. */
+    static Bitmap appMonochromeBitmap(Context context, String pkg, int userId) {
+        if (context == null || pkg == null || pkg.isEmpty()) return null;
+        return extractStockMonochromeBitmap(
+                context, pkg, resolveLaunchComponent(context, pkg, null), userId);
+    }
+
+    private static Bitmap extractStockMonochromeBitmap(
+            Context context, String pkg, ComponentName cn, int userId) {
         PackageManager pm = context.getPackageManager();
-        String pkg = cn.getPackageName();
         long versionCode = 0L;
         ApplicationInfo appInfo = null;
         try {
@@ -272,7 +283,7 @@ final class ShortcutMonochrome {
             }
         } catch (PackageManager.NameNotFoundException | RuntimeException ignored) {
         }
-        String cacheKey = pkg + "/" + cn.getClassName() + "@u" + userId + ":" + versionCode;
+        String cacheKey = pkg + "/" + (cn == null ? "" : cn.getClassName()) + "@u" + userId + ":" + versionCode;
         synchronized (glyphCache) {
             Bitmap cached = glyphCache.get(cacheKey);
             if (cached != null) return cached;

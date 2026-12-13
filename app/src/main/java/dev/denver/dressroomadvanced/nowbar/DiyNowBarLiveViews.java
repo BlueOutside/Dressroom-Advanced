@@ -158,6 +158,7 @@ final class DiyNowBarLiveViews {
         badgeCard.iconShape =
                 extra.getInt(DiyNowBarCard.EXTRA_ICON_SHAPE, DiyNowBarCard.SHAPE_SQUIRCLE);
         badgeCard.accentColor = accent;
+        badgeCard.notiIconMode = extra.getInt(DiyNowBarCard.EXTRA_NOTI_ICON_MODE, DiyNowBarCard.NOTI_ICON_CURRENT);
 
         // Hide the fallback RemoteViews children cleanly while our live View owns the container
         for (int i = 0; i < expandRoot.getChildCount(); i++) {

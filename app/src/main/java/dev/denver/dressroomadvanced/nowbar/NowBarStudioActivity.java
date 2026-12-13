@@ -2193,6 +2193,26 @@ public final class NowBarStudioActivity extends Activity {
         host.addView(ui.sectionHeader(str(R.string.nowbar_noti_section_pill), null));
         LinearLayout pillGroup = ui.cardGroup();
 
+        String[] iconModes = {
+            str(R.string.nowbar_noti_icon_current),
+            str(R.string.nowbar_noti_icon_notification),
+            str(R.string.nowbar_noti_icon_app_monochrome)
+        };
+        pillGroup.addView(ui.prefRow(str(R.string.nowbar_noti_icon_mode),
+                iconModes[editingCard.notiIconMode], true, () ->
+                        new AlertDialog.Builder(this)
+                                .setTitle(str(R.string.nowbar_noti_icon_mode))
+                                .setSingleChoiceItems(iconModes, editingCard.notiIconMode, (dialog, index) -> {
+                                    editingCard.notiIconMode = index;
+                                    editingCard.sanitize();
+                                    dialog.dismiss();
+                                    refreshPreview();
+                                    renderActiveEditorTab();
+                                })
+                                .setNegativeButton(str(R.string.common_cancel), null)
+                                .show()));
+        pillGroup.addView(ui.insetDivider());
+
         String[] pillModes = {
             str(R.string.nowbar_noti_pill_mode_latest),
             str(R.string.nowbar_noti_pill_mode_summary)
@@ -2272,6 +2292,7 @@ public final class NowBarStudioActivity extends Activity {
                             refreshPreview();
                         }));
         host.addView(pillGroup);
+        host.addView(ui.footerNote(str(R.string.nowbar_noti_icon_summary)));
 
         host.addView(ui.sectionHeader(str(R.string.nowbar_noti_section_hub), null));
         LinearLayout hubGroup = ui.cardGroup();

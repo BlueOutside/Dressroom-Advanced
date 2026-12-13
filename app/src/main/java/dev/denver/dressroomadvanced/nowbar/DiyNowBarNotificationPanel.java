@@ -143,6 +143,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     private List<String> packages = new ArrayList<>();
     private boolean includeOngoing = true;
     private boolean groupByApp = true;
+    private int iconMode = DiyNowBarCard.NOTI_ICON_CURRENT;
     private boolean showRemoteViews = true;
     private boolean maskSensitive = true;
     private boolean hideOnLock = false;
@@ -335,6 +336,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         this.packages = packages == null ? new ArrayList<>() : new ArrayList<>(packages);
         this.includeOngoing = includeOngoing;
         this.groupByApp = groupByApp;
+        this.iconMode = badgeCard == null ? DiyNowBarCard.NOTI_ICON_CURRENT : badgeCard.notiIconMode;
         this.showRemoteViews = showRemoteViews;
         this.maskSensitive = maskSensitive;
         this.hideOnLock = hideOnLock;
@@ -556,6 +558,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                 DiyNowBarNotifications.contentSignature(allItems, lockedMasked)
                         + "|f:" + selectedPkgFilter
                         + "|g:" + (groupByApp ? 1 : 0)
+                        + "|icons:" + iconMode
                         + "|rv:" + (showRemoteViews ? 1 : 0)
                         + "|acc:" + accentColor
                         + "|m:" + filterMode;
@@ -611,7 +614,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                                 getContext(), R.string.nowbar_noti_clear_all, "Clear"));
         clearAllBtn.setVisibility(clearableVisible > 0 ? VISIBLE : GONE);
 
-        rebuildFilterChips(allItems.size(), appLabels, appCounts);
+        rebuildFilterChips(allItems, appLabels, appCounts, lockedMasked);
         rebuildNotificationList(visibleItems, appLabels, appCounts, lockedMasked);
 
         if (animateNextCategoryTransition) {
@@ -645,12 +648,13 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     }
 
     private void rebuildFilterChips(
-            int totalCount, Map<String, String> appLabels, Map<String, Integer> appCounts) {
+            List<DiyNowBarNotifications.NotiItem> items,
+            Map<String, String> appLabels, Map<String, Integer> appCounts, boolean masked) {
         chipRow.removeAllViews();
         boolean show =
                 groupByApp
                         && DiyNowBarCard.shouldShowNotificationFilterChips(
-                                totalCount, appCounts.size(), !selectedPkgFilter.isEmpty());
+                                items.size(), appCounts.size(), !selectedPkgFilter.isEmpty());
         if (!show) {
             chipScroll.setVisibility(GONE);
             return;
@@ -666,7 +670,12 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             int count = entry.getValue();
             String baseName = appLabels.getOrDefault(pkg, pkg);
             String label = count > 1 ? (baseName + " " + count) : baseName;
-            Bitmap chipIcon =
+            DiyNowBarNotifications.NotiItem representative = null;
+            for (DiyNowBarNotifications.NotiItem item : items) {
+                if (pkg.equals(item.packageName)) { representative = item; break; }
+            }
+            Bitmap chipIcon = NotificationCardIcons.preferred(getContext(), representative, iconMode, dp(14), masked);
+            if (chipIcon == null) chipIcon =
                     DiyNowBarNotifications.resolveAppChipIconBitmap(getContext(), pkg, dp(14));
             chipRow.addView(
                     buildFilterChip(label, chipIcon, pkg, pkg.equals(selectedPkgFilter), true));
@@ -1339,7 +1348,11 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
 
     private ImageView buildAvatarView(DiyNowBarNotifications.NotiItem item, int tileAccent, boolean masked) {
         ImageView avatar = new ImageView(getContext());
-        Bitmap bmp = masked
+        // Contact pictures remain notification content; only app-icon slots use this preference.
+        Bitmap preferred = masked || item.redacted || item.largeIcon == null
+                ? NotificationCardIcons.preferred(getContext(), item, iconMode, dp(36), masked)
+                : null;
+        Bitmap bmp = preferred != null ? preferred : masked
                 ? DiyNowBarNotifications.resolveAppChipIconBitmap(getContext(), item.packageName, dp(36))
                 : DiyNowBarNotifications.resolveTileAvatarBitmap(getContext(), item, dp(36));
         if (bmp != null) {

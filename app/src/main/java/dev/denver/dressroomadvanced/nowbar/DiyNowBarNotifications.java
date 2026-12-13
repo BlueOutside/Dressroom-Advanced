@@ -1625,6 +1625,9 @@ final class DiyNowBarNotifications {
             b.putBoolean("lv", item.isLive);
             b.putBoolean("sn", item.isSensitive);
             b.putInt("ac", item.accentColor);
+            if (!item.redacted && item.smallIcon != null && item.smallIcon.getType() == Icon.TYPE_RESOURCE) {
+                b.putParcelable("si", item.smallIcon);
+            }
             if (item.contentIntent != null) b.putParcelable("ci", item.contentIntent);
             if (!item.redacted && dismissIntents != null) {
                 PendingIntent di = dismissIntents.get(item.key);
@@ -1724,7 +1727,7 @@ final class DiyNowBarNotifications {
                             b.getBoolean("lv", false),
                             b.getBoolean("sn", false),
                             b.getInt("ac", 0),
-                            null,
+                            b.getBoolean("rd", true) ? null : b.getParcelable("si", Icon.class),
                             null,
                             ci,
                             actions,

@@ -675,8 +675,13 @@ final class DiyNowBarPublisher {
                         ? DiyNowBarCard.normalizeNotificationAccent(
                                 topNoti.accentColor, card.accentColor)
                         : card.accentColor;
+        Bitmap monochromeIcon = topNoti != null && (!useNotiSummary || topMasked)
+                ? NotificationCardIcons.preferred(ctx, topNoti, card.notiIconMode, 128, topMasked)
+                : null;
         Icon icon;
-        if (topMasked && topNoti != null) {
+        if (monochromeIcon != null) {
+            icon = Icon.createWithBitmap(monochromeIcon);
+        } else if (topMasked && topNoti != null) {
             Bitmap appIcon = DiyNowBarNotifications.resolveAppChipIconBitmap(ctx, topNoti.packageName, 128);
             icon = appIcon != null ? Icon.createWithBitmap(appIcon) : DiyNowBarIcons.pillIcon(ctx, card);
         } else {
@@ -713,7 +718,7 @@ final class DiyNowBarPublisher {
         if (card.iconShape == DiyNowBarCard.SHAPE_SQUIRCLE || usesNotiTopIcon) {
             extra.putString("nowbar_key_nowbar_icon_type", "squircle");
         }
-        if (!usesNotiTopIcon && card.iconType == DiyNowBarCard.ICON_SYMBOL) {
+        if (monochromeIcon != null || (!usesNotiTopIcon && card.iconType == DiyNowBarCard.ICON_SYMBOL)) {
             extra.putBoolean("nowbar_key_only_small_icon", true);
         } else {
             extra.putBoolean("nowbar_key_only_app_icon", true);
@@ -777,6 +782,7 @@ final class DiyNowBarPublisher {
             extra.putInt(DiyNowBarCard.EXTRA_NOTI_PILL_BADGE, card.notiPillBadge);
             extra.putBoolean(DiyNowBarCard.EXTRA_NOTI_GROUP_BY_APP, card.notiGroupByApp);
             extra.putBoolean(DiyNowBarCard.EXTRA_NOTI_PILL_MARQUEE, card.notiPillMarquee);
+            extra.putInt(DiyNowBarCard.EXTRA_NOTI_ICON_MODE, card.notiIconMode);
         }
 
         DiyRes res = resolveRes(ctx);
@@ -872,6 +878,11 @@ final class DiyNowBarPublisher {
             boolean rootEnabled) {
         RemoteViews rv = new RemoteViews(DiyNowBarCard.PACKAGE_ID, res.layoutExpand);
         rv.setImageViewBitmap(res.idExpandIcon, DiyNowBarIcons.renderBadgeBitmap(ctx, card, 108));
+        if (card.type == DiyNowBarCard.TYPE_NOTIFICATIONS && notiItems != null && !notiItems.isEmpty()) {
+            Bitmap preferred = NotificationCardIcons.preferred(
+                    ctx, notiItems.get(0), card.notiIconMode, 108, notiMasked && card.hideOnLock);
+            if (preferred != null) rv.setImageViewBitmap(res.idExpandIcon, preferred);
+        }
         rv.setTextViewText(res.idExpandTitle, card.title);
 
         String sub = resolveExpandedSubtitle(card, stats, notiItems, now);

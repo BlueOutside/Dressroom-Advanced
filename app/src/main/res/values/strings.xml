@@ -925,6 +925,11 @@
     <string name="nowbar_noti_section_hub">Expanded hub</string>
     <string name="nowbar_noti_section_privacy">Lock screen &amp; privacy</string>
     <string name="nowbar_noti_pill_mode">Pill display</string>
+    <string name="nowbar_noti_icon_mode">App icon style</string>
+    <string name="nowbar_noti_icon_current">Current icon</string>
+    <string name="nowbar_noti_icon_notification">Notification icon</string>
+    <string name="nowbar_noti_icon_app_monochrome">Monochrome app icon</string>
+    <string name="nowbar_noti_icon_summary">Choose monochrome notification or app icons instead of icon-pack artwork. Applies to the collapsed pill and expanded app icons. Keeps the current icon when unavailable, and preserves contact photos and notification privacy.</string>
     <string name="nowbar_noti_pill_mode_latest">Latest notification</string>
     <string name="nowbar_noti_pill_mode_summary">Clean summary</string>
     <string name="nowbar_noti_pill_badge">Count badge</string>

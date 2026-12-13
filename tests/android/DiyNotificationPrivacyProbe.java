@@ -257,6 +257,24 @@ public final class DiyNotificationPrivacyProbe {
             var allowedSnapshot = DiyNowBarNotifications.toSnapshotBundles(List.of(allowedRaw), Map.of());
             check(allowedSnapshot.size() == 1 && !allowedSnapshot.get(0).getBoolean("rd")
                     && allowedSnapshot.get(0).getString("ti", "").contains("PRIVATE_FIXTURE"), "IPC preserves native-authorized text");
+            check(allowedSnapshot.get(0).getParcelable("si", Icon.class) != null,
+                    "Authorized small resource icon reaches the fullscreen snapshot");
+            check(!snapshot.containsKey("si"), "Protected snapshot excludes its small icon");
+            check(DiyNowBarNotifications.fromFreshSnapshotBundles(allowedSnapshot, dismiss).get(0).smallIcon != null,
+                    "Fresh fullscreen model retains the authorized notification icon");
+            Bitmap preferred = NotificationCardIcons.preferred(context, allowedRaw,
+                    DiyNowBarCard.NOTI_ICON_NOTIFICATION, 48, false);
+            check(preferred != null && preferred.getWidth() == 48 && preferred.getHeight() == 48,
+                    "Notification glyph renders at the requested icon size");
+            check(NotificationCardIcons.preferred(context, allowedRaw,
+                    DiyNowBarCard.NOTI_ICON_NOTIFICATION, 48, true) == null,
+                    "Manual lockscreen masking cannot reuse a cached notification glyph");
+            check(NotificationCardIcons.preferred(context, copies.get(0),
+                    DiyNowBarCard.NOTI_ICON_NOTIFICATION, 48, false) == null,
+                    "A redacted model cannot reuse a cached notification glyph");
+            check(NotificationCardIcons.preferred(context, allowedRaw,
+                    DiyNowBarCard.NOTI_ICON_CURRENT, 48, false) == null,
+                    "Current icon style leaves the existing icon path untouched");
             field("screenOff").set(null, true);
             check(!DiyNowBarNotifications.fromFreshSnapshotBundles(allowedSnapshot, dismiss).get(0).redacted, "Fresh native-authorized response remains visible despite local lock");
             check(DiyNowBarNotifications.fromSnapshotBundles(allowedSnapshot, dismiss).get(0).redacted, "Legacy snapshot remains fail closed while locally locked");

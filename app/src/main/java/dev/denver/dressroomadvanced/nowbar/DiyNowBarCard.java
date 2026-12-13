@@ -197,6 +197,10 @@ final class DiyNowBarCard {
     static final String EXTRA_NOTI_PILL_BADGE = "dressroom_diy_noti_pill_badge";
     static final String EXTRA_NOTI_GROUP_BY_APP = "dressroom_diy_noti_group_by_app";
     static final String EXTRA_NOTI_PILL_MARQUEE = "dressroom_diy_noti_pill_marquee";
+    static final String EXTRA_NOTI_ICON_MODE = "dressroom_diy_noti_icon_mode";
+    static final int NOTI_ICON_CURRENT = 0;
+    static final int NOTI_ICON_NOTIFICATION = 1;
+    static final int NOTI_ICON_APP_MONOCHROME = 2;
     static final String EXTRA_LOCK_EXPANDED_SWIPE = "dressroom_diy_lock_expanded_swipe";
 
     static final String[] TYPE_NAMES = {
@@ -499,6 +503,7 @@ final class DiyNowBarCard {
     int notiPillMode = NOTI_PILL_LATEST;
     boolean notiGroupByApp = true;
     boolean notiPillMarquee = true;
+    int notiIconMode = NOTI_ICON_CURRENT;
 
     // Checklist items & Quick launcher slots
     final List<CheckItem> checklist = new ArrayList<>();
@@ -683,6 +688,7 @@ final class DiyNowBarCard {
         c.notiPillMode = notiPillMode;
         c.notiGroupByApp = notiGroupByApp;
         c.notiPillMarquee = notiPillMarquee;
+        c.notiIconMode = notiIconMode;
         for (CheckItem item : checklist) c.checklist.add(item.copy());
         for (ShortcutSlot slot : shortcuts) c.shortcuts.add(slot.copy());
         return c;
@@ -731,6 +737,7 @@ final class DiyNowBarCard {
         notiMaxItems = clamp(notiMaxItems, 3, 25);
         notiPillBadge = clamp(notiPillBadge, NOTI_PILL_BADGE_RIGHT, NOTI_PILL_BADGE_NONE);
         notiPillMode = clamp(notiPillMode, NOTI_PILL_LATEST, NOTI_PILL_SUMMARY);
+        notiIconMode = clamp(notiIconMode, NOTI_ICON_CURRENT, NOTI_ICON_APP_MONOCHROME);
         List<String> cleanPkgs = new ArrayList<>();
         for (String rawPkg : notiPackages) {
             if (rawPkg == null) continue;
@@ -806,6 +813,7 @@ final class DiyNowBarCard {
                 .append('|').append(notiPillMode)
                 .append('|').append(notiGroupByApp ? 1 : 0)
                 .append('|').append(notiPillMarquee ? 1 : 0)
+                .append('|').append(notiIconMode)
                 .append('|').append(lockExpandedSwipe ? 1 : 0);
         for (String pkg : notiPackages) {
             sb.append("|np:").append(pkg);

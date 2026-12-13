@@ -389,7 +389,9 @@ final class DiyNowBarPreviewView extends LinearLayout {
                 notiSamples != null && !notiSamples.isEmpty() ? notiSamples.get(0) : null;
 
         ImageView iconView = new ImageView(ui.host);
-        android.graphics.Bitmap pillBmp =
+        android.graphics.Bitmap preferred = NotificationCardIcons.preferred(
+                ui.host, topNotiSample, card.notiIconMode, ui.dp(36), false);
+        android.graphics.Bitmap pillBmp = preferred != null ? preferred :
                 topNotiSample != null
                         ? DiyNowBarNotifications.resolvePillIconBitmap(
                                 ui.host, topNotiSample, ui.dp(36))

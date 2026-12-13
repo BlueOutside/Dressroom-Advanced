@@ -517,6 +517,7 @@ final class DiyNowBarStore {
         j.put("notiPillMode", c.notiPillMode);
         j.put("notiGroupByApp", c.notiGroupByApp);
         j.put("notiPillMarquee", c.notiPillMarquee);
+        j.put("notiIconMode", c.notiIconMode);
 
         JSONArray checkArr = new JSONArray();
         for (DiyNowBarCard.CheckItem item : c.checklist) {
@@ -608,6 +609,7 @@ final class DiyNowBarStore {
                 j.optInt("notiPillMode", DiyNowBarCard.NOTI_PILL_LATEST);
         c.notiGroupByApp = j.optBoolean("notiGroupByApp", true);
         c.notiPillMarquee = j.optBoolean("notiPillMarquee", true);
+        c.notiIconMode = j.optInt("notiIconMode", DiyNowBarCard.NOTI_ICON_CURRENT);
 
         JSONArray checkArr = j.optJSONArray("checklist");
         if (checkArr != null) {

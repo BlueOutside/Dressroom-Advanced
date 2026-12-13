@@ -626,6 +626,7 @@ public final class DiyNowBarLogicTest {
                 noti.notiPillMode == DiyNowBarCard.NOTI_PILL_LATEST,
                 "Default pill mode shows latest notification");
         check(noti.notiGroupByApp, "Default enables app grouping");
+        check(noti.notiIconMode == DiyNowBarCard.NOTI_ICON_CURRENT, "Existing cards retain their current icon style");
         check(noti.liveExpandedView, "Default enables live interactive hub");
 
         noti.notiFilterMode = DiyNowBarCard.NOTI_FILTER_INCLUDE;
@@ -641,6 +642,7 @@ public final class DiyNowBarLogicTest {
         noti.notiPillBadge = DiyNowBarCard.NOTI_PILL_BADGE_SUBTITLE;
         noti.notiPillMode = DiyNowBarCard.NOTI_PILL_SUMMARY;
         noti.notiGroupByApp = false;
+        noti.notiIconMode = DiyNowBarCard.NOTI_ICON_APP_MONOCHROME;
         noti.sanitize();
 
         check(noti.notiPackages.size() == 2, "Packages trimmed and deduplicated");
@@ -652,12 +654,16 @@ public final class DiyNowBarLogicTest {
         check(
                 copy.notiPillBadge == DiyNowBarCard.NOTI_PILL_BADGE_SUBTITLE
                         && copy.notiPillMode == DiyNowBarCard.NOTI_PILL_SUMMARY
-                        && !copy.notiGroupByApp,
+                        && !copy.notiGroupByApp
+                        && copy.notiIconMode == DiyNowBarCard.NOTI_ICON_APP_MONOCHROME,
                 "copy() preserves new notification pill & grouping flags");
 
         String sigBefore = noti.configSignature();
         noti.notiHideLockscreenCards = false;
         check(!sigBefore.equals(noti.configSignature()), "configSignature tracks noti flags");
+        String iconSig = noti.configSignature();
+        noti.notiIconMode = DiyNowBarCard.NOTI_ICON_NOTIFICATION;
+        check(!iconSig.equals(noti.configSignature()), "Switching icon style triggers a republish");
         String sigBeforeBadge = noti.configSignature();
         noti.notiPillBadge = DiyNowBarCard.NOTI_PILL_BADGE_NONE;
         check(
@@ -708,7 +714,8 @@ public final class DiyNowBarLogicTest {
                         && rt.notiMaxItems == copy.notiMaxItems
                         && rt.notiPillBadge == copy.notiPillBadge
                         && rt.notiPillMode == copy.notiPillMode
-                        && rt.notiGroupByApp == copy.notiGroupByApp,
+                        && rt.notiGroupByApp == copy.notiGroupByApp
+                        && rt.notiIconMode == copy.notiIconMode,
                 "Store JSON round-trips all notification fields");
 
         check(
