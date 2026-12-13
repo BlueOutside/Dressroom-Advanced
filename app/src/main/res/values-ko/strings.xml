@@ -1,0 +1,933 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="credits_title">크레딧</string>
+    <string name="credits_entry_summary">이 모드를 함께 만든 기여자, 테스터, 번역가들을 만나보세요.</string>
+    <string name="credits_subtitle">나만의 잠금화면, 내 방식대로. 함께 만들어갑니다.</string>
+    <string name="credits_hint">탭하여 탐색 · 드래그하여 이동 · 핀치하여 확대/축소</string>
+    <string name="credits_zoom_in">확대</string>
+    <string name="credits_zoom_out">축소</string>
+    <string name="credits_reset_view">별자리 보기 초기화</string>
+    <string name="credits_contributor_body">Dressroom Advanced에 기여해 주셔서 감사합니다. 버블 크기는 커밋 수를 반영하며, 테스트, 번역 등 다른 기여 역시 소중합니다.</string>
+    <string name="credits_wolly_body">동기화된 잠금화면 가사 플레이어를 도입했으며, One UI 9.5에서 미디어 종료 후 날씨 정렬 및 수동 늘리기 복원 관련 시계 오류를 수정했습니다.</string>
+    <string name="credits_josh_body">One UI 9 폴더블 포팅에 기여했습니다. 화면 인식 배경화면 식별 및 호환성 심(shim)을 통해 커버 및 내부 화면용 독립 시계, 위젯, 추가 기능 프로필을 구현했습니다.</string>
+    <string name="credits_raman_body">큰 텍스트에 맞춰 시계 영역이 확장되는 기능을 포함하여 독립적인 날짜 및 날씨 크기 조절 기능을 기여했습니다.</string>
+    <string name="credits_profile_link">기여자 프로필</string>
+    <string name="credits_pr_link">기여 내역 #%1$d 보기</string>
+    <string name="credits_source_link">소스 코드</string>
+    <string name="credits_releases_link">릴리스</string>
+    <string name="credits_report_link">문제 신고</string>
+    <string name="credits_license_link">프로젝트 라이선스</string>
+    <string name="credits_dependencies_title">라이브러리 및 서비스</string>
+    <string name="credits_dependencies_body">libxposed는 후킹 API를 제공합니다. SnakeYAML은 Lyricsfile 데이터를 읽습니다. LRCLIB는 동기화 및 일반 가사를 제공하며, lyrics.ovh는 일반 가사 대체 소스로 사용됩니다. 해당 프로젝트와 기여자들 덕분에 이러한 기능 구현이 가능했습니다.</string>
+    <string name="credits_research_title">디자인 및 리서치</string>
+    <string name="credits_research_body">이 별자리 UI는 삼성 '내 디바이스'에서 시각적 영감을 받았습니다. 삼성은 모듈에서 커스터마이징하는 시계, 위젯, SemBlur 인터페이스를 제공합니다. JADX는 앱 버전 전반의 네이티브 코드 경로를 분석하고 식별하는 데 도움을 줍니다.</string>
+    <string name="credits_translation_link">Crowdin에서 번역하기</string>
+    <string name="credits_translation_guide_link">번역 가이드</string>
+    <string name="credits_community_link">Telegram 커뮤니티 참여</string>
+    <string name="credits_testing_guide_link">테스트 및 기여 가이드</string>
+    <plurals name="credits_commit_count">
+        <item quantity="one">프로젝트 히스토리 내 커밋 %d개</item>
+        <item quantity="other">프로젝트 히스토리 내 커밋 %d개</item>
+    </plurals>
+    <string name="credits_project">Dressroom Advanced</string>
+    <string name="credits_project_body">삼성 잠금화면의 새로운 가능성을 열어줍니다. 개발에 참여한 사람들을 살펴보고 프로젝트 페이지에서 소스 코드, 릴리스, 라이선스 약관을 확인하세요.</string>
+    <string name="credits_author">BlueOutside</string>
+    <string name="credits_author_body">Dressroom Advanced의 제작자이자 메인테이너입니다. One UI 버전 전반의 커스터마이징 작업, 호환성 연구, 테스트 및 릴리스를 주도하며 커뮤니티 기여를 모드에 반영합니다.</string>
+    <string name="credits_contributors">기여자</string>
+    <string name="credits_contributors_body">코드, 리서치, 버그 수정에 기여해 주신 모든 분께 감사드립니다. One UI 9 폴더블 포팅을 도와준 thatjoshguy67님께 특별히 감사드립니다. 전체 기여자 목록은 GitHub에서 확인할 수 있습니다.</string>
+    <string name="credits_testers">커뮤니티</string>
+    <string name="credits_testers_body">Telegram 테스터들은 단일 기기에서는 발견할 수 없는 앱 버전별 차이, 폴더블 레이아웃, 블러 동작, 깊이 감지, 미디어 전환, AOD 등의 문제를 찾아내는 데 큰 도움을 줍니다. 수정을 가능하게 해준 제보, 스크린샷, 로그 및 끈기 있는 재테스트에 감사드립니다.</string>
+    <string name="credits_translations">번역가</string>
+    <string name="credits_translations_body">번역가들의 노력 덕분에 더 많은 언어로 모드를 편리하게 사용할 수 있습니다. Crowdin에서 공동 번역 프로젝트가 운영되며, 커뮤니티의 제안과 검수를 통해 레이블이 명확하고 인터페이스에 잘 어우러지도록 유지됩니다. 모듈을 직접 빌드하지 않고도 번역에 참여할 수 있습니다.</string>
+    <string name="credits_open_link">페이지 방문</string>
+    <string name="credits_no_browser">이 링크를 열 수 있는 앱이 없습니다.</string>
+    <string name="status_title">상태</string>
+    <string name="status_loading">버전 및 기록된 기능 확인 중…</string>
+    <string name="status_copy">진단 보고서 복사</string>
+    <string name="status_copy_summary">버전 및 기능 관찰 기록입니다. 외부로 업로드되지 않습니다.</string>
+    <string name="status_refresh">새로고침</string>
+    <string name="status_footer">편집기와 잠금화면을 열어 관찰 기록을 수집하세요. 라이브러리가 존재한다고 해서 초기화 성공이 보장되지는 않습니다. 보고서에는 배경화면 경로, 이미지, 일련번호 및 로그가 포함되지 않습니다.</string>
+    <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
+    <string name="module_description">나만의 잠금화면, 내 방식대로!</string>
+    <string name="diy_nowbar_setting_title">DIY Now Bar</string>
+
+    <!-- Shared labels and buttons used across multiple panels -->
+    <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <string name="common_advanced">고급</string>
+    <string name="common_cancel">취소</string>
+    <string name="common_ok">확인</string>
+    <string name="common_done">완료</string>
+    <string name="common_save">저장</string>
+    <string name="common_apply">적용</string>
+    <string name="common_close">닫기</string>
+    <string name="common_reset">초기화</string>
+    <string name="common_delete">삭제</string>
+    <string name="common_edit">편집</string>
+    <string name="common_clear">지우기</string>
+    <string name="common_start">시작</string>
+    <string name="common_pause">일시정지</string>
+    <string name="common_restart">다시 시작</string>
+    <string name="common_open">열기</string>
+    <string name="common_none">없음</string>
+    <string name="common_on">켜짐</string>
+    <string name="common_off">꺼짐</string>
+    <string name="common_samsung_default">삼성 기본값</string>
+    <string name="common_custom_font">사용자 지정 글꼴</string>
+    <string name="common_font_file_types">TTF, OTF 또는 TTC</string>
+    <string name="common_widgets">위젯</string>
+    <string name="common_extras">추가 기능</string>
+    <string name="common_widgets_and_extras">위젯 및 추가 기능</string>
+    <string name="common_clock">시계</string>
+    <string name="common_now_bar">Now Bar</string>
+    <string name="common_appearance">외관</string>
+    <string name="common_layout">레이아웃</string>
+    <string name="common_effects">효과</string>
+    <string name="common_depth">깊이 효과</string>
+    <string name="common_date">날짜</string>
+    <string name="common_disable_depth_on_aod">AOD에서 깊이 효과 비활성화</string>
+    <string name="common_font_no_adjustable_axes">이 글꼴에는 조절 가능한 축이 없습니다.</string>
+    <string name="common_depth_requires_still_wallpaper">깊이 효과는 정지 이미지 배경화면에서만 작동합니다. 자이로, 동영상 및 라이브 배경화면은 지원되지 않습니다.</string>
+    <string name="common_depth_libraries_missing">깊이 효과를 사용할 수 없음: 삼성 피사체 감지 라이브러리가 누락되었습니다.</string>
+    <!-- Short badge on live Now Bar pills and cards -->
+    <string name="common_badge_live">실시간</string>
+
+    <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
+    <string name="clock_section_size_position">크기 및 위치</string>
+    <string name="clock_size">시계 크기</string>
+    <string name="clock_move_horizontal">좌우 이동</string>
+    <string name="clock_move_vertical">상하 이동</string>
+    <string name="clock_adaptive_color">적응형 색상</string>
+    <string name="clock_color">시계 색상</string>
+    <string name="clock_custom_shadow">사용자 지정 그림자</string>
+    <string name="clock_shadow_softness">그림자 부드러움</string>
+    <string name="clock_shadow_offset_x">그림자 가로 오프셋</string>
+    <string name="clock_shadow_offset_y">그림자 세로 오프셋</string>
+    <string name="clock_shadow_color">그림자 색상</string>
+    <string name="clock_blur">시계 블러</string>
+    <string name="clock_blur_unavailable">이 시계에서는 블러를 사용할 수 없습니다.</string>
+    <string name="clock_blur_radius_in_extras">반경은 고급 -&gt; 추가 기능 -&gt; 블러에서 설정합니다.</string>
+    <string name="clock_blur_strength">블러 강도</string>
+    <string name="clock_custom_text_visibility">사용자 지정 텍스트 가시성</string>
+    <string name="clock_text_visibility_over_blur">블러 위 텍스트 가시성</string>
+    <string name="clock_section_depth">깊이 효과</string>
+    <string name="clock_behind_subject">피사체 뒤에 시계 배치</string>
+    <string name="clock_detect_subject_again">배경화면 피사체 다시 감지</string>
+    <string name="clock_status_detecting_subject">피사체 감지 중...</string>
+    <string name="clock_depth_source_not_loaded">배경화면 소스가 로드되지 않았습니다. 배경화면 미리보기가 표시된 후 시계 패널을 다시 여세요.</string>
+    <string name="clock_depth_not_available">이 시계에서는 깊이 효과를 사용할 수 없습니다</string>
+    <string name="clock_depth_provider_binding_failed">시계 프로바이더 바인딩 실패: %1$s</string>
+    <string name="clock_depth_editor_binding_failed">깊이 편집기 바인딩 실패: %1$s</string>
+    <string name="clock_section_typography">타이포그래피</string>
+    <string name="clock_choose_font_file">글꼴 파일 선택</string>
+    <string name="clock_use_samsung_font">삼성 글꼴 사용</string>
+    <string name="clock_corner_rounding">모서리 둥글기</string>
+    <string name="clock_section_date_weather">날짜 및 날씨</string>
+    <string name="clock_show_date">날짜 표시</string>
+    <string name="clock_date_above_time">시간 위에 날짜 표시</string>
+    <string name="clock_weather_unavailable">이 시계에서는 날씨 설정을 사용할 수 없습니다.</string>
+    <string name="clock_date_size">날짜 크기</string>
+    <string name="clock_weather_size">날씨 크기</string>
+    <string name="clock_weather_info">날씨 정보</string>
+    <string name="clock_weather_add_city">날씨 정보를 표시하려면 삼성 날씨 앱에서 도시를 추가하세요.</string>
+    <string name="clock_section_dynamic_stretch">다이내믹 늘리기</string>
+    <string name="clock_stretch_requires_height_axis">삼성 다이내믹 늘리기 기능을 사용하려면 HEGT 또는 HGHT 높이 축이 포함된 글꼴이 필요합니다.</string>
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <string name="clock_stretch_pick_samsung_font">다이내믹 늘리기로 이 글꼴의 %1$s 축을 제어하려면 늘리기 가능한 삼성 시계 글꼴(앞의 두 개)을 선택하세요.</string>
+    <string name="clock_stretch_choose_dynamic_clock">모양을 조절하려면 늘리기 가능한 글꼴이 적용된 다이내믹 시계를 선택하세요.</string>
+    <string name="clock_stretch_waiting_measure">시계 측정을 완료한 후 늘리기 컨트롤이 표시됩니다.</string>
+    <string name="clock_stretch_incompatible_measurements">이 시계는 호환되는 늘리기 측정값을 제공하지 않습니다.</string>
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <string name="clock_stretch_using_axis">네이티브 다이내믹 늘리기에 이 글꼴의 %1$s 축을 사용합니다.</string>
+    <string name="clock_stretch_manual">수동 늘리기</string>
+    <!-- Slider that stretches every digit segment of the clock equally -->
+    <string name="clock_stretch_all_segments">모든 세그먼트</string>
+    <!-- %1$d is the 1-based digit segment index -->
+    <string name="clock_stretch_segment">세그먼트 %1$d</string>
+    <string name="clock_stretch_rejected">이 시계에서 해당 늘리기 값을 거부했습니다.</string>
+    <string name="clock_restore_session">현재 편집 세션 복원</string>
+    <string name="clock_restore_session_summary">고급 메뉴를 연 이후 변경한 내용 실행 취소</string>
+    <string name="clock_error_changed">시계가 변경되었습니다. 고급을 다시 선택하세요.</string>
+    <string name="clock_error_select_again">고급을 다시 선택</string>
+    <!-- %1$s is the error detail -->
+    <string name="clock_error_update_failed">업데이트 실패: %1$s</string>
+    <string name="editor_error_prepare_settings">설정을 준비할 수 없습니다. 적용을 다시 시도하세요.</string>
+    <string name="editor_error_reopen_after_screen_switch">화면 전환 후 고급 메뉴를 다시 여세요.</string>
+    <string name="editor_error_open_widgets_first">먼저 위젯을 사용할 수 있는 상태에서 잠금화면 편집기를 여세요.</string>
+    <string name="editor_error_open_extras_failed">추가 기능을 열 수 없습니다.</string>
+
+    <!-- OpenType variable font axis labels -->
+    <string name="font_axis_weight">굵기</string>
+    <string name="font_axis_width">너비</string>
+    <string name="font_axis_optical_size">시각적 크기</string>
+    <string name="font_axis_slant">기울기</string>
+    <string name="font_axis_italic">이탤릭</string>
+    <!-- Typography axis controlling weight without changing width -->
+    <string name="font_axis_grade">그레이드</string>
+    <string name="font_axis_height_hegt">높이 (HEGT)</string>
+    <string name="font_axis_height_hght">높이 (HGHT)</string>
+    <string name="font_axis_roundness_rndn">둥글기 (RNDN)</string>
+    <string name="font_axis_lowercase_height_ytlc">소문자 높이 (YTLC)</string>
+    <!-- Typography axis controlling ink bleed -->
+    <string name="font_axis_bleed">잉크 번짐</string>
+    <!-- %1$s is the font's axis display name, %2$s is the 4-character OpenType tag -->
+    <string name="font_axis_custom_named">%1$s (%2$s)</string>
+
+    <!-- Font import errors -->
+    <string name="font_import_interrupted">글꼴 가져오기가 중단되었습니다. 파일을 다시 선택해 주세요.</string>
+    <string name="font_import_no_picker">사용 가능한 파일 선택기가 없습니다</string>
+    <string name="font_import_load_failed">이 글꼴을 불러올 수 없습니다</string>
+    <string name="font_import_open_picker_failed">글꼴 선택기를 열 수 없습니다</string>
+    <string name="font_import_store_failed">글꼴을 저장할 수 없습니다</string>
+    <string name="font_import_read_failed">글꼴을 읽을 수 없습니다</string>
+    <string name="font_import_too_large">글꼴 크기가 32MB를 초과합니다</string>
+    <string name="font_import_not_font">글꼴 파일이 아닙니다</string>
+    <string name="font_import_unsupported_format">TTF, OTF 또는 TTC 글꼴을 선택하세요</string>
+    <string name="font_import_android_load_failed">Android에서 이 글꼴을 불러올 수 없습니다</string>
+    <string name="font_import_failed">글꼴을 가져올 수 없습니다</string>
+
+    <!-- Wallpaper subject depth status messages -->
+    <string name="depth_status_preview_unavailable">배경화면 미리보기를 사용할 수 없습니다. 화면에 표시되면 배경화면 피사체 감지를 탭하세요.</string>
+    <string name="depth_status_reused">이 시계 스타일에 기존 피사체 재사용됨</string>
+    <string name="depth_status_preview_not_ready">시계 미리보기가 피사체를 적용할 준비가 되지 않았습니다</string>
+    <string name="depth_status_restored">피사체 복원됨 &#183; 배경화면 움직임에 따라 이동</string>
+    <string name="depth_status_detecting_full">전체 배경화면 피사체 감지 중...</string>
+    <!-- %1$s is the error detail -->
+    <string name="depth_status_failed">깊이 감지 실패: %1$s</string>
+    <string name="depth_status_superseded">결과가 적용되기 전에 피사체 스캔이 새 작업으로 대체되었습니다</string>
+    <string name="depth_status_detector_timeout">삼성 피사체 감지기가 완료되지 않았습니다. 이 상태가 계속되면 Dressroom을 다시 시작하세요.</string>
+    <string name="depth_status_waiting_preview">배경화면 미리보기 대기 중...</string>
+    <!-- %1$s is the failure reason -->
+    <string name="depth_status_retry_hint">%1$s. 다시 시도하려면 배경화면 피사체 감지를 탭하세요.</string>
+    <!-- %1$s is the error detail -->
+    <string name="depth_status_apply_failed">피사체를 적용할 수 없음: %1$s</string>
+    <string name="depth_toast_not_ready">피사체 감지가 아직 준비되지 않았습니다. 완료된 후 다시 적용하세요.</string>
+
+    <!-- Widgets Panel (inside Advanced bottom-bar sheet) -->
+    <string name="widget_tab_position">위치</string>
+    <string name="widget_section_layout_size">레이아웃 및 크기</string>
+    <string name="widget_custom_grid">사용자 지정 그리드</string>
+    <string name="widget_rotate_arrangement">배열 회전</string>
+    <string name="widget_orientation_vertical">세로</string>
+    <string name="widget_orientation_horizontal">가로</string>
+    <string name="widget_rotate_native_note">삼성의 레이아웃 컨트롤을 사용하여 회전합니다.</string>
+    <string name="widget_columns">열</string>
+    <string name="widget_rows">행</string>
+    <!-- %1$d is columns, %2$d is rows -->
+    <string name="widget_grid_capacity">그리드 수용량: %1$d &#215; %2$d.</string>
+    <string name="widget_custom_grid_unavailable">이 편집기/프로바이더 조합에서는 사용자 지정 그리드를 사용할 수 없습니다.</string>
+    <string name="widget_scale">위젯 배율</string>
+    <string name="widget_section_placement">배치</string>
+    <string name="widget_attach_to_clock">시계에 부착</string>
+    <string name="widget_attach_below">아래</string>
+    <string name="widget_attach_above">위</string>
+    <string name="widget_attach_left">왼쪽</string>
+    <string name="widget_attach_right">오른쪽</string>
+    <string name="widget_attach_free">자유 위치</string>
+    <string name="widget_placement_drag_note">미리보기에서 드래그하세요. 부착된 그룹은 시계 가장자리를 따라 이동합니다.</string>
+    <string name="widget_gap_from_clock">시계와의 간격</string>
+    <string name="widget_along_clock_edge">시계 가장자리 따라 이동</string>
+    <string name="widget_horizontal_position">가로 위치</string>
+    <string name="widget_vertical_position">세로 위치</string>
+    <string name="widget_subject_depth">피사체 깊이 효과</string>
+    <string name="widget_depth_follow_clock">시계 설정 따르기</string>
+    <string name="widget_depth_applies_to">깊이 효과 적용 대상</string>
+    <string name="widget_depth_separate_orientation">화면 방향별 개별 설정</string>
+    <string name="widget_depth_portrait_only">세로 모드만</string>
+    <string name="widget_depth_landscape_only">가로 모드만</string>
+    <string name="widget_depth_both_orientations">가로 및 세로 모드 모두</string>
+    <string name="widget_live_background_blur">실시간 배경 블러</string>
+    <string name="widget_reset_adjustments">위젯 조정 사항 초기화</string>
+    <string name="widget_wipe_all">모든 위젯 지우기</string>
+    <string name="widget_wipe_all_summary">모든 잠금화면 위젯을 제거하고 레이아웃을 초기화합니다</string>
+    <string name="widget_wipe_dialog_title">모든 위젯을 지우시겠습니까?</string>
+    <string name="widget_wipe_dialog_message">모든 잠금화면 위젯을 제거하고, 연결이 끊긴 위젯 호스트를 정리하며, 위젯 레이아웃 조정을 즉시 초기화합니다.</string>
+    <string name="widget_wipe_confirm">지우기</string>
+    <string name="widget_wiped_status">위젯이 지워졌습니다.</string>
+    <string name="widget_wiped_toast">모든 잠금화면 위젯이 지워졌습니다.</string>
+    <string name="widget_grid_too_small_toast">이 배열을 적용하려면 위젯에 더 큰 그리드가 필요합니다.</string>
+
+    <!-- Extras Panel (Now Bar, Media, Lock, AOD, Blur, More) -->
+    <string name="extras_tab_media">미디어</string>
+    <string name="extras_tab_lock">잠금화면</string>
+    <string name="extras_tab_aod">AOD</string>
+    <string name="extras_tab_blur">블러</string>
+    <string name="extras_tab_more">더보기</string>
+    <string name="extras_fold_cover_screen">커버 화면 설정</string>
+    <string name="extras_fold_inner_screen">내부 화면 설정</string>
+
+    <!-- Extras: Now Bar -->
+    <string name="extras_section_diy_nowbar_labs">DIY Now Bar 및 실험실</string>
+    <string name="extras_manage_diy_cards_labs">DIY 카드 및 실험실 관리</string>
+    <string name="extras_diy_nowbar_empty_summary">탭하여 사용자 지정 Now Bar 카드 만들기</string>
+    <!-- %1$d is active count, %2$d is saved count -->
+    <string name="extras_diy_nowbar_active_summary">%1$d개 활성화됨 / %2$d개 저장됨</string>
+    <string name="extras_diy_nowbar_note">사용자 지정 카드, 셰이더 및 Now Bar 실험실 잠금 해제(스포츠, 금융, 출퇴근, Buds)를 구성합니다.</string>
+    <string name="extras_section_nowbar_stack">Now Bar 스택</string>
+    <string name="extras_keep_charging_card">충전 카드 유지</string>
+    <string name="extras_show_nowbar_on_aod">AOD에 Now Bar 표시</string>
+    <string name="extras_visible_cards">표시되는 카드 수</string>
+
+    <!-- Extras: Media & Lyrics -->
+    <string name="extras_section_album_artwork">앨범 아트워크</string>
+    <string name="extras_fullscreen_album_art">전체 화면 앨범 아트워크</string>
+    <string name="extras_live_animated_art">라이브 애니메이션 아트워크</string>
+    <string name="extras_live_animated_art_note">사용 가능한 경우 트랙별 Spotify Canvas 및 Apple Music 모션 커버를 사용합니다.</string>
+    <string name="extras_artwork_source">아트워크 소스</string>
+    <string name="extras_artwork_source_spotify_first">Spotify Canvas 우선, 다음 Apple Music</string>
+    <string name="extras_artwork_source_apple_first">Apple Music 우선, 다음 Spotify Canvas</string>
+    <string name="extras_artwork_source_spotify_only">Spotify Canvas만 사용</string>
+    <string name="extras_artwork_source_apple_only">Apple Music만 사용</string>
+    <string name="extras_spotify_cookie">Spotify Canvas 로그인</string>
+    <string name="extras_spotify_cookie_missing">Spotify는 로그인된 세션에만 Canvas 메타데이터를 반환합니다. 아래에 sp_dc 쿠키를 한 번 붙여넣으세요.</string>
+    <string name="extras_spotify_cookie_connected">로그인된 Spotify 세션에서 Canvas 메타데이터를 가져옵니다.</string>
+    <string name="extras_spotify_cookie_connected_summary">로그인됨</string>
+    <string name="extras_spotify_cookie_hint">sp_dc 쿠키 값</string>
+    <string name="extras_spotify_cookie_save">쿠키 저장</string>
+    <string name="extras_spotify_cookie_save_summary">암호화되어 이 기기에만 저장됩니다</string>
+    <string name="extras_spotify_cookie_clear">쿠키 삭제</string>
+    <string name="extras_spotify_cookie_saved">쿠키가 저장되었습니다</string>
+    <string name="extras_spotify_cookie_cleared">쿠키가 삭제되었습니다</string>
+    <string name="extras_spotify_cookie_invalid">유효한 sp_dc 쿠키 형식이 아닙니다</string>
+    <string name="extras_spotify_cookie_note">데스크톱 브라우저에서 open.spotify.com에 로그인한 후 개발자 도구에서 sp_dc 쿠키를 복사하세요. 전체 계정 세션 정보이므로 외부에 노출되지 않도록 주의하세요.</string>
+    <string name="extras_live_art_wifi_only">Wi-Fi에서만 다운로드</string>
+    <string name="extras_section_expanded_player">확장된 플레이어</string>
+    <string name="extras_hide_clock_expanded_player">확장된 플레이어에서 시계 숨기기</string>
+    <string name="extras_fade_widgets_player">플레이어를 열 때 위젯 페이드아웃</string>
+    <string name="extras_section_lyrics">가사</string>
+    <string name="extras_lockscreen_lyrics">잠금화면 가사</string>
+    <string name="extras_lockscreen_lyrics_note">확장된 미디어 플레이어에 동기화 가사 또는 일반 가사를 표시합니다.</string>
+    <string name="extras_lyrics_auto_scroll">동기화 가사 자동 스크롤</string>
+    <string name="extras_lyrics_text_size">가사 텍스트 크기</string>
+    <string name="extras_lyrics_preview">동기화 가사 미리보기</string>
+    <string name="extras_lyrics_choose_font">가사 글꼴 선택</string>
+    <string name="extras_lyrics_default_font">기본 가사 글꼴 사용</string>
+    <string name="extras_lyrics_font_weight">글꼴 굵기</string>
+    <string name="extras_lyrics_clear_cache">가사 캐시 지우기</string>
+    <!-- %1$d is track count, %2$s is formatted size like 1.2 MB -->
+    <plurals name="extras_lyrics_cache_summary">
+        <item quantity="one">캐시됨: 트랙 %1$d곡 (%2$s)</item>
+        <item quantity="other">캐시됨: 트랙 %1$d곡 (%2$s)</item>
+    </plurals>
+    <string name="extras_lyrics_clear_cache_title">가사 캐시를 지우시겠습니까?</string>
+    <!-- %1$s is formatted cache size -->
+    <string name="extras_lyrics_clear_cache_message">저장된 모든 오프라인 가사(%1$s)를 삭제할까요?</string>
+    <string name="extras_lyrics_cache_cleared_status">가사 캐시가 삭제되었습니다.</string>
+    <string name="extras_lyrics_cache_cleared_toast">가사 캐시가 삭제되었습니다</string>
+
+    <!-- Lockscreen Lyrics Overlay -->
+    <string name="lyrics_keep_screen_on">화면 켜짐 유지</string>
+    <string name="lyrics_close">가사 닫기</string>
+    <string name="lyrics_loading">가사 불러오는 중...</string>
+    <string name="lyrics_not_found">가사를 찾을 수 없습니다</string>
+    <!-- %1$s is the lyrics provider name -->
+    <string name="lyrics_synced_attribution">%1$s &#8226; 동기화 가사</string>
+    <!-- %1$s is the lyrics provider name -->
+    <string name="lyrics_plain_attribution">%1$s &#8226; 일반 가사</string>
+
+    <!-- Extras: Lock screen (Clock, stretch physics & widgets) -->
+    <string name="extras_inline_clock_seconds">시계 초 단위 인라인 표시</string>
+    <string name="extras_keep_seconds_open">초 단위 표시 유지</string>
+    <string name="extras_inline_seconds_note">디지털 시계를 탭할 때 전체 화면 초 단위 보기 대신 인라인으로 표시합니다.</string>
+    <string name="extras_section_clock_stretch">시계 늘리기</string>
+    <string name="extras_allow_more_stretch_shapes">더 많은 늘리기 모양 허용</string>
+    <string name="extras_stretch_speed">늘리기 속도 (0 = 삼성 기본값)</string>
+    <string name="extras_stretch_bounce">늘리기 탄성</string>
+    <string name="extras_stretch_physics_note">삼성의 늘리기 물리 효과를 미세 조정합니다. 다음에 시계가 다시 그려질 때 적용됩니다.</string>
+    <string name="extras_disable_widget_clicks">위젯 클릭 비활성화</string>
+    <string name="extras_disable_widget_clicks_note">잠금화면 위젯을 탭해도 앱이 열리지 않도록 방지하면서 밀어서 잠금해제 기능은 유지합니다.</string>
+    <string name="extras_remove_picture_frame_dimming">사진 액자 어둡게 하기 제거</string>
+    <string name="extras_internal_aod_widgets">내부 AOD 위젯 잠금 해제 (실험적)</string>
+    <string name="extras_internal_aod_widgets_note">잠금화면 위젯 선택기에 삼성 내장 날짜, 시간, 듀얼 시계, 배터리 및 알림 타일을 표시합니다.</string>
+    <string name="extras_all_lockscreen_widgets">모든 잠금화면 위젯 잠금 해제 (실험적)</string>
+    <string name="extras_all_lockscreen_widgets_note">컬러 홈 화면 위젯 및 서드파티 위젯을 포함하여 설치된 모든 삼성 및 Android 위젯을 잠금화면 위젯 선택기에 표시합니다. 더 큰 크기는 사용자 지정 그리드를 사용하세요.</string>
+
+    <!-- Extras: Always On Display & StandBy Nightstand -->
+    <string name="extras_section_aod">Always On Display</string>
+    <string name="extras_keep_clock_stretched_aod">AOD에서도 시계 늘리기 유지</string>
+    <string name="extras_aod_erase_unlock">모든 피사체에 피사체 전용 AOD 적용</string>
+    <string name="extras_aod_erase_unlock_note">삼성에서 거부하는 피사체 누끼를 유지하여 설정 &gt; AOD &gt; 배경 지우기가 작동하도록 합니다. 활성화 후 배경화면을 다시 적용하세요.</string>
+    <string name="extras_aod_fullscreen_unlock">이 기기에서 전체 화면 AOD 활성화</string>
+    <string name="extras_aod_fullscreen_unlock_note">SystemUI, AOD 및 배경화면에 전체 화면 AOD 지원을 알립니다. 적용하려면 SystemUI를 다시 시작하거나 재부팅하세요.</string>
+    <string name="extras_aod_auto_unlock">자동 AOD 옵션 잠금 해제</string>
+    <string name="extras_aod_auto_unlock_note">설정 &gt; AOD &gt; 표시 방식 &gt; 자동 옵션을 숨기는 기기 제한을 해제합니다. 적용하려면 AOD/SystemUI를 다시 시작하거나 재부팅하세요.</string>
+    <string name="extras_section_standby">스탠바이 탁상시계</string>
+    <string name="extras_low_light_clock">저조도 침대 옆 시계</string>
+    <string name="extras_standby_color_theme">색상 테마</string>
+    <string name="extras_standby_clock_style">시계 스타일</string>
+    <string name="extras_standby_burn_in_drift">OLED 번인 방지 이동</string>
+    <string name="extras_standby_clock_brightness">시계 밝기</string>
+    <string name="extras_standby_darkness_threshold">어두움 감지 임계값</string>
+    <string name="extras_standby_preview_now">침대 옆 시계 지금 미리보기</string>
+    <string name="extras_standby_preview_now_summary">스타일이 적용된 스탠바이 시계를 즉시 실행합니다 (화면을 탭하면 종료)</string>
+    <string name="extras_standby_screen_saver_settings">화면 보호기 설정 열기</string>
+    <string name="extras_standby_screen_saver_settings_summary">충전 중에 활성화하려면 '없음' 이외의 화면 보호기를 선택하세요</string>
+    <string name="extras_standby_note">어두운 방에서 충전할 때 SystemUI의 숨겨진 저조도 화면 보호기를 스탠바이 탁상시계 스타일로 변경합니다.</string>
+    <string name="standby_theme_red">스탠바이 레드</string>
+    <string name="standby_theme_amber">웜 앰버</string>
+    <string name="standby_theme_blue">문라이트 블루</string>
+    <string name="standby_theme_emerald">에메랄드</string>
+    <string name="standby_theme_white">소프트 화이트</string>
+    <string name="standby_font_bold">스탠바이 볼드</string>
+    <string name="standby_font_thin">미니멀 씬</string>
+    <string name="standby_font_serif">에디토리얼 세리프</string>
+    <string name="standby_font_mono">레트로 모노</string>
+
+    <!-- Extras: Blur -->
+    <string name="extras_blur_disclaimer">기존 블러를 커스터마이징합니다. 시스템 블러 제한 사항은 여전히 적용됩니다.</string>
+    <string name="extras_blur_keep_swipe_unlock">밀어서 잠금해제하는 동안 블러 유지</string>
+    <string name="extras_blur_customize_clock">시계 블러 사용자 지정</string>
+    <string name="extras_blur_customize_widgets">위젯 블러 사용자 지정</string>
+    <string name="extras_blur_customize_now_bar">Now Bar 블러 사용자 지정</string>
+    <string name="extras_blur_unavailable">블러를 사용할 수 없거나 시스템에서 비활성화되었습니다.</string>
+    <string name="extras_blur_neutral_colors">중립 블러 색상</string>
+    <string name="extras_blur_shorter_return_delay">더 짧은 블러 복귀 지연 시간</string>
+    <string name="extras_blur_keep_with_lockstar">LockStar 사용 시 시계 블러 유지</string>
+    <string name="extras_blur_keep_clock_aod">AOD에서 시계 블러 유지</string>
+    <string name="extras_blur_applies_wallpaper_aod">AOD에 배경화면이 표시될 때 적용됩니다.</string>
+    <string name="extras_blur_glass_colored_pills">컬러 알약형 바에 글래스 배경 적용</string>
+    <string name="extras_blur_behind_camera_widget">카메라 위젯 뒤에 블러 적용</string>
+    <string name="extras_section_widgets_on_aod">AOD 위젯</string>
+    <string name="extras_widgets_aod_apply_note">적용한 후 배경화면이 표시된 상태로 AOD에 진입하여 변경 사항을 확인하세요.</string>
+    <string name="extras_keep_widget_blur_colors_aod">AOD에서 위젯 블러 색상 유지</string>
+    <string name="extras_customize_aod_widget_blur">AOD 위젯 블러 사용자 지정</string>
+    <string name="extras_section_lockscreen_notifications">잠금화면 알림</string>
+    <string name="extras_blur_colorized_cards">색상이 지정된 카드 뒤에 블러 적용</string>
+    <string name="extras_blur_custom_cards">사용자 지정 카드 뒤에 블러 적용</string>
+    <string name="extras_blur_radius">반경</string>
+    <string name="extras_blur_saturation">채도 조절</string>
+    <string name="extras_blur_tone_curve">톤 커브 조절</string>
+    <string name="extras_blur_brightness">밝기 조절</string>
+    <string name="extras_blur_tint_window_only">색조(Tint)는 창 블러가 필요합니다. 여기서는 반경과 채도만 사용할 수 있습니다.</string>
+    <string name="extras_blur_tint">색조</string>
+    <string name="extras_blur_tint_dark">어둡게</string>
+    <string name="extras_blur_tint_light">밝게</string>
+    <string name="extras_blur_tint_aod_note">삼성의 밝기 사전 설정을 대체합니다. 불투명도는 배경화면 블러 위의 색조 강도를 조절합니다.</string>
+    <string name="extras_blur_tint_clock_note">색조는 잠금화면의 창 블러에 적용됩니다.</string>
+    <string name="extras_blur_tint_opacity">색조 불투명도</string>
+
+    <!-- Extras: Updates & Reset -->
+    <string name="extras_section_updates">업데이트</string>
+    <string name="extras_prerelease_updates">사전 릴리스(Pre-release) 업데이트</string>
+    <string name="extras_prerelease_note">개발자 사전 릴리스 빌드 및 최신 안정화 릴리스를 받습니다. 개발 빌드에서는 기본적으로 켜져 있습니다.</string>
+    <!-- %1$s is the installed version name, %2$s is the prerelease note -->
+    <string name="extras_prerelease_note_installed">설치됨: %1$s. %2$s</string>
+    <string name="extras_check_for_updates">업데이트 확인</string>
+    <string name="extras_reopen_editor_updates">업데이트를 확인하려면 편집기를 다시 여세요</string>
+    <string name="extras_reset_settings">추가 기능 설정 초기화</string>
+    <string name="extras_reset_settings_summary">모든 추가 기능 옵션을 기본값으로 복원합니다</string>
+    <string name="extras_reset_dialog_title">추가 기능 설정을 초기화하시겠습니까?</string>
+    <string name="extras_reset_dialog_message">이 화면의 모든 추가 기능 옵션을 기본값으로 복원할까요?</string>
+
+    <!-- Updater Dialogs & Download Activity -->
+    <string name="dev_notice_title">Dressroom Advanced 개발 빌드</string>
+    <!-- %1$s is the installed version name -->
+    <string name="dev_notice_message">현재 dev 브랜치의 자동 빌드 버전인 %1$s을(를) 실행 중입니다.\n\n개발 빌드에는 미완성 기능이 포함되어 있어 언제든 오작동할 수 있으며 별도의 지원이 제공되지 않습니다. 일상적인 사용을 위한 빌드를 원하시면 고급 &gt; 추가 기능 &gt; 업데이트에서 사전 릴리스 업데이트를 끄거나 GitHub에서 안정화(Stable) 릴리스를 설치하세요.</string>
+    <string name="dev_notice_button_ack">이해했습니다</string>
+    <string name="dev_notice_button_mute">다시 표시 안 함</string>
+    <string name="dev_notice_message_joke">어이 친구, 이거 개발 빌드라 우리 마음대로 SystemUI 지워버릴 수도 있음 ㅋㅋ</string>
+    <string name="update_already_checking">이미 업데이트를 확인 중입니다</string>
+    <string name="update_up_to_date">최신 버전입니다</string>
+    <!-- %1$s is the installed version -->
+    <string name="update_up_to_date_version">최신 버전입니다 (%1$s)</string>
+    <string name="update_check_failed">업데이트를 확인할 수 없습니다</string>
+    <string name="update_dialog_title_both">Dressroom Advanced 업데이트</string>
+    <!-- %1$s is stable version, %2$s is pre-release version, %3$s is installed version -->
+    <string name="update_dialog_message_both">안정화 릴리스(%1$s)와 사전 릴리스(%2$s)를 모두 사용할 수 있습니다.\n설치된 버전: %3$s\n\n설치할 버전을 선택하세요:</string>
+    <!-- %1$s is pre-release version -->
+    <string name="update_button_prerelease">사전 릴리스 (%1$s)</string>
+    <!-- %1$s is stable version -->
+    <string name="update_button_stable">안정화 버전 (%1$s)</string>
+    <string name="update_dialog_title_prerelease">Dressroom Advanced 사전 릴리스</string>
+    <!-- %1$s is pre-release version, %2$s is installed version -->
+    <string name="update_dialog_message_prerelease">사전 릴리스 %1$s 버전을 사용할 수 있습니다. 설치된 버전: %2$s. 다운로드하여 설치하시겠습니까?</string>
+    <string name="update_dialog_title_stable">Dressroom Advanced 업데이트</string>
+    <!-- %1$s is new version, %2$s is installed version -->
+    <string name="update_dialog_message_stable">%1$s 버전을 사용할 수 있습니다. 설치된 버전: %2$s. 다운로드하여 설치하시겠습니까?</string>
+    <string name="update_button_update">업데이트</string>
+    <string name="update_open_updater_failed">업데이터를 열 수 없습니다</string>
+    <string name="update_downloading_title">업데이트 다운로드 중</string>
+    <string name="update_installing_title">업데이트 설치 중</string>
+    <string name="update_checking_root">루트 권한 확인 중...</string>
+    <string name="update_installing_root">루트 권한으로 설치 중...</string>
+    <string name="update_file_unavailable">다운로드한 업데이트 파일을 더 이상 사용할 수 없습니다</string>
+    <string name="update_installer_open_failed">Android 패키지 설치 프로그램을 열 수 없습니다</string>
+    <string name="update_allow_install_permission">Dressroom Advanced의 업데이트 설치 권한을 허용한 후 다시 시도하세요.</string>
+    <string name="update_failed_title">업데이트 실패</string>
+    <string name="update_failed_generic">업데이트를 다운로드할 수 없습니다. 나중에 다시 시도해 주세요.</string>
+    <string name="update_error_expired">이 업데이트 요청이 만료되었습니다. 다시 확인하려면 편집기를 다시 여세요.</string>
+    <string name="update_error_check_failed">릴리스 확인 실패</string>
+    <string name="update_error_response_too_large">릴리스 응답 크기가 너무 큽니다</string>
+    <string name="update_error_multiple_apks">릴리스에 두 개 이상의 APK가 포함되어 있습니다</string>
+    <string name="update_error_cancelled">다운로드 취소됨</string>
+    <string name="update_error_no_apk">사용 가능한 업데이트 APK가 없습니다</string>
+    <string name="update_error_create_folder">업데이트 폴더를 생성할 수 없습니다</string>
+    <string name="update_error_download_failed">업데이트 다운로드 실패</string>
+    <string name="update_error_timed_out">다운로드 시간 초과</string>
+    <string name="update_error_size_mismatch">업데이트 파일 크기 불일치</string>
+    <string name="update_error_incomplete">업데이트 다운로드가 완료되지 않았습니다</string>
+    <string name="update_error_checksum_mismatch">업데이트 체크섬 불일치</string>
+    <string name="update_error_not_newer">다운로드한 APK가 최신 Dressroom Advanced 릴리스가 아닙니다</string>
+    <string name="update_error_different_key">업데이트가 다른 키로 서명되었습니다</string>
+    <string name="update_error_missing_signature">업데이트 서명이 누락되었습니다</string>
+    <string name="update_error_untrusted_url">신뢰할 수 없는 업데이트 URL입니다</string>
+    <string name="update_error_missing_redirect">업데이트 리디렉션이 누락되었습니다</string>
+    <string name="update_error_too_many_redirects">업데이트 리디렉션 횟수가 너무 많습니다</string>
+
+    <!-- DIY Now Bar Studio: Tabs & Manager -->
+    <string name="nowbar_navigate_up">위로 이동</string>
+    <string name="nowbar_add_card">카드 추가</string>
+    <string name="nowbar_tab_cards">카드</string>
+    <string name="nowbar_tab_stack_order">스택 순서</string>
+    <string name="nowbar_tab_labs">실험실</string>
+    <string name="nowbar_choose_template">템플릿 선택</string>
+    <string name="nowbar_empty_footer">카드는 잠금화면 및 Always On Display Now Bar 스택에 즉시 표시됩니다.</string>
+    <string name="nowbar_cards_zero">카드 0개</string>
+    <!-- %1$d is active count, %2$d is total count -->
+    <string name="nowbar_cards_count_header">%1$d개 활성 &#183; 총 %2$d개</string>
+    <string name="nowbar_cards_footer">카드를 탭하여 커스터마이징하세요. 스위치를 전환하면 SystemUI를 다시 시작하지 않고도 잠금화면 및 AOD에 실시간으로 동기화됩니다.</string>
+    <string name="nowbar_card_options">카드 옵션</string>
+    <string name="nowbar_menu_move_up">위로 이동</string>
+    <string name="nowbar_menu_move_down">아래로 이동</string>
+    <string name="nowbar_menu_duplicate">복제</string>
+    <!-- %1$s is the original card title -->
+    <string name="nowbar_card_copy_title">%1$s 사본</string>
+    <string name="nowbar_new_card_dialog_title">새 Now Bar 카드</string>
+    <!-- %1$s is the card title -->
+    <string name="nowbar_delete_card_title">\"%1$s\" 카드를 삭제하시겠습니까?</string>
+    <string name="nowbar_delete_card_message">잠금화면 및 AOD Now Bar에서 이 카드가 제거됩니다.</string>
+    <string name="nowbar_delete_card">카드 삭제</string>
+    <string name="nowbar_new_card_title">새 카드</string>
+    <string name="nowbar_edit_card_title">카드 편집</string>
+    <string name="nowbar_save_cards_failed">DIY Now Bar 카드를 저장할 수 없습니다</string>
+    <string name="nowbar_saved_toast">Now Bar에 저장됨</string>
+
+    <!-- DIY Now Bar Studio: Stack Order -->
+    <string name="nowbar_stack_priority">스택 우선순위</string>
+    <string name="nowbar_stack_state_active">활성</string>
+    <string name="nowbar_stack_state_default">기본값</string>
+    <string name="nowbar_custom_stack_order">사용자 지정 스택 순서</string>
+    <string name="nowbar_custom_stack_order_summary">맨 위에 유지할 Now Bar 카드를 선택합니다</string>
+    <string name="nowbar_reset_top_screen_off">화면이 꺼지면 맨 위로 초기화</string>
+    <string name="nowbar_reset_top_screen_off_summary">화면이 켜져 있는 동안은 스와이프 위치를 유지하고, AOD 진입 시 순서를 복원합니다</string>
+    <string name="nowbar_drag_pills_header">드래그하여 순서 변경</string>
+    <!-- %1$d is the number of live pills currently on the Now Bar -->
+    <string name="nowbar_stack_live_trailing">현재 %1$d개 활성 &#183; 맨 위 = 맨 앞</string>
+    <string name="nowbar_stack_default_trailing">맨 위 = 맨 앞 카드</string>
+    <string name="nowbar_stack_footer">손잡이를 드래그하거나 카드를 길게 눌러 순서를 변경하세요. 현재 Now Bar에 표시된 미디어, 방해 금지, 모드, 충전, 앱 및 DIY 카드가 실시간으로 감지됩니다.</string>
+    <string name="nowbar_reset_stack_button">삼성 기본값으로 초기화</string>
+    <string name="nowbar_reset_stack_toast">기본 Now Bar 스택 순서로 복원되었습니다</string>
+    <string name="nowbar_save_stack_failed">Now Bar 스택 순서를 저장할 수 없습니다</string>
+    <string name="nowbar_drag_to_reorder">드래그하여 순서 변경</string>
+    <!-- %1$s is the card subtitle -->
+    <string name="nowbar_on_nowbar_detail">Now Bar에 표시 중 &#183; %1$s</string>
+    <string name="nowbar_currently_on_nowbar">현재 Now Bar에 표시됨</string>
+    <!-- %1$s is the DIY card type name -->
+    <string name="nowbar_diy_card_type">DIY %1$s 카드</string>
+    <string name="nowbar_applies_when_active">활성화 시 적용됨</string>
+    <string name="nowbar_slot_diy_card">DIY 카드</string>
+    <string name="nowbar_slot_media">미디어 플레이어</string>
+    <string name="nowbar_slot_call">통화 중</string>
+    <string name="nowbar_slot_dnd">방해 금지</string>
+    <string name="nowbar_slot_flashlight">손전등</string>
+    <string name="nowbar_slot_modes">모드 및 루틴</string>
+    <string name="nowbar_slot_brief">Now Brief</string>
+    <string name="nowbar_slot_native_battery">네이티브 배터리</string>
+    <string name="nowbar_slot_contact_info">연락처 정보</string>
+    <string name="nowbar_slot_charging">충전 중</string>
+    <string name="nowbar_slot_sports">실시간 스포츠</string>
+    <string name="nowbar_slot_finance">금융</string>
+    <string name="nowbar_slot_commute">출퇴근</string>
+    <string name="nowbar_slot_clock_timer">시계 / 타이머</string>
+    <string name="nowbar_slot_voice_recorder">음성 녹음</string>
+    <string name="nowbar_slot_live_card">실시간 카드</string>
+
+    <!-- DIY Now Bar Studio: Labs -->
+    <string name="nowbar_save_labs_failed">Now Bar 실험실 설정을 저장할 수 없습니다</string>
+    <string name="nowbar_labs_section_native">숨겨진 네이티브 삼성 카드</string>
+    <string name="nowbar_labs_one_ui_9">One UI 9</string>
+    <string name="nowbar_labs_native_battery">네이티브 배터리 카드</string>
+    <string name="nowbar_labs_native_battery_summary">삼성의 폐기된 상시 표시 배터리 알약형 바 및 확장형 바를 부활시킵니다</string>
+    <string name="nowbar_labs_battery_unplugged">충전기 분리 시에도 배터리 카드 표시</string>
+    <string name="nowbar_labs_battery_unplugged_summary">충전기를 분리해도 네이티브 배터리 카드를 고정된 상태로 유지합니다</string>
+    <string name="nowbar_labs_contact_card">잠금화면 연락처 정보 카드</string>
+    <string name="nowbar_labs_contact_card_summary">Now Bar에 삼성 내장 소유자 연락처 정보 카드를 표시합니다</string>
+    <string name="nowbar_labs_google_finance">Google 금융 잠금 해제</string>
+    <string name="nowbar_labs_google_finance_summary">삼성 Now Bar 설정 및 실시간 스택의 기능 제한을 우회합니다</string>
+    <string name="nowbar_labs_google_commute">Google 출퇴근 잠금 해제</string>
+    <string name="nowbar_labs_google_commute_summary">Google 지도 출퇴근 경로에 대한 SCPM 정책 및 AI 버전 확인을 우회합니다</string>
+    <string name="nowbar_labs_google_sports">Google 스포츠 잠금 해제</string>
+    <string name="nowbar_labs_google_sports_summary">Now Bar 내 Google 스포츠의 지역, MDM 및 검색 엔진 제한을 우회합니다</string>
+    <string name="nowbar_labs_naver_sports">네이버 스포츠 잠금 해제</string>
+    <string name="nowbar_labs_naver_sports_summary">네이버 스포츠의 지역 및 프로바이더 제한을 우회합니다 (네이버 앱 필요)</string>
+    <string name="nowbar_labs_gemini_commute">Gemini Space 출퇴근 요약</string>
+    <string name="nowbar_labs_gemini_commute_summary">삼성의 gemini_space_commute_recap 스위치를 켭니다</string>
+    <string name="nowbar_labs_buds_music">음악 카드에 Galaxy Buds 표시</string>
+    <string name="nowbar_labs_buds_music_summary">Now Bar 플레이어용 삼성의 buds_enable 스위치를 켭니다</string>
+    <string name="nowbar_labs_section_global_shader">전역 네이티브 GPU 셰이더</string>
+    <string name="nowbar_labs_all_cards">모든 카드</string>
+    <string name="nowbar_labs_shader_non_diy">비 DIY 카드에 셰이더 적용</string>
+    <string name="nowbar_labs_global_shader_title">전역 Now Bar 셰이더</string>
+    <string name="nowbar_labs_shader_off">끔 (삼성 기본값)</string>
+    <string name="nowbar_labs_shader_ai_presence_sweep">AI Presence (스네이크 스윕)</string>
+    <string name="nowbar_labs_section_studio">스튜디오 통합</string>
+    <string name="nowbar_labs_long_press_studio">길게 눌러 설정 시 스튜디오 열기</string>
+    <string name="nowbar_labs_long_press_studio_summary">DIY 카드를 길게 누른 후 설정을 탭하면 해당 카드 편집기로 바로 이동합니다</string>
+    <string name="nowbar_labs_section_root">루트 확장 기능</string>
+    <string name="nowbar_labs_root_enable">루트(su) 확장 기능 활성화</string>
+    <string name="nowbar_labs_root_enable_summary">su를 통해 CPU, GPU, SoC 온도, 배터리 수명, 루트 빠른 토글 및 셸 명령어를 사용합니다</string>
+    <string name="nowbar_labs_root_checking">루트(su) 권한 확인 중...</string>
+    <string name="nowbar_labs_root_active_summary">루트(su) 권한이 확인되었습니다. 영구 셸 및 하드웨어 제어가 활성화되었습니다.</string>
+    <string name="nowbar_labs_root_unavailable_summary">루트(su)를 사용할 수 없거나 거부되었습니다. 루트 전용 기능은 비활성화됩니다.</string>
+    <string name="nowbar_root_active_badge">활성</string>
+    <string name="nowbar_root_recheck">루트(su) 권한 다시 확인</string>
+    <string name="nowbar_root_recheck_summary">Magisk 또는 KernelSU에서 루트 권한을 허용한 후 su 인증을 다시 시도합니다</string>
+    <string name="nowbar_root_enable_hint">이 옵션을 잠금 해제하려면 실험실에서 루트 확장 기능을 활성화하세요</string>
+    <string name="nowbar_root_unavailable_hint">이 기기에서는 루트(su)를 사용할 수 없습니다</string>
+    <string name="nowbar_root_required_summary">루트 확장 기능(su) 필요</string>
+    <string name="nowbar_labs_footer">네이티브 배터리, 연락처 정보 및 GPU 셰이더 재정의는 잠금화면과 AOD에 실시간으로 동기화됩니다. 금융 또는 출퇴근을 전환한 후에는 삼성 Now Bar 설정을 다시 여세요.</string>
+
+    <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
+    <string name="nowbar_type_custom">사용자 지정</string>
+    <string name="nowbar_type_timer">타이머</string>
+    <string name="nowbar_type_goal">목표</string>
+    <string name="nowbar_type_stats">상태 통계</string>
+    <string name="nowbar_type_launcher">런처</string>
+    <string name="nowbar_type_checklist">체크리스트</string>
+    <string name="nowbar_type_controls">제어</string>
+    <string name="nowbar_type_notifications">알림</string>
+    <string name="nowbar_template_summary_custom">아이콘, 텍스트, 메모 및 선택적 진행률 표시줄</string>
+    <string name="nowbar_template_summary_timer">실시간으로 흐르는 D-Day 카운트다운 또는 스톱워치</string>
+    <string name="nowbar_template_summary_goal">잠금화면 +단계 버튼이 있는 일일 목표 카운터</string>
+    <string name="nowbar_template_summary_stats">실시간 배터리, 메모리, 저장공간, 네트워크 및 스파크라인 그래프</string>
+    <string name="nowbar_template_summary_launcher">최대 4개의 앱 바로가기, URL 및 손전등 토글</string>
+    <string name="nowbar_template_summary_checklist">잠금화면에서 최대 6개의 할 일을 직접 체크</string>
+    <string name="nowbar_template_summary_controls">실시간 밝기 및 음량 슬라이더와 빠른 토글</string>
+    <string name="nowbar_template_summary_notifications">진행률, 타이머, 사용자 지정 뷰 및 작업이 포함된 실시간 알림 허브</string>
+
+    <string name="nowbar_effect_clean_glass">클린 글래스</string>
+    <string name="nowbar_effect_radial_glow">방사형 글로우</string>
+    <string name="nowbar_effect_ai_presence">AI Presence (스네이크)</string>
+    <string name="nowbar_effect_outer_glow">외부 글로우 링</string>
+    <string name="nowbar_effect_gradient_fill">그라데이션 채우기</string>
+    <string name="nowbar_effect_ai_border">AI 테두리 이동</string>
+    <string name="nowbar_effect_guiding_light">가이딩 라이트</string>
+    <string name="nowbar_effect_summary_clean_glass">미니멀한 반투명 유리 질감 표면</string>
+    <string name="nowbar_effect_summary_radial_glow">아이콘 뒤의 네이티브 삼성 방사형 강조 글로우</string>
+    <string name="nowbar_effect_summary_ai_presence">네이티브 삼성 AIPresenceView 메타볼 스네이크 스윕</string>
+    <string name="nowbar_effect_summary_outer_glow">네이티브 삼성 OuterGlowView 이중 패스 AGSL 후광</string>
+    <string name="nowbar_effect_summary_gradient_fill">카드 전체에 퍼지는 네이티브 선형 그라데이션 효과</string>
+    <string name="nowbar_effect_summary_ai_border">알약형 바 테두리를 따라 움직이는 삼성 컬러 테두리</string>
+    <string name="nowbar_effect_summary_guiding_light">삼성의 부드러운 애니메이션 테두리 조명</string>
+
+    <string name="nowbar_preset_galaxy_ai">Galaxy AI</string>
+    <string name="nowbar_preset_cyber_neon">사이버 네온</string>
+    <string name="nowbar_preset_sunset">선셋</string>
+    <string name="nowbar_preset_aurora">오로라</string>
+    <string name="nowbar_preset_emerald">에메랄드</string>
+    <string name="nowbar_preset_rose_gold">로즈 골드</string>
+
+    <!-- DIY Now Bar Studio: Card Editor -->
+    <string name="nowbar_editor_tab_content">콘텐츠</string>
+    <string name="nowbar_editor_tab_icon">아이콘</string>
+    <string name="nowbar_editor_tab_effects">효과</string>
+    <string name="nowbar_editor_tab_actions">동작</string>
+    <!-- %1$s is the card type name such as Custom, Timer, Goal -->
+    <string name="nowbar_editor_type_details">%1$s 세부 정보</string>
+    <string name="nowbar_field_title">제목</string>
+    <string name="nowbar_field_title_hint">카드 제목</string>
+    <string name="nowbar_field_subtitle">부제목</string>
+    <string name="nowbar_field_subtitle_collapsed_hint">축소된 알약형 바의 두 번째 줄</string>
+    <string name="nowbar_field_subtitle_expanded_hint">확장된 헤더에 표시됨</string>
+    <string name="nowbar_field_subtitle_stats_hint">실시간 원격 측정 (또는 {bat}, {temp}, {ram}... 사용)</string>
+    <string name="nowbar_field_subtitle_launcher_hint">예: 탭하여 확장</string>
+    <string name="nowbar_field_secondary_icon">부제목 미니 아이콘</string>
+    <string name="nowbar_field_expanded_note">확장 메모</string>
+    <string name="nowbar_field_expanded_note_hint">확장 시 표시되는 선택적 여러 줄 텍스트</string>
+    <string name="nowbar_field_show_progress">진행률 표시줄 보이기</string>
+    <string name="nowbar_field_show_progress_summary">확장 시 진행률 표시줄을 표시합니다</string>
+    <string name="nowbar_field_progress_label">진행률 레이블</string>
+    <string name="nowbar_field_progress_label_hint">예: 독서 진행률</string>
+    <string name="nowbar_field_current">현재 값</string>
+    <string name="nowbar_field_target">목표 값</string>
+    <string name="nowbar_timer_countdown">카운트다운</string>
+    <string name="nowbar_timer_stopwatch">스톱워치</string>
+    <string name="nowbar_timer_big_clock">큰 기본 줄 시계</string>
+    <string name="nowbar_timer_big_clock_summary">알약형 바의 굵은 기본 줄에 실시간으로 흐르는 크로노미터를 배치합니다</string>
+    <string name="nowbar_timer_target_date">목표 날짜</string>
+    <string name="nowbar_timer_target_time">목표 시간</string>
+    <string name="nowbar_goal_unit">단위</string>
+    <string name="nowbar_goal_unit_hint">예: 잔, 페이지, 회, km</string>
+    <string name="nowbar_goal_step_size">증감 단위 (+ / -)</string>
+    <string name="nowbar_stats_custom_pill_text">사용자 지정 알약형 바 텍스트 (선택 사항)</string>
+    <string name="nowbar_stats_custom_pill_text_hint">비워두면 기본 측정항목 표시, 또는 예: {bat} &#183; {temp} &#183; {ram}</string>
+    <string name="nowbar_stats_refresh_interval">실시간 새로고침 간격</string>
+    <string name="nowbar_stats_sparkline">실시간 스파크라인 그래프</string>
+    <string name="nowbar_stats_sparkline_summary">확장된 카드 내부에 실시간 캔버스 원격 측정 차트를 렌더링합니다</string>
+    <string name="nowbar_stats_collapsed_metric">축소된 알약형 바 측정항목</string>
+    <string name="nowbar_stats_custom_text_active">사용자 지정 텍스트 활성화됨</string>
+    <string name="nowbar_stats_keep_one_metric">최소 하나의 측정항목을 활성화해야 합니다</string>
+    <string name="nowbar_stats_metrics_header">통계 그리드 타일</string>
+    <string name="nowbar_controls_toggles_header">빠른 토글 버튼</string>
+    <string name="nowbar_controls_max_six">최대 6개의 토글 버튼을 선택할 수 있습니다</string>
+    <string name="nowbar_controls_keep_one">최소 하나의 토글 버튼을 활성화해야 합니다</string>
+    <string name="nowbar_control_wifi">Wi-Fi</string>
+    <string name="nowbar_control_data">데이터</string>
+    <string name="nowbar_control_bluetooth">블루투스</string>
+    <string name="nowbar_control_power_saver">절전 모드</string>
+    <string name="nowbar_control_refresh_rate">주사율 Hz</string>
+    <string name="nowbar_control_hz_120">120 Hz</string>
+    <string name="nowbar_control_hz_60">60 Hz</string>
+    <string name="nowbar_control_trim_ram">RAM 정리</string>
+    <string name="nowbar_controls_auto_brightness">자동 밝기</string>
+    <string name="nowbar_control_trimmed">정리됨</string>
+    <!-- %1$d is 1-based shortcut slot number -->
+    <string name="nowbar_shortcut_slot">바로가기 %1$d</string>
+    <string name="nowbar_shortcut_not_set">설정 안 됨</string>
+    <string name="nowbar_shortcut_open_app">설치된 앱 열기</string>
+    <string name="nowbar_shortcut_flashlight_no_unlock">손전등 전환 (잠금해제 불필요)</string>
+    <string name="nowbar_shortcut_open_url">URL 열기</string>
+    <string name="nowbar_shortcut_open_studio">DIY 스튜디오 열기</string>
+    <string name="nowbar_shortcut_clear">바로가기 지우기</string>
+    <!-- %1$d is 1-based task index -->
+    <string name="nowbar_checklist_task_hint">할 일 %1$d</string>
+    <string name="nowbar_checklist_remove_item">항목 제거</string>
+    <string name="nowbar_checklist_add_task">+ 할 일 추가</string>
+    <!-- %1$d is current item count, %2$d is max items -->
+    <string name="nowbar_checklist_count_of">%1$d / %2$d</string>
+    <string name="nowbar_checklist_new_task">새 할 일</string>
+    <string name="nowbar_controls_subtitle_label">축소된 부제목 (선택 사항)</string>
+    <string name="nowbar_controls_subtitle_hint">비워두면 실시간 밝기 및 음량 표시</string>
+    <string name="nowbar_controls_expanded_live_view">확장된 실시간 보기</string>
+    <string name="nowbar_controls_expanded_live_view_summary">대화형 밝기 및 미디어 슬라이더 + 손전등, 벨소리 및 자동 밝기 토글</string>
+
+    <!-- DIY Now Bar Studio: Icon, Effects, Actions & Pickers -->
+    <string name="nowbar_icon_source_symbol">심볼</string>
+    <string name="nowbar_icon_source_emoji">이모지</string>
+    <string name="nowbar_icon_source_app">앱</string>
+    <string name="nowbar_icon_source_photo">사진</string>
+    <string name="nowbar_icon_none_selected">선택 안 됨</string>
+    <string name="nowbar_icon_installed_app">설치된 앱</string>
+    <string name="nowbar_icon_photo_active">사용자 지정 사진 활성화됨</string>
+    <string name="nowbar_icon_photo_pick">탭하여 이미지 선택</string>
+    <string name="nowbar_icon_photo_title">사진 아이콘</string>
+    <string name="nowbar_icon_shape_accent">모양 및 강조 색상</string>
+    <string name="nowbar_icon_shape_squircle">스쿼클</string>
+    <string name="nowbar_icon_shape_circle">원형</string>
+    <string name="nowbar_icon_emoji_label">이모지 또는 짧은 모노그램</string>
+    <string name="nowbar_icon_emoji_hint">원하는 이모지 입력</string>
+    <string name="nowbar_icon_photo_picker_failed">사진 선택기를 열 수 없습니다</string>
+    <!-- %1$s is the error detail -->
+    <string name="nowbar_icon_photo_import_failed">사진을 가져올 수 없음: %1$s</string>
+    <string name="nowbar_shader_presets">셰이더 프리셋</string>
+    <string name="nowbar_shader_primary_color">기본 셰이더 색상</string>
+    <string name="nowbar_shader_secondary_color">보조 셰이더 색상</string>
+    <string name="nowbar_action_auto_smart">자동 (스마트)</string>
+    <string name="nowbar_action_open_app">앱 열기</string>
+    <string name="nowbar_action_open_url">URL 열기</string>
+    <string name="nowbar_action_toggle_flashlight">손전등 전환</string>
+    <string name="nowbar_action_open_editor">편집기 열기</string>
+    <string name="nowbar_action_root_shell">루트 명령어 실행 (루트)</string>
+    <string name="nowbar_action_toggle_wifi">Wi-Fi 전환 (루트)</string>
+    <string name="nowbar_action_toggle_data">모바일 데이터 전환 (루트)</string>
+    <string name="nowbar_action_toggle_bt">블루투스 전환 (루트)</string>
+    <string name="nowbar_action_toggle_power_saver">절전 모드 전환 (루트)</string>
+    <string name="nowbar_action_toggle_refresh_rate">120Hz / 60Hz 전환 (루트)</string>
+    <string name="nowbar_short_shell">명령어</string>
+    <string name="nowbar_target_shell">루트 셸 명령어</string>
+    <string name="nowbar_shell_command_title">루트 셸 명령어</string>
+    <string name="nowbar_shell_command_hint">예: input keyevent 26</string>
+    <string name="nowbar_action_collapsed_quick_button">축소 상태 빠른 버튼</string>
+    <string name="nowbar_action_expanded_tap">확장된 카드 탭 동작</string>
+    <string name="nowbar_behavior_section">동작 방식</string>
+    <string name="nowbar_behavior_expandable">확장 가능한 카드</string>
+    <string name="nowbar_behavior_expandable_summary">Now Bar 알약형 바를 탭하여 확장된 카드를 열 수 있도록 허용합니다</string>
+    <string name="nowbar_behavior_fullscreen">전체 화면 확장 카드</string>
+    <string name="nowbar_behavior_fullscreen_summary">확장 시 전체 화면 대화형 잠금화면 오버레이를 엽니다</string>
+    <string name="nowbar_behavior_skip_bouncer">잠금화면 인증 화면 건너뛰기</string>
+    <string name="nowbar_behavior_skip_bouncer_summary">잠금해제를 요청하지 않고 카드 탭 및 빠른 동작을 즉시 실행합니다</string>
+    <string name="nowbar_behavior_hide_sensitive">잠금화면에서 민감한 내용 숨기기</string>
+    <string name="nowbar_behavior_hide_sensitive_summary">삼성 잠금화면 개인정보 보호 설정을 따릅니다</string>
+    <string name="nowbar_select_app">앱 선택</string>
+    <string name="nowbar_target_app">대상 앱</string>
+    <string name="nowbar_target_url">대상 URL</string>
+    <string name="nowbar_hex_color_error">#3B82F6과 같은 6자리 16진수 색상 코드를 입력하세요</string>
+    <string name="nowbar_enter_url_title">URL 입력</string>
+    <string name="nowbar_loading_apps">앱 불러오는 중...</string>
+    <string name="nowbar_search_apps_hint">앱 검색</string>
+    <string name="nowbar_choose_app_title">앱 선택</string>
+
+    <!-- DIY Now Bar: Live Views, Preview, Fullscreen Card & Publisher -->
+    <string name="nowbar_edit_in_studio">스튜디오에서 편집</string>
+    <string name="nowbar_timer_completed">완료됨</string>
+    <string name="nowbar_timer_elapsed">경과됨</string>
+    <string name="nowbar_timer_running">실행 중</string>
+    <string name="nowbar_timer_stopwatch_running">스톱워치 실행 중</string>
+    <string name="nowbar_timer_stopwatch_paused">스톱워치 일시정지됨</string>
+    <string name="nowbar_badge_paused">일시정지</string>
+    <string name="nowbar_badge_done">완료</string>
+    <string name="nowbar_badge_timer">타이머</string>
+    <string name="nowbar_progress_default">진행률</string>
+    <string name="nowbar_uncheck_all">모두 선택 해제</string>
+    <string name="nowbar_check_next">다음 항목 체크</string>
+    <!-- Short button label to add a step value, e.g. "Add 1" -->
+    <string name="nowbar_goal_add_step">+%1$d 추가</string>
+    <string name="nowbar_checklist_empty_studio">DIY Now Bar 스튜디오에서 체크리스트 항목을 추가하세요.</string>
+    <string name="nowbar_checklist_empty_below">아래에서 체크리스트 항목을 추가하세요.</string>
+    <string name="nowbar_launcher_empty_below">아래에서 최대 4개의 빠른 런처 타일을 설정하세요.</string>
+    <string name="nowbar_checklist_no_items">아직 항목이 없습니다</string>
+    <!-- %1$d is total checklist items -->
+    <string name="nowbar_checklist_all_done">%1$d개 모두 완료</string>
+    <!-- %1$d is completed count, %2$d is total count -->
+    <string name="nowbar_checklist_progress_done">%1$d/%2$d 완료</string>
+    <!-- Short label for flashlight shortcut button -->
+    <string name="nowbar_short_torch">손전등</string>
+    <string name="nowbar_short_torch_on">손전등 켜짐</string>
+    <!-- Short label for DIY Now Bar Studio shortcut button -->
+    <string name="nowbar_short_studio">스튜디오</string>
+    <string name="nowbar_short_link">링크</string>
+    <string name="nowbar_short_action">동작</string>
+    <string name="nowbar_short_open_app">앱 열기</string>
+    <string name="nowbar_short_open_link">링크 열기</string>
+    <string name="nowbar_controls_brightness">밝기</string>
+    <string name="nowbar_controls_sound">소리</string>
+    <string name="nowbar_controls_mute">무음</string>
+    <string name="nowbar_controls_vibrate">진동</string>
+    <string name="nowbar_controls_auto">자동</string>
+    <string name="nowbar_controls_auto_on">자동 켜짐</string>
+    <!-- Compact readout for brightness and media volume, %1$d is brightness %, %2$d is volume % -->
+    <string name="nowbar_controls_summary">밝기 %1$d%% &#183; 음량 %2$d%%</string>
+    <string name="nowbar_preview_collapsed_only">축소된 알약형 바만 표시</string>
+    <string name="nowbar_preview_tap_collapse">카드를 탭하여 축소</string>
+    <string name="nowbar_preview_tap_expand">알약형 바를 탭하여 확장 미리보기</string>
+    <string name="nowbar_preview_aod">AOD 미리보기</string>
+    <string name="nowbar_preview_lockscreen">잠금화면</string>
+    <string name="nowbar_preview_native_unavailable">이 프로바이더에서는 네이티브 미리보기를 사용할 수 없습니다</string>
+    <!-- Number of active launcher shortcuts -->
+    <plurals name="nowbar_shortcuts_count">
+        <item quantity="one">바로가기 %1$d개</item>
+        <item quantity="other">바로가기 %1$d개</item>
+    </plurals>
+    <string name="nowbar_stat_battery">배터리</string>
+    <string name="nowbar_stat_memory">메모리</string>
+    <string name="nowbar_stat_storage">저장공간</string>
+    <string name="nowbar_stat_network">네트워크</string>
+    <string name="nowbar_stat_net_speed">네트워크 속도</string>
+    <string name="nowbar_stat_refresh_rate">화면 주사율</string>
+    <string name="nowbar_stat_cpu">CPU</string>
+    <string name="nowbar_stat_gpu">GPU</string>
+    <string name="nowbar_stat_soc_temp">SoC 온도</string>
+    <string name="nowbar_stat_bat_health">배터리 수명</string>
+    <string name="nowbar_stat_uptime">가동 시간</string>
+    <string name="nowbar_stat_generic">통계</string>
+    <string name="nowbar_stat_bat_pct" formatted="false">배터리 %</string>
+    <string name="nowbar_stat_power">전력</string>
+    <string name="nowbar_stat_temp">온도</string>
+    <string name="nowbar_stat_ram_pct" formatted="false">RAM %</string>
+    <string name="nowbar_stat_net_short">네트워크</string>
+    <string name="nowbar_stat_cpu_pct" formatted="false">CPU %</string>
+    <string name="nowbar_stat_gpu_pct" formatted="false">GPU %</string>
+    <string name="nowbar_stat_soc_short">SoC</string>
+    <!-- %1$d is number of additional rows/items accessible by scrolling -->
+    <string name="nowbar_scroll_more">스크롤하여 %1$d개 더 보기</string>
+    <!-- %1$d is battery charge cycle count -->
+    <string name="nowbar_stat_cycles_short">%1$d사이클</string>
+    <!-- %1$s is formatted gigabytes, e.g. 42.5 GB free -->
+    <string name="nowbar_stat_storage_free">%1$s 여유</string>
+    <!-- %1$s is formatted device uptime, e.g. Up 3h 20m -->
+    <string name="nowbar_stat_uptime_compact">가동 %1$s</string>
+    <string name="nowbar_net_offline">오프라인</string>
+    <string name="nowbar_net_wifi">Wi-Fi</string>
+    <string name="nowbar_net_mobile">모바일 데이터</string>
+    <string name="nowbar_net_ethernet">이더넷</string>
+    <string name="nowbar_net_connected">연결됨</string>
+    <!-- %1$s is the network transport name, e.g. Wi-Fi -->
+    <string name="nowbar_net_with_vpn">%1$s &#183; VPN</string>
+
+    <!-- DIY Now Bar: Default template card content -->
+    <string name="nowbar_default_title_custom">나의 Now Bar</string>
+    <string name="nowbar_default_subtitle_tap_expand">탭하여 확장</string>
+    <string name="nowbar_default_body_custom">아이콘, 진행률 표시줄, 빠른 동작 및 실시간 AGSL 셰이더로 이 카드를 꾸며보세요.</string>
+    <string name="nowbar_default_subtitle_event_timer">이벤트 타이머</string>
+    <string name="nowbar_default_title_water">수분 섭취</string>
+    <string name="nowbar_default_subtitle_daily_goal">일일 목표</string>
+    <string name="nowbar_default_unit_glasses">잔</string>
+    <string name="nowbar_default_title_device_stats">기기 상태</string>
+    <string name="nowbar_default_subtitle_live_telemetry">실시간 원격 측정</string>
+    <string name="nowbar_default_title_quick_actions">빠른 동작</string>
+    <string name="nowbar_default_title_todays_tasks">오늘의 할 일</string>
+    <string name="nowbar_default_subtitle_check_off">탭하여 완료 체크</string>
+    <string name="nowbar_default_task_stretch">아침 스트레칭</string>
+    <string name="nowbar_default_task_water">물 마시기</string>
+    <string name="nowbar_default_task_messages">메시지 답장하기</string>
+    <string name="nowbar_default_title_live_controls">실시간 제어</string>
+    <string name="nowbar_default_subtitle_brightness_volume">밝기 및 음량</string>
+    <string name="nowbar_default_title_notifications">알림</string>
+    <string name="nowbar_default_subtitle_notifications">실시간 알림</string>
+
+    <!-- DIY Now Bar: Live Notifications -->
+    <string name="nowbar_noti_clear_all">지우기</string>
+    <string name="nowbar_noti_clear_all_full">모두 지우기</string>
+    <string name="nowbar_noti_empty_title">모든 알림 확인 완료</string>
+    <string name="nowbar_noti_empty_summary">새로운 알림이 도착하면 여기에 실시간으로 표시됩니다.</string>
+    <string name="nowbar_noti_reset_preview">미리보기 초기화</string>
+    <string name="nowbar_noti_live_badge">실시간</string>
+    <string name="nowbar_noti_contents_hidden">내용 숨겨짐</string>
+    <string name="nowbar_noti_new_single">새 알림</string>
+    <!-- %1$d is live progress/timer count -->
+    <string name="nowbar_noti_header_live">%1$d개 실시간</string>
+    <!-- %1$d is total notification count -->
+    <string name="nowbar_noti_summary_count">알림 %1$d개</string>
+    <!-- %1$d is total active count, %2$d is live progress/timer count -->
+    <string name="nowbar_noti_summary_live">%1$d개 활성 &#183; %2$d개 실시간</string>
+    <!-- %1$d is total notification count -->
+    <string name="nowbar_noti_chip_all">전체 (%1$d)</string>
+    <string name="nowbar_noti_chip_all_plain">전체</string>
+    <!-- %1$d is remaining collapsed count, %2$s is app name -->
+    <string name="nowbar_noti_more_from_app">%2$s 알림 +%1$d개 더 보기</string>
+    <string name="nowbar_noti_preview_pill_sub" formatted="false">72% &#183; 기사님이 4분 거리에 있습니다</string>
+    <string name="nowbar_noti_filter_mode">앱 필터</string>
+    <string name="nowbar_noti_filter_all">모든 앱</string>
+    <string name="nowbar_noti_filter_include">선택한 앱만</string>
+    <string name="nowbar_noti_filter_exclude">선택한 앱 제외</string>
+    <string name="nowbar_noti_selected_apps">선택된 앱</string>
+    <!-- %1$d is selected app count -->
+    <string name="nowbar_noti_apps_selected">앱 %1$d개 선택됨</string>
+    <string name="nowbar_noti_apps_none">선택된 앱 없음</string>
+    <string name="nowbar_noti_pick_apps_title">앱 선택</string>
+    <string name="nowbar_noti_hide_lockscreen">기본 잠금화면 알림 카드 숨기기</string>
+    <string name="nowbar_noti_hide_lockscreen_summary">알림창에는 유지하면서 잠금화면 목록에서만 미러링된 알림을 숨깁니다</string>
+    <string name="nowbar_noti_auto_hide_empty">비어 있을 때 알약형 바 자동 숨기기</string>
+    <string name="nowbar_noti_auto_hide_empty_summary">일치하는 알림이 없으면 이 Now Bar 카드를 자동으로 숨깁니다</string>
+    <string name="nowbar_noti_include_ongoing">실시간 및 진행 중 알림 포함</string>
+    <string name="nowbar_noti_include_ongoing_summary">진행 중인 작업 추적, 배달, 타이머 및 지속 알림을 표시합니다</string>
+    <string name="nowbar_noti_show_remote_views">사용자 지정 앱 뷰 삽입</string>
+    <string name="nowbar_noti_show_remote_views_summary">지원되는 앱의 RemoteViews를 자동 대체 기능과 함께 카드 내부에 렌더링합니다</string>
+    <string name="nowbar_noti_mask_sensitive">잠금 상태에서 민감한 내용 숨기기</string>
+    <string name="nowbar_noti_mask_sensitive_summary">삼성 잠금화면 개인정보 보호 설정을 따라 알림 세부 정보를 가립니다</string>
+    <string name="nowbar_noti_max_items">최대 표시 알림 수</string>
+    <string name="nowbar_noti_live_hub">실시간 대화형 알림 허브</string>
+    <string name="nowbar_noti_live_hub_summary">앱별 필터 칩, 실시간 진행률/타이머, 동작 버튼 및 해제 컨트롤을 활성화합니다</string>
+    <string name="nowbar_noti_section_pill">축소된 알약형 바</string>
+    <string name="nowbar_noti_section_hub">확장된 허브</string>
+    <string name="nowbar_noti_section_privacy">잠금화면 및 개인정보 보호</string>
+    <string name="nowbar_noti_pill_mode">알약형 바 표시 방식</string>
+    <string name="nowbar_noti_pill_mode_latest">최신 알림</string>
+    <string name="nowbar_noti_pill_mode_summary">깔끔한 요약</string>
+    <string name="nowbar_noti_pill_badge">개수 배지</string>
+    <string name="nowbar_noti_pill_badge_right">오른쪽 캡슐</string>
+    <string name="nowbar_noti_pill_badge_subtitle">부제목 내부</string>
+    <string name="nowbar_noti_pill_badge_none">숨김</string>
+    <string name="nowbar_noti_pill_marquee">긴 알약형 바 텍스트 스크롤</string>
+    <string name="nowbar_noti_pill_marquee_summary">축소된 알약형 바에서 긴 제목과 메시지를 부드럽게 스크롤합니다</string>
+    <string name="nowbar_noti_group_by_app">앱별로 그룹화 및 정리</string>
+    <string name="nowbar_noti_group_by_app_summary">앱별 필터 바를 표시하고 동일 앱의 반복 알림을 접어서 표시합니다</string>
+    <string name="nowbar_noti_always_hide_locked">잠금 상태에서 항상 세부 정보 숨기기</string>
+    <string name="nowbar_noti_always_hide_locked_summary">공개 알림을 포함하여 잠금화면의 모든 알림 텍스트를 가립니다</string>
+    <string name="nowbar_noti_icon_tab_note">실시간 알림은 해당 앱 아이콘이나 연락처 아바타를 자동으로 사용합니다. 설정한 강조 색상과 대체 아이콘은 헤더, 배지 및 요약 모드에 적용됩니다.</string>
+    <string name="nowbar_behavior_lock_expanded_swipe">확장 시 스와이프 잠금</string>
+    <string name="nowbar_behavior_lock_expanded_swipe_summary">내부 제스처가 원활하게 작동하도록 확장된 카드를 좌우로 스와이프하지 못하게 방지합니다</string>
+    <string name="nowbar_labs_lock_expanded_swipe">모든 확장 카드에서 스와이프 잠금</string>
+    <string name="nowbar_labs_lock_expanded_swipe_summary">확장된 모든 Now Bar 카드에서 좌우 스와이프로 닫히는 동작을 방지합니다</string>
+
+    <string name="depth_detector_unavailable">피사체 감지를 사용할 수 없습니다. 편집기를 다시 열고 시도해 주세요.</string>
+</resources>
