@@ -11,6 +11,21 @@ removed. This check did not replace the module or restart any hooked processes.
 It verifies the root command and granted UID, not the updater Activity's full
 download/recreation flow or the post-update restart on every supported version.
 
+## Lyrics timing and status-bar polish (2026-12-08)
+
+All 49 JVM suites pass, including overlapping main voices, successive backing responses,
+explicit vocal stops, shorter real instrumental gaps and the distance-blur curve.
+On the SM-S948B, the isolated lyrics view/raster probes pass 132 and 113 checks. They
+verify two main voices and a backing voice highlight and finish independently without
+reintroducing whole-row opacity flashes. A separate attached-window status-bar probe
+passes 100 checks for shared frame colors/intensity, the replacement lyrics clock,
+endpoints and cancellation. The temporary probe app is removed afterward.
+
+SystemUI's reference `KeyguardStatusBarView` and `TintedIconManager` were inspected
+locally to preserve native foreground/cutout contrast. These fixture tests do not
+establish the final appearance of every firmware's real status-bar icons; the installed
+lyrics-polish preview still needs a visual check with real songs.
+
 ## Feature coverage
 
 | Device | Software | Coverage |

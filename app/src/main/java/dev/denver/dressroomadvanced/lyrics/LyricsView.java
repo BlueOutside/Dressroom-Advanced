@@ -66,8 +66,6 @@ public final class LyricsView extends FrameLayout {
             new PathInterpolator(0.0f, 0.25f, 1.0f, 0.58f);
     private static final PathInterpolator DOT_EXIT_SHRINK_INTERPOLATOR =
             new PathInterpolator(0.25f, 0.0f, 1.0f, 0.2f);
-    private static final AccelerateInterpolator DOT_ENTRY_INTERPOLATOR =
-            new AccelerateInterpolator();
 
     // Scale constants: active line is 1.00f (never overflows horizontal bounds!)
     public static final float LINE_SCALE_NORMAL = 0.98f;
@@ -1033,7 +1031,7 @@ public final class LyricsView extends FrameLayout {
         }
 
         // Handle interlude visibility & exit handoff:
-        // keep interlude visible through its 1.2x -> 0.5x exit pop, then collapse to GONE cleanly
+        // keep interlude visible through its small exit swell/fade, then collapse to GONE cleanly
         boolean anyVisibilityChanged = false;
         for (int i = 0; i < count; i++) {
             RowHolder holder = rowHolders.get(i);
@@ -1628,14 +1626,9 @@ public final class LyricsView extends FrameLayout {
     }
 
     /**
-     * Clean-room Apple Music 3-dot {@code ...} instrumental interlude view:
-     * <ul>
-     *   <li>10dp dots, 6dp horizontal gap (16dp center-to-center), aligned with lyric text start.</li>
-     *   <li>Staggered entry fade (750ms, 0/50/100ms offsets, AccelerateInterpolator).</li>
-     *   <li>Sequential fill ({@code PathInterpolator(0, 0.25, 1, 0.58)}) with final 750ms linear dot-3 ramp.</li>
-     *   <li>Integer-cycle ~4000ms sinusoidal breathing pulse ({@code 1.0f -> 1.2f -> 1.0f}) that pauses cleanly.</li>
-     *   <li>Anticipatory exit pop: swell {@code -> 1.2f} (750ms) then shrink {@code 1.2f -> 0.5f} &amp; fade {@code -> 0f} (250ms).</li>
-     * </ul>
+     * Three pause-aware instrumental dots, aligned with the lyric text.
+     * Entry fades/rises in 320ms with 35ms stagger. The fill follows media time;
+     * a gentle 6% breath and a short exit fade keep short gaps from popping.
      */
     public static final class InterludeDotsView extends View {
         private static final int ALPHA_DOT_DIM = 82;    // ~32% translucent white
@@ -1698,32 +1691,17 @@ public final class LyricsView extends FrameLayout {
                 entryElapsedMs = 1000f;
             }
 
-            // Active fill window ends 800ms before next vocal (Apple Music: w = gap - 800)
-            float activeWindowMs = Math.max(600f, totalSpanMs - 800f);
-            float segmentMs = Math.max(200f, (activeWindowMs + 750f) / 3.0f);
-
-            dotFill0 = evalDotFill(elapsedMs, 0f, segmentMs);
-            dotFill1 = evalDotFill(elapsedMs, segmentMs, segmentMs);
-
-            // Dot 3 fills to partial ratio during activeWindowMs, then completes linearly over 750ms exit swell
-            float dot2Start = segmentMs * 2f;
-            float dot2MainDur = Math.max(100f, activeWindowMs - dot2Start);
-            float dot2Partial = Math.min(1f, dot2MainDur / segmentMs);
-            if (elapsedMs <= dot2Start) {
-                dotFill2 = 0f;
-            } else if (elapsedMs <= activeWindowMs) {
-                float t = (elapsedMs - dot2Start) / dot2MainDur;
-                dotFill2 = DOT_FILL_INTERPOLATOR.getInterpolation(clamp01(t)) * dot2Partial;
-            } else {
-                float tailT = clamp01((elapsedMs - activeWindowMs) / 750f);
-                dotFill2 = dot2Partial + (1f - dot2Partial) * tailT;
-            }
-
-            // Breathing pulse vs anticipatory exit pop (1.2x swell -> 0.5x shrink + alpha 0)
-            float swellDurMs = Math.min(750f, Math.max(220f, (exitLeadMs - 260f) * 0.75f));
+            float swellDurMs = Math.min(420f, Math.max(180f, (exitLeadMs - 260f) * 0.65f));
             float shrinkDurMs = Math.min(250f, Math.max(120f, (exitLeadMs - 260f) * 0.25f));
             float exitTotalMs = swellDurMs + shrinkDurMs;
             float exitStartRemainingMs = 260f + exitTotalMs;
+            // Finish all three dots before the group fades; source timing owns the gap.
+            float fillWindowMs = Math.max(300f, totalSpanMs - 260f - shrinkDurMs);
+            float segmentMs = fillWindowMs / 3f;
+            dotFill0 = evalDotFill(elapsedMs, 0f, segmentMs);
+            dotFill1 = evalDotFill(elapsedMs, segmentMs, segmentMs);
+            dotFill2 = evalDotFill(elapsedMs, segmentMs * 2f, segmentMs);
+            float activeWindowMs = Math.max(600f, totalSpanMs - exitStartRemainingMs);
 
             if (remainingMs <= exitStartRemainingMs) {
                 if (!inExitPhase) {
@@ -1734,12 +1712,12 @@ public final class LyricsView extends FrameLayout {
                 if (exitElapsed <= swellDurMs) {
                     float t = clamp01(exitElapsed / swellDurMs);
                     float e = EASE_INTERPOLATOR.getInterpolation(t);
-                    groupScale = exitStartScale + (1.2f - exitStartScale) * e;
+                    groupScale = exitStartScale + (1.06f - exitStartScale) * e;
                     groupAlpha = 1f;
                 } else {
                     float t = clamp01((exitElapsed - swellDurMs) / shrinkDurMs);
                     float e = DOT_EXIT_SHRINK_INTERPOLATOR.getInterpolation(t);
-                    groupScale = 1.2f + (0.5f - 1.2f) * e;
+                    groupScale = 1.06f + (0.90f - 1.06f) * e;
                     groupAlpha = 1f - e;
                 }
             } else {
@@ -1747,9 +1725,9 @@ public final class LyricsView extends FrameLayout {
                 int cycles = Math.max(1, (int) (activeWindowMs / 4000f));
                 float periodMs = Math.max(1600f, activeWindowMs / cycles);
                 float phase = (breathClockMs % periodMs) / periodMs;
-                // Analytical Apple Music double-ease breathing curve (1.0f -> 1.2f -> 1.0f)
+                // A small analytical breath pauses without restarting its phase.
                 float breath = 0.5f - 0.5f * (float) Math.cos(2.0 * Math.PI * phase);
-                groupScale = 1.0f + 0.2f * breath;
+                groupScale = 1.0f + 0.06f * breath;
                 groupAlpha = 1f;
             }
 
@@ -1780,8 +1758,8 @@ public final class LyricsView extends FrameLayout {
 
             for (int i = 0; i < 3; i++) {
                 float fill = (i == 0) ? dotFill0 : (i == 1 ? dotFill1 : dotFill2);
-                float entryT = clamp01((entryElapsedMs - i * 50f) / 750f);
-                float entryAlpha = DOT_ENTRY_INTERPOLATOR.getInterpolation(entryT);
+                float entryT = clamp01((entryElapsedMs - i * 35f) / 320f);
+                float entryAlpha = EASE_INTERPOLATOR.getInterpolation(entryT);
                 int baseAlpha = Math.round(ALPHA_DOT_DIM + (ALPHA_DOT_LIT - ALPHA_DOT_DIM) * fill);
                 int finalAlpha = Math.max(0, Math.min(255, Math.round(baseAlpha * entryAlpha * groupAlpha)));
 
@@ -1789,7 +1767,7 @@ public final class LyricsView extends FrameLayout {
                         ? (w - insetX - radius - i * step)
                         : (insetX + radius + i * step);
                 dotPaint.setColor(Color.argb(finalAlpha, 255, 255, 255));
-                canvas.drawCircle(cx, cy, radius, dotPaint);
+                canvas.drawCircle(cx, cy + dpToPx(3f) * (1f - entryAlpha), radius, dotPaint);
             }
 
             canvas.restore();

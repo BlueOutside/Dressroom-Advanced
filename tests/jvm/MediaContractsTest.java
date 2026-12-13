@@ -1218,6 +1218,12 @@ public final class MediaContractsTest {
                 ArtworkBlurFilter.topCropHeight(0, 50f, 20) == 0,
                 "Empty blur cache must yield 0 crop height");
 
+        check(MediaStatusBarContrast.blendColor(0xedffffff, 0xb3000000, 0f) == 0xedffffff,
+                "Status bar transition must start at its visible color");
+        check(MediaStatusBarContrast.blendColor(0xedffffff, 0xb3000000, 1f) == 0xb3000000,
+                "All status bar channels must reach the requested tint");
+        check(MediaStatusBarContrast.blendColor(0xedffffff, 0xb3000000, .5f) == 0xd0808080,
+                "Status bar transition must interpolate both opacity and RGB");
         check(
                 !MediaStatusBarContrast.shouldUseDarkIcons(0.26, null),
                 "Static status bar icons stay light at threshold boundary");

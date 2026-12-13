@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 336,
+  "sourceFiles": 344,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -22,61 +22,61 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1165,
+      "line": 1167,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1180,
+      "line": 1182,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockFontData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1193,
+      "line": 1195,
       "kind": "declared-method",
       "target": "setFontType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1325,
+      "line": 1327,
       "kind": "declared-method",
       "target": "isStretchable"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1348,
+      "line": 1350,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1760,
+      "line": 1765,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockStretchData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1764,
+      "line": 1769,
       "kind": "declared-method",
       "target": "setFontHeight"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1848,
+      "line": 1853,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1875,
+      "line": 1880,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1878,
+      "line": 1883,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.extension.ClockBlurExtension"
     },
@@ -232,25 +232,37 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/BlurAppearance.java",
-      "line": 215,
+      "line": 104,
+      "kind": "class",
+      "target": "android.view.SemBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/BlurAppearance.java",
+      "line": 105,
+      "kind": "declared-method",
+      "target": "semSetBlurInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/BlurAppearance.java",
+      "line": 229,
       "kind": "class",
       "target": "com.samsung.android.rune.CoreRune"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/BlurAppearance.java",
-      "line": 227,
+      "line": 241,
       "kind": "class",
       "target": "com.samsung.android.feature.SemFloatingFeature"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/BlurAppearance.java",
-      "line": 228,
+      "line": 242,
       "kind": "public-method",
       "target": "getInstance"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/BlurAppearance.java",
-      "line": 230,
+      "line": 244,
       "kind": "public-method",
       "target": "getBoolean"
     },
@@ -349,6 +361,96 @@
       "line": 114,
       "kind": "declared-field",
       "target": "mEntryAdapter"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 209,
+      "kind": "public-method",
+      "target": "getResourcesForApplicationAsUser"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 321,
+      "kind": "public-method",
+      "target": "addAssetPath"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 464,
+      "kind": "class",
+      "target": "com.android.systemui.util.SettingsHelper"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 478,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.KeyguardShortcutManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 499,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.KeyguardShortcutManager$ShortcutCallback"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 570,
+      "kind": "class",
+      "target": "com.android.systemui.keyguard.data.quickaffordance.KeyguardShortcutAppsConfig"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 575,
+      "kind": "class",
+      "target": "com.android.systemui.keyguard.data.KeyguardShortcutData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 578,
+      "kind": "class",
+      "target": "com.android.systemui.keyguard.KeyguardShortcutIconStyler"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 685,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.KeyguardShortcutManager$ShortcutData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 704,
+      "kind": "declared-method",
+      "target": "access$isMonotoneIconRequired"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 729,
+      "kind": "declared-method",
+      "target": "access$getShortcutIcon"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 860,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.KeyguardSecAffordanceView"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 874,
+      "kind": "public-method",
+      "target": "isVisible"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 947,
+      "kind": "public-method",
+      "target": "getSelectedUserId"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ShortcutMonochrome.java",
+      "line": 958,
+      "kind": "public-method",
+      "target": "getUserId"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
@@ -1137,12 +1239,6 @@
       "target": "androidx.databinding.ViewDataBinding"
     },
     {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui9/OneUi9WidgetEditor.java",
-      "line": 615,
-      "kind": "resource",
-      "target": "preview_menu_icon_effect"
-    },
-    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui95/OneUi95Aod.java",
       "line": 54,
       "kind": "declared-method",
@@ -1168,13 +1264,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui95/OneUi95Widgets.java",
-      "line": 35,
-      "kind": "resource",
-      "target": "preview_menu_icon_effect"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui95/OneUi95Widgets.java",
-      "line": 187,
+      "line": 185,
       "kind": "class",
       "target": "androidx.databinding.ViewDataBinding"
     },
@@ -1786,7 +1876,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/widget/WidgetEditorBinding.java",
-      "line": 612,
+      "line": 670,
+      "kind": "resource",
+      "target": "preview_menu_icon_effect_enable"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/widget/WidgetEditorBinding.java",
+      "line": 671,
       "kind": "resource",
       "target": "preview_menu_icon_effect"
     },
@@ -1996,31 +2092,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1083,
+      "line": 1085,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.widget.CropImageView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1087,
+      "line": 1089,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1119,
+      "line": 1121,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.editorcomponent.component.wallpaper.image.effects.weather.WeatherSurfaceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1127,
+      "line": 1129,
       "kind": "declared-method",
       "target": "surfaceCreated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1129,
+      "line": 1131,
       "kind": "declared-method",
       "target": "surfaceChanged"
     },
@@ -2302,49 +2398,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 29,
+      "line": 58,
       "kind": "class",
       "target": "com.samsung.android.rune.CoreRune"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 65,
+      "line": 117,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.module.ModuleInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 69,
+      "line": 121,
       "kind": "public-method",
       "target": "getClockColor"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 70,
+      "line": 122,
       "kind": "public-method",
       "target": "getWallpaperBrightness"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 71,
+      "line": 123,
       "kind": "public-method",
       "target": "setRootContainer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 73,
+      "line": 125,
       "kind": "public-method",
       "target": "initModuleInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 74,
+      "line": 126,
       "kind": "public-method",
       "target": "addModuleInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorWidgetBlur.java",
-      "line": 75,
+      "line": 127,
       "kind": "public-method",
       "target": "updateWidgetBackground"
     },
@@ -2475,6 +2571,24 @@
       "target": "sesl_recoil_button_selector"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/ShortcutMonochromeEditor.java",
+      "line": 65,
+      "kind": "public-method",
+      "target": "getData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/ShortcutMonochromeEditor.java",
+      "line": 67,
+      "kind": "public-method",
+      "target": "setData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/ShortcutMonochromeEditor.java",
+      "line": 148,
+      "kind": "public-method",
+      "target": "getShortcutType"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/fonts/VariableFonts.java",
       "line": 120,
       "kind": "public-method",
@@ -2590,25 +2704,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 936,
+      "line": 943,
       "kind": "resource",
       "target": "status_bar_clock_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 960,
+      "line": 967,
       "kind": "resource",
       "target": "status_bar_padding_top"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 1033,
+      "line": 1040,
       "kind": "resource",
       "target": "status_bar_left_clock_end_padding"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 1034,
+      "line": 1041,
       "kind": "resource",
       "target": "keyguard_carrier_text_nio_default_margin"
     },
@@ -2908,151 +3022,169 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 205,
+      "line": 236,
       "kind": "class",
       "target": "com.android.systemui.statusbar.phone.KeyguardStatusBarWallpaperHelper"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 210,
+      "line": 241,
       "kind": "class",
       "target": "com.android.systemui.statusbar.phone.KeyguardStatusBarView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 215,
+      "line": 246,
       "kind": "class",
       "target": "com.android.systemui.statusbar.phone.KeyguardStatusBarWallpaperListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 220,
+      "line": 251,
       "kind": "declared-field",
       "target": "mKeyguardStatusBarWallpaperHelper"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 222,
+      "line": 253,
       "kind": "declared-field",
       "target": "fontColorFromWallPaper"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 224,
+      "line": 255,
       "kind": "declared-field",
       "target": "fontColorType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 226,
+      "line": 257,
       "kind": "declared-field",
       "target": "intensity"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 228,
+      "line": 259,
       "kind": "declared-field",
       "target": "listener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 230,
+      "line": 261,
       "kind": "declared-method",
       "target": "updateIconsAndTextColors"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 232,
+      "line": 263,
       "kind": "declared-method",
       "target": "onWallpaperUpdated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 298,
+      "line": 330,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.phone.ui.TintedIconManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
+      "line": 332,
+      "kind": "declared-method",
+      "target": "setTint"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
+      "line": 340,
+      "kind": "declared-method",
+      "target": "updateIconsAndTextColors"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
+      "line": 365,
       "kind": "class",
       "target": "com.android.systemui.battery.BatteryMeterView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 299,
+      "line": 366,
       "kind": "declared-field",
       "target": "mIsOnAodBattery"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 301,
+      "line": 368,
       "kind": "declared-field",
       "target": "mBatteryIconView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 303,
+      "line": 370,
       "kind": "declared-field",
       "target": "mDarkIntensity"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 305,
+      "line": 372,
       "kind": "declared-field",
       "target": "mDarkTint"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 308,
+      "line": 375,
       "kind": "declared-method",
       "target": "onDarkChanged"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 315,
+      "line": 382,
       "kind": "class",
       "target": "com.android.systemui.facewidget.plugin.PluginFaceWidgetManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 319,
+      "line": 386,
       "kind": "declared-method",
       "target": "createBatteryMeterView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 398,
+      "line": 462,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.notification.NotificationIconsOnlyContainer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 403,
+      "line": 467,
       "kind": "declared-method",
       "target": "setChildProperty"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 405,
+      "line": 469,
       "kind": "declared-method",
       "target": "getIconColor"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 407,
+      "line": 471,
       "kind": "declared-method",
       "target": "getWallpaperColorType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 409,
+      "line": 473,
       "kind": "declared-method",
       "target": "setWallpaperColorType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 411,
+      "line": 475,
       "kind": "declared-method",
       "target": "setDozing"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaStatusBarContrast.java",
-      "line": 1290,
+      "line": 1423,
       "kind": "resource",
       "target": "keyguard_header"
     },
@@ -3280,97 +3412,241 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 589,
+      "line": 618,
       "kind": "declared-method",
       "target": "clone"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 746,
+      "line": 775,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 747,
+      "line": 776,
       "kind": "public-method",
       "target": "currentApplication"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 1161,
+      "line": 1207,
       "kind": "declared-method",
       "target": "setNotificationIcon"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 1208,
+      "line": 1254,
       "kind": "declared-method",
       "target": "getListenerInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 1212,
+      "line": 1258,
       "kind": "declared-field",
       "target": "mOnClickListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 1255,
+      "line": 1301,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
-      "line": 1266,
+      "line": 1312,
       "kind": "declared-method",
       "target": "onDetachedFromWindow"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
+      "line": 1933,
+      "kind": "declared-method",
+      "target": "onInterceptTouchEvent"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
+      "line": 1947,
+      "kind": "declared-method",
+      "target": "onTouchEvent"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarEffects.java",
+      "line": 2031,
+      "kind": "declared-field",
+      "target": "isExpanded"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
-      "line": 212,
+      "line": 559,
       "kind": "resource",
       "target": "now_bar_cardview_min_expand_height"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
+      "line": 659,
+      "kind": "resource",
+      "target": "nowbar_main_text_on_expanded_card"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
+      "line": 663,
+      "kind": "resource",
+      "target": "nowbar_main_text_on_expanded_card"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarLiveViews.java",
+      "line": 670,
+      "kind": "resource",
+      "target": "nowbar_main_text_on_expanded_card"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNativeShaders.java",
-      "line": 752,
+      "line": 762,
       "kind": "class",
       "target": "com.samsung.android.sesl.widget.AIPresenceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNativeShaders.java",
-      "line": 844,
+      "line": 854,
       "kind": "class",
       "target": "com.samsung.android.sesl.widget.OuterGlowView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNativeShaders.java",
-      "line": 882,
+      "line": 892,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.presentation.NowBarOngoingCardView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNativeShaders.java",
-      "line": 886,
+      "line": 896,
       "kind": "declared-method",
       "target": "getNudgeAutomationConfigByUiMode"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
+      "line": 1935,
+      "kind": "public-method",
+      "target": "semGetVibrationIndex"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
+      "line": 1941,
+      "kind": "declared-method",
+      "target": "hidden_semGetVibrationIndex"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 71,
+      "kind": "declared-field",
+      "target": "contentView"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 76,
+      "kind": "declared-field",
+      "target": "bigContentView"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 319,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.NotificationListener"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 321,
+      "kind": "declared-method",
+      "target": "onListenerConnected"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 339,
+      "kind": "declared-method",
+      "target": "onNotificationPosted"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 364,
+      "kind": "declared-method",
+      "target": "onNotificationRemoved"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 389,
+      "kind": "declared-method",
+      "target": "onNotificationRemoved"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 417,
+      "kind": "declared-method",
+      "target": "onNotificationRankingUpdate"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 449,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.notification.interruption"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 455,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.notification.collection"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 460,
+      "kind": "declared-method",
+      "target": "shouldHideNotification"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 488,
+      "kind": "declared-field",
+      "target": "mSbn"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 500,
+      "kind": "public-method",
+      "target": "getSbn"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 531,
+      "kind": "class",
+      "target": "android.app.ActivityThread"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 532,
+      "kind": "public-method",
+      "target": "currentApplication"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotifications.java",
+      "line": 547,
+      "kind": "declared-field",
+      "target": "mContext"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarPublisher.java",
-      "line": 209,
+      "line": 233,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarPublisher.java",
-      "line": 210,
+      "line": 234,
       "kind": "public-method",
       "target": "currentApplication"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarPublisher.java",
-      "line": 332,
+      "line": 491,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.NowBarItem"
     },
@@ -3388,25 +3664,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 527,
+      "line": 560,
       "kind": "resource",
       "target": "sesl_preference_widget_checkbox"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 998,
+      "line": 1045,
       "kind": "class",
       "target": "androidx.appcompat.widget.SwitchCompat"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1012,
+      "line": 1059,
       "kind": "public-method",
       "target": "setSmoothCorner"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1024,
+      "line": 1071,
       "kind": "class",
       "target": "androidx.appcompat.graphics.drawable.SeslRecoilDrawable"
     },
@@ -3429,6 +3705,42 @@
       "target": "currentApplication"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
+      "line": 396,
+      "kind": "declared-method",
+      "target": "updateAppWidgetOptions"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
+      "line": 452,
+      "kind": "declared-method",
+      "target": "createView"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
+      "line": 557,
+      "kind": "class",
+      "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
+      "line": 1085,
+      "kind": "declared-method",
+      "target": "getInstalledProvidersForProfile"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
+      "line": 1098,
+      "kind": "declared-method",
+      "target": "getInstalledProvidersForProfile"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
+      "line": 1111,
+      "kind": "declared-method",
+      "target": "getInstalledProviders"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AodWidgetBackground.java",
       "line": 25,
       "kind": "class",
@@ -3442,181 +3754,301 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 99,
+      "line": 150,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 113,
+      "line": 164,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 716,
+      "line": 781,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 753,
+      "line": 821,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 757,
+      "line": 825,
       "kind": "declared-method",
       "target": "setEditableAlign"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 869,
+      "line": 937,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1407,
+      "line": 1477,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetGridData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1412,
+      "line": 1482,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1417,
+      "line": 1487,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetSizeData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1422,
+      "line": 1492,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1427,
+      "line": 1497,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetAssistData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1613,
+      "line": 1702,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.activity.EditMainActivity"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1617,
+      "line": 1706,
       "kind": "declared-method",
       "target": "dispatchTouchEvent"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1618,
+      "line": 1707,
       "kind": "class",
       "target": "androidx.databinding.ViewDataBinding"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1619,
+      "line": 1708,
       "kind": "declared-method",
       "target": "getBinding"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1833,
+      "line": 1921,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.system.DeviceType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
-      "line": 1837,
+      "line": 1925,
       "kind": "declared-method",
       "target": "isTablet"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 1957,
+      "kind": "declared-method",
+      "target": "isMultiFoldMain"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 1978,
+      "kind": "declared-method",
+      "target": "isSubGridModule"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2085,
+      "kind": "class",
+      "target": "androidx.recyclerview.widget.GridLayoutManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2087,
+      "kind": "class",
+      "target": "androidx.recyclerview.widget.RecyclerView$LayoutManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2092,
+      "kind": "class",
+      "target": "androidx.recyclerview.widget.RecyclerView"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2094,
+      "kind": "class",
+      "target": "androidx.recyclerview.widget.GridLayoutManager$SpanSizeLookup"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2099,
+      "kind": "class",
+      "target": "com.samsung.android.clockpack.plugins.tile.ITileContent"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2104,
+      "kind": "declared-method",
+      "target": "onAttachedToWindow"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2105,
+      "kind": "declared-method",
+      "target": "setSpanSizeLookup"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2150,
+      "kind": "declared-method",
+      "target": "getSpanSize"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/EditorWidgets.java",
+      "line": 2303,
+      "kind": "class",
+      "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.widget.WidgetGridData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1543,
+      "kind": "declared-method",
+      "target": "setWhiteWallpaper"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1614,
+      "kind": "resource",
+      "target": "common_root_module"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1618,
+      "kind": "resource",
+      "target": "common_root_module"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1628,
+      "kind": "resource",
+      "target": "common_root_module"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1694,
+      "kind": "resource",
+      "target": "common_clock_informative_module_one_size"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1701,
+      "kind": "resource",
+      "target": "common_clock_informative_module_one_size"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1712,
+      "kind": "resource",
+      "target": "common_clock_informative_module_two_size"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
+      "line": 1719,
+      "kind": "resource",
+      "target": "common_clock_informative_module_two_size"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 60,
+      "line": 63,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 104,
+      "line": 107,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.utils.KeyguardClockProvider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 147,
+      "line": 152,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.WidgetIdList"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 188,
+      "line": 193,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 227,
+      "line": 232,
       "kind": "declared-method",
       "target": "release"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 239,
+      "line": 244,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.utils.KeyguardClockProvider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 341,
+      "line": 348,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.KeyguardComplicationWidgetContainer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 369,
+      "line": 376,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 487,
+      "line": 414,
+      "kind": "class",
+      "target": "com.samsung.android.app.facewidget.complication.KeyguardComplicationObserver"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
+      "line": 651,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.WallpaperLocalColor"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 829,
+      "line": 1012,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 930,
+      "line": 1113,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetBackgroundOptions.java",
-      "line": 25,
+      "line": 36,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetBackgroundDecorator"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetBackgroundOptions.java",
-      "line": 29,
+      "line": 45,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.appwidget.SharedWidgetInfo"
     },
@@ -3628,169 +4060,217 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetClickBlock.java",
-      "line": 193,
+      "line": 282,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetClickBlock.java",
+      "line": 681,
+      "kind": "public-method",
+      "target": "semWakeUp"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetDepthBlur.java",
-      "line": 65,
+      "line": 67,
       "kind": "class",
       "target": "android.view.SemBlurInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetDepthBlur.java",
-      "line": 67,
+      "line": 69,
       "kind": "declared-method",
       "target": "semSetBlurInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetDepthBlur.java",
-      "line": 229,
+      "line": 231,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 157,
+      "line": 177,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 247,
+      "line": 268,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 379,
+      "line": 400,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 389,
+      "line": 410,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.KeyguardComplicationViewModel"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 394,
+      "line": 415,
       "kind": "declared-method",
       "target": "updateGridLayout"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 412,
+      "line": 433,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.WidgetLayoutManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 416,
+      "line": 437,
       "kind": "declared-method",
       "target": "refreshGridLayout"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 452,
+      "line": 473,
       "kind": "declared-method",
       "target": "onclickChangeWidgetAlign"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 505,
+      "line": 528,
+      "kind": "class",
+      "target": "com.samsung.android.app.facewidget.complication.ComplicationAnimationManager"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
+      "line": 592,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationContainerManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
-      "line": 822,
+      "line": 626,
+      "kind": "class",
+      "target": "com.samsung.android.app.facewidget.complication.ComplicationPaddingMetricsFlowOwner"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetEngine.java",
+      "line": 1055,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 29,
+      "line": 50,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.module.ModuleInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 34,
+      "line": 55,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 39,
+      "line": 60,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetBackgroundInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 44,
+      "line": 65,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.appwidget.IAppWidgetFacade"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 84,
+      "line": 90,
+      "kind": "class",
+      "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetFactory$WidgetCreationResult"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
+      "line": 101,
+      "kind": "class",
+      "target": "com.samsung.android.clockpack.plugins.clock.module.ModuleInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
+      "line": 106,
+      "kind": "class",
+      "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
+      "line": 111,
+      "kind": "class",
+      "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetBackgroundInfo"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
+      "line": 116,
+      "kind": "class",
+      "target": "com.samsung.android.clockpack.plugins.appwidget.IAppWidgetFacade"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
+      "line": 162,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.WidgetSizeSpec"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 171,
+      "line": 259,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.WidgetSizeSpec"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetHostSizing.java",
-      "line": 258,
+      "line": 451,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 965,
+      "line": 1010,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1451,
+      "line": 1498,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1510,
+      "line": 1567,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1559,
+      "line": 1616,
       "kind": "resource",
       "target": "clock_panel_layout"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetRotationGuide.java",
-      "line": 68,
+      "line": 87,
       "kind": "resource",
       "target": "assist_guide_box_default"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetRotationGuide.java",
-      "line": 70,
+      "line": 89,
       "kind": "resource",
       "target": "assist_guide_box_left"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetWiper.java",
-      "line": 745,
+      "line": 813,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.profile.ProfileData"
     }

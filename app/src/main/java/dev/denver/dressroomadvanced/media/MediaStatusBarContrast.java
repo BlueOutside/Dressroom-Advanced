@@ -1,5 +1,6 @@
 package dev.denver.dressroomadvanced;
 
+import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -78,6 +79,33 @@ final class MediaStatusBarContrast {
     private static final ThreadLocal<Boolean> writingNio =
             ThreadLocal.withInitial(() -> Boolean.FALSE);
 
+    // Current tone is shared by every recipient, including native refreshes mid-fade.
+    private static final Map<Object, Tone> tones = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ThreadLocal<Tone> dispatchTone = new ThreadLocal<>();
+    private record Tone(int color, float intensity, int notificationColor, int dndColor, int foregroundColor) {
+        static Tone target(boolean dark, boolean ambient) {
+            return new Tone(dark ? DARK_STATUS_COLOR : LIGHT_STATUS_COLOR, dark ? 1f : 0f,
+                    nioColorFor(dark, ambient), aodDndColorFor(dark), dark ? LIGHT_STATUS_COLOR : 0xff000000);
+        }
+        Tone towards(Tone target, float fraction) {
+            return new Tone(blendColor(color, target.color, fraction),
+                    intensity + (target.intensity - intensity) * fraction,
+                    blendColor(notificationColor, target.notificationColor, fraction),
+                    blendColor(dndColor, target.dndColor, fraction),
+                    blendColor(foregroundColor, target.foregroundColor, fraction));
+        }
+    }
+
+    static int blendColor(int from, int to, float fraction) {
+        float t = Math.max(0f, Math.min(1f, fraction));
+        int result = 0;
+        for (int shift = 0; shift <= 24; shift += 8) {
+            int a = (from >>> shift) & 255, b = (to >>> shift) & 255;
+            result |= Math.round(a + (b - a) * t) << shift;
+        }
+        return result;
+    }
+
     private static volatile boolean installed;
     private static volatile boolean pluginInstalled;
     private static Class<?> keyguardStatusBarViewClass;
@@ -124,6 +152,9 @@ final class MediaStatusBarContrast {
         final ArrayList<WeakReference<Object>> appliedNioContainers = new ArrayList<>();
         final RectF localBarBounds = new RectF();
         long lastVideoSample;
+        Tone tone;
+        ValueAnimator toneAnimator;
+        final ArrayList<WeakReference<Object>> appliedHelpers = new ArrayList<>();
     }
 
     private static final class PendingSample {
@@ -287,9 +318,45 @@ final class MediaStatusBarContrast {
         } catch (ReflectiveOperationException | LinkageError error) {
             DressroomModule.note("AOD status bar battery contrast unavailable", error);
         }
+        installUnifiedIconTint(module, loader);
         installedLoaders.add(loader);
         installed = true;
         android.util.Log.i(DressroomModule.TAG, "Status bar artwork contrast installed");
+    }
+
+    /** Keep icon tint and native cutout contrast on the same transition clock. */
+    private static void installUnifiedIconTint(DressroomModule module, ClassLoader loader) {
+        try {
+            Class<?> manager = Class.forName(
+                    "com.android.systemui.statusbar.phone.ui.TintedIconManager", false, loader);
+            Method tint = manager.getDeclaredMethod("setTint", int.class, int.class);
+            module.hook(tint).setId("dressroom-advanced.media-status-bar-unified-tint")
+                    .intercept(chain -> {
+                        Tone tone = dispatchTone.get();
+                        return tone == null ? chain.proceed()
+                                : chain.proceed(new Object[] {tone.color, tone.foregroundColor});
+                    });
+            module.deoptimize(tint);
+            Method refresh = keyguardStatusBarViewClass.getDeclaredMethod("updateIconsAndTextColors", manager);
+            module.hook(refresh).setId("dressroom-advanced.media-status-bar-tone-refresh")
+                    .intercept(chain -> {
+                        Object helper = helperField.get(chain.getThisObject());
+                        Tone tone = tones.get(helper);
+                        if (tone == null) return chain.proceed();
+                        Tone previous = dispatchTone.get();
+                        dispatchTone.set(tone);
+                        try {
+                            Object result = chain.proceed();
+                            dev.denver.dressroomadvanced.lyrics.LyricsController.updateStatusBarContrast(tone.color);
+                            return result;
+                        } finally {
+                            if (previous == null) dispatchTone.remove(); else dispatchTone.set(previous);
+                        }
+                    });
+            module.deoptimize(refresh);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            DressroomModule.note("Unified status bar icon tint unavailable", error);
+        }
     }
 
     private static void installAodBattery(DressroomModule module, ClassLoader loader)
@@ -362,12 +429,9 @@ final class MediaStatusBarContrast {
                                                                     incomingIntensity,
                                                                     incomingTint));
                                                 } else {
-                                                    float targetIntensity =
-                                                            aodBatteryDarkIntensity(dark);
-                                                    int targetTint =
-                                                            dark
-                                                                    ? DARK_STATUS_COLOR
-                                                                    : LIGHT_STATUS_COLOR;
+                                                    Tone tone = toneFor(view, dark, false);
+                                                    float targetIntensity = tone.intensity;
+                                                    int targetTint = tone.color;
                                                     if (Float.compare(
                                                                             incomingIntensity,
                                                                             targetIntensity)
@@ -442,6 +506,8 @@ final class MediaStatusBarContrast {
                                         if (!Boolean.TRUE.equals(writingNio.get())) {
                                             int incoming = (Integer) chain.getArg(0);
                                             Integer target = nioOverrides.get(container);
+                                            Tone tone = tones.get(container);
+                                            if (target != null && tone != null) target = tone.notificationColor;
                                             if (target == null) {
                                                 nioNativeColors.put(container, incoming);
                                             } else if (target.intValue() != incoming) {
@@ -780,6 +846,7 @@ final class MediaStatusBarContrast {
         pendingSamples.remove(root);
         State state = states.remove(root);
         if (state == null) return;
+        if (state.toneAnimator != null) state.toneAnimator.cancel();
         ArrayList<Object> toRestore = new ArrayList<>();
         if (installed) {
             if (states.isEmpty()) {
@@ -787,12 +854,14 @@ final class MediaStatusBarContrast {
                     for (Object helper : overrides.keySet()) {
                         if (helper != null) toRestore.add(helper);
                     }
+                    for (Object helper : toRestore) tones.remove(helper);
                     overrides.clear();
                 }
             } else {
                 Object helper = state.appliedHelper.get();
                 if (helper != null && !isHelperInOtherState(helper)) {
                     overrides.remove(helper);
+                    tones.remove(helper);
                     toRestore.add(helper);
                 }
             }
@@ -820,6 +889,7 @@ final class MediaStatusBarContrast {
                     for (Object battery : aodBatteryOverrides.keySet()) {
                         if (battery != null) aodBatteriesToRestore.add(battery);
                     }
+                    for (Object battery : aodBatteriesToRestore) tones.remove(battery);
                     aodBatteryOverrides.clear();
                 }
             } else {
@@ -827,6 +897,7 @@ final class MediaStatusBarContrast {
                     Object battery = state.appliedAodBatteries.get(i).get();
                     if (battery != null && !isAodBatteryInOtherState(battery)) {
                         aodBatteryOverrides.remove(battery);
+                        tones.remove(battery);
                         if (!containsIdentity(aodBatteriesToRestore, battery)) {
                             aodBatteriesToRestore.add(battery);
                         }
@@ -863,6 +934,7 @@ final class MediaStatusBarContrast {
                     for (Object container : nioOverrides.keySet()) {
                         if (container != null) nioToRestore.add(container);
                     }
+                    for (Object container : nioToRestore) tones.remove(container);
                     nioOverrides.clear();
                 }
             } else {
@@ -870,6 +942,7 @@ final class MediaStatusBarContrast {
                     Object container = state.appliedNioContainers.get(i).get();
                     if (container != null && !isNioInOtherState(container)) {
                         nioOverrides.remove(container);
+                        tones.remove(container);
                         if (!containsIdentity(nioToRestore, container)) {
                             nioToRestore.add(container);
                         }
@@ -1052,10 +1125,25 @@ final class MediaStatusBarContrast {
         }
         if (allMatch) return true;
 
+        Tone targetTone = Tone.target(dark, ambient);
+        Tone startTone = state.tone;
+        boolean changed = state.appliedDark == null || state.appliedDark != dark
+                || state.appliedAmbient != ambient;
+        if (startTone == null && primary != null) {
+            try {
+                int nativeColor = colorField.getInt(primary);
+                startTone = new Tone(nativeColor, intensityField.getFloat(primary), nativeColor, nativeColor,
+                        android.graphics.Color.luminance(nativeColor) < .5f ? LIGHT_STATUS_COLOR : 0xff000000);
+            } catch (IllegalAccessException | RuntimeException ignored) { }
+        }
+        if (startTone == null) startTone = targetTone;
+        if (changed && state.toneAnimator != null) state.toneAnimator.cancel();
+        state.tone = startTone;
         boolean anyApplied = false;
         for (int i = 0, n = helperTargets.size(); i < n; i++) {
             Object helper = helperTargets.get(i);
             overrides.put(helper, dark);
+            tones.put(helper, state.tone);
             try {
                 pushToHelper(helper, dark);
                 anyApplied = true;
@@ -1071,6 +1159,7 @@ final class MediaStatusBarContrast {
                     aodBatteryNativeStates.putIfAbsent(battery, readAodBatteryState(battery));
                 }
                 aodBatteryOverrides.put(battery, dark);
+                tones.put(battery, state.tone);
                 pushToAodBattery(battery, dark);
                 anyApplied = true;
             } catch (ReflectiveOperationException | RuntimeException error) {
@@ -1091,6 +1180,7 @@ final class MediaStatusBarContrast {
                             container, (Integer) nioGetWallpaperColorTypeMethod.invoke(container));
                 }
                 nioOverrides.put(container, nioColor);
+                tones.put(container, state.tone);
                 pushToNio(container, nioColor, dark);
                 anyApplied = true;
             } catch (ReflectiveOperationException | RuntimeException error) {
@@ -1103,6 +1193,8 @@ final class MediaStatusBarContrast {
             state.appliedHelper =
                     new WeakReference<>(primary != null ? primary : helperTargets.get(0));
         }
+        state.appliedHelpers.clear();
+        for (Object helper : helperTargets) state.appliedHelpers.add(new WeakReference<>(helper));
         state.appliedAodBatteries.clear();
         for (int i = 0, n = aodBatteryTargets.size(); i < n; i++) {
             state.appliedAodBatteries.add(new WeakReference<>(aodBatteryTargets.get(i)));
@@ -1117,7 +1209,43 @@ final class MediaStatusBarContrast {
         state.appliedHelperCount = helperTargets.size();
         state.appliedAodBatteryCount = aodBatteryTargets.size();
         state.appliedNioCount = nioTargets.size();
+        if (changed) animateTone(state, startTone, targetTone);
         return true;
+    }
+
+    private static Tone toneFor(Object target, boolean dark, boolean ambient) {
+        Tone current = tones.get(target);
+        return current != null ? current : Tone.target(dark, ambient);
+    }
+
+    private static void animateTone(State state, Tone from, Tone to) {
+        if (from.equals(to)) return;
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
+        state.toneAnimator = animator;
+        animator.setDuration(180L);
+        animator.addUpdateListener(frame -> {
+            state.tone = from.towards(to, (Float) frame.getAnimatedValue());
+            boolean dark = Boolean.TRUE.equals(state.appliedDark);
+            applyToneFrame(state.appliedHelpers, state.tone, target -> pushToHelper(target, dark));
+            applyToneFrame(state.appliedAodBatteries, state.tone, target -> pushToAodBattery(target, dark));
+            applyToneFrame(state.appliedNioContainers, state.tone,
+                    target -> pushToNio(target, to.notificationColor, dark));
+        });
+        animator.start();
+    }
+
+    private interface ToneWriter { void apply(Object target) throws ReflectiveOperationException; }
+
+    private static void applyToneFrame(List<WeakReference<Object>> targets, Tone tone, ToneWriter writer) {
+        for (WeakReference<Object> reference : targets) {
+            Object target = reference.get();
+            if (target == null) continue;
+            tones.put(target, tone);
+            try { writer.apply(target); }
+            catch (ReflectiveOperationException | RuntimeException error) {
+                DressroomModule.note("Status bar contrast transition", error);
+            }
+        }
     }
 
     private static AodBatteryState readAodBatteryState(Object battery) {
@@ -1141,12 +1269,10 @@ final class MediaStatusBarContrast {
         Boolean previousWriting = writingAodBattery.get();
         writingAodBattery.set(Boolean.TRUE);
         try {
+            Tone tone = toneFor(battery, dark, false);
             batteryOnDarkChangedMethod.invoke(
-                    battery,
-                    new ArrayList<>(),
-                    aodBatteryDarkIntensity(dark),
-                    dark ? DARK_STATUS_COLOR : LIGHT_STATUS_COLOR);
-            invalidateAodBatteryAndSiblings(battery, aodDndColorFor(dark));
+                    battery, new ArrayList<>(), tone.intensity, tone.color);
+            invalidateAodBatteryAndSiblings(battery, tone.dndColor);
         } finally {
             writingAodBattery.set(previousWriting);
         }
@@ -1218,7 +1344,8 @@ final class MediaStatusBarContrast {
         try {
             nioSetWallpaperColorTypeMethod.invoke(
                     container, dark ? FONT_COLOR_TYPE_DARK : FONT_COLOR_TYPE_LIGHT);
-            nioUpdateIconColorMethod.invoke(container, color);
+            Tone tone = tones.get(container);
+            nioUpdateIconColorMethod.invoke(container, tone != null ? tone.notificationColor : color);
         } finally {
             writingNio.set(previousWriting);
         }
@@ -1253,12 +1380,18 @@ final class MediaStatusBarContrast {
     private static void pushToHelper(Object helper, boolean dark)
             throws ReflectiveOperationException {
         if (helper == null) return;
+        Tone tone = toneFor(helper, dark, false);
         typeField.setInt(helper, dark ? FONT_COLOR_TYPE_DARK : FONT_COLOR_TYPE_LIGHT);
-        colorField.setInt(helper, dark ? DARK_STATUS_COLOR : LIGHT_STATUS_COLOR);
-        intensityField.setFloat(helper, dark ? 1f : 0f);
+        colorField.setInt(helper, tone.color);
+        intensityField.setFloat(helper, tone.intensity);
         Object listener = listenerField.get(helper);
-        if (listener != null) {
-            onWallpaperUpdatedMethod.invoke(listener);
+        Tone previous = dispatchTone.get();
+        dispatchTone.set(tone);
+        try {
+            if (listener != null) onWallpaperUpdatedMethod.invoke(listener);
+            dev.denver.dressroomadvanced.lyrics.LyricsController.updateStatusBarContrast(tone.color);
+        } finally {
+            if (previous == null) dispatchTone.remove(); else dispatchTone.set(previous);
         }
     }
 

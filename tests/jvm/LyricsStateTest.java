@@ -73,6 +73,12 @@ public final class LyricsStateTest {
         check(timeline.scrollAnchor(3200) == 1, "Solo backing voice in a quiet lead gap was ignored");
         timeline = new LyricsTimeline(List.of(line(1000, 2000, true)));
         check(timeline.scrollAnchor(1400) == 0, "Backing-only lyrics have no viewport target");
+        timeline = new LyricsTimeline(List.of(line(1000, 5000, false), line(2000, 6000, false),
+                line(2500, 3200, true), line(7000, 8000, false)));
+        check(timeline.highlightAnchor(2700) == 0, "Concurrent lead displaced earlier active lead");
+        check(timeline.scrollAnchor(4700) == 0, "Overlapping leads were split by scroll anticipation");
+        check(timeline.highlightAnchor(5100) == 1, "Completed lead kept the next active lead out of focus");
+        check(timeline.scrollAnchor(5100) == 1, "Remaining lead did not take viewport ownership");
         timeline = new LyricsTimeline(List.of());
         check(timeline.scrollAnchor(0) == -1 && timeline.highlightAnchor(0) == -1, "Empty lyrics invented a row");
         System.out.println("Lyrics media clock, seek acknowledgement and voice ownership: " + checks + " checks passed");

@@ -39,6 +39,7 @@ public final class LyricsVocalProbe {
                 new LyricLine.Word(0, 800, 0, 2, "Go"),
                 new LyricLine.Word(1000, 1500, 3, 8, "(hey)"),
                 new LyricLine.Word(2000, 2800, 9, 12, "now")), false, false));
+        source.add(new LyricLine(500, 2200, "Concurrent lead", List.of(), false, false));
         source.add(LyricLine.interlude(3000, 3500));
         for (int i = 1; i < 10; i++) source.add(new LyricLine(i * 4000L, "Next phrase " + i));
         lyrics.setLyrics(new LyricsEntry("fixture", "fixture", "", 44000L, null, null, "fixture", 1, false, source));
@@ -46,7 +47,7 @@ public final class LyricsVocalProbe {
         lyrics.post(() -> lyrics.post(() -> {
             try {
                 var rows = (List<?>) field(lyrics, "rowHolders");
-                Object lead = rows.get(0), backing = rows.get(1);
+                Object lead = rows.get(0), secondLead = rows.get(1), backing = rows.get(2);
                 View leadView = (View) field(lead, "view"), backingView = (View) field(backing, "view");
                 check(leadView.getParent() == backingView.getParent(), "Backing is still a standalone scrolling row");
                 check(leadView.getParent() instanceof LinearLayout, "Voice block is missing");
@@ -61,11 +62,20 @@ public final class LyricsVocalProbe {
                 backingView.performClick(); check(tapped[0] == 1000L, "Backing taps seek to the lead rather than its own timestamp");
                 long now = SystemClock.uptimeMillis(); lyrics.stepFrame(1100, .016f, now, true);
                 check((boolean) field(backing, "wasActive"), "Backing has no independent vocal highlight");
+                check((boolean) field(lead, "wasActive") && (boolean) field(secondLead, "wasActive"),
+                        "Backing activation turned off a concurrent main vocal");
+                lyrics.stepFrame(1600, .016f, now + 500, true);
+                check(!(boolean) field(backing, "wasActive") && (boolean) field(lead, "wasActive")
+                                && (boolean) field(secondLead, "wasActive"),
+                        "Backing completion changed its associated main vocal status");
+                lyrics.stepFrame(2300, .016f, now + 1200, true);
+                check((boolean) field(lead, "wasActive") && !(boolean) field(secondLead, "wasActive"),
+                        "Concurrent main vocals did not finish independently");
                 lyrics.stepFrame(3900, .016f, now + 2800, true);
                 check((long) field(backing, "scrollDelayMs") == (long) field(lead, "scrollDelayMs"),
                         "Voices in one block receive different cascade delays");
                 lyrics.stepFrame(3200, .016f, now + 3000, true);
-                View dotsBlock = (View) field(rows.get(2), "block");
+                View dotsBlock = (View) field(rows.get(3), "block");
                 check(dotsBlock.getVisibility() == View.VISIBLE, "Instrumental group did not become visible");
                 lyrics.setAutoScrollEnabled(false);
                 check(dotsBlock.getVisibility() == View.GONE, "Hiding dots left their empty group visible");

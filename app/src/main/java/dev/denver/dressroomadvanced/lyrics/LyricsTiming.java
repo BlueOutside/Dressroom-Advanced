@@ -6,12 +6,12 @@ package dev.denver.dressroomadvanced.lyrics;
  */
 public final class LyricsTiming {
     /** Upper bound of the distance blur applied to lines away from the current one. */
-    public static final float MAX_DISTANCE_BLUR_DP = 7f;
+    public static final float MAX_DISTANCE_BLUR_DP = 10.5f;
     /** Scale used for the tiny parenthesised second voice inside a single lyric line. */
     public static final float BACKGROUND_ASIDE_SCALE = 0.72f;
 
-    private static final float DISTANCE_BLUR_SLOPE_DP = 1.3f;
-    private static final float DISTANCE_BLUR_NEAR_DEDUCTION = 0.25f;
+    private static final float DISTANCE_BLUR_SLOPE_DP = 2.1f;
+    private static final float DISTANCE_BLUR_NEAR_DEDUCTION = 0.15f;
 
     private LyricsTiming() {}
 

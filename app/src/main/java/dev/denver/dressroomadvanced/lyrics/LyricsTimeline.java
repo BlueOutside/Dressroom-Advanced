@@ -36,9 +36,10 @@ public final class LyricsTimeline {
     /** Prefer the currently singing lead over a later-started harmony for distance blur. */
     public int highlightAnchor(long positionMs) {
         int last = LrcParser.findActiveLineIndex(lines, positionMs);
+        int first = -1;
         for (int i = last; i >= 0 && lastEnd[i] > positionMs; i--)
-            if (lead(lines.get(i)) && lines.get(i).isActiveAt(positionMs)) return i;
-        return last;
+            if (lead(lines.get(i)) && lines.get(i).isActiveAt(positionMs)) first = i;
+        return first >= 0 ? first : last;
     }
 
     public int scrollAnchor(long positionMs) {
@@ -49,6 +50,12 @@ public final class LyricsTimeline {
             int mid = (low + high) >>> 1;
             if (lines.get(leads[mid]).timestampMs() <= positionMs) low = mid + 1;
             else high = mid;
+        }
+        // Keep overlapping main voices together until the earliest active phrase finishes.
+        int highlighted = highlightAnchor(positionMs);
+        if (highlighted >= 0 && lead(lines.get(highlighted)) && lines.get(highlighted).isActiveAt(positionMs)) {
+            for (int i = low - 1; i >= 0 && leads[i] > highlighted; i--)
+                if (lines.get(leads[i]).isActiveAt(positionMs)) return highlighted;
         }
         int previous = low - 1, incoming = low;
         long advance = LrcParser.DEFAULT_LINE_ADVANCE_LEAD_MS;
@@ -63,7 +70,6 @@ public final class LyricsTimeline {
         // Interlude dots own the viewport until the incoming lead's handoff window.
         for (int i = last; i >= 0 && lastEnd[i] > positionMs; i--)
             if (lines.get(i).isInterlude() && lines.get(i).isActiveAt(positionMs)) return i;
-        int highlighted = highlightAnchor(positionMs);
         if (highlighted >= 0 && lines.get(highlighted).isActiveAt(positionMs)) return highlighted;
         return previous >= 0 ? leads[previous] : 0;
     }

@@ -96,6 +96,9 @@ public final class AndroidProbeActivity extends Activity {
             if("LyricsPresentationProbe".equals(name)) {
                 LyricsPresentationProbe.run(this,scene,complete);return;
             }
+            if("MediaStatusBarToneProbe".equals(name)) {
+                MediaStatusBarToneProbe.run(this,scene,complete);return;
+            }
             if("LyricsVocalProbe".equals(name)) {
                 LyricsVocalProbe.run(this,scene,complete);return;
             }

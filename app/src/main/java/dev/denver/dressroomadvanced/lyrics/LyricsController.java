@@ -872,6 +872,13 @@ public final class LyricsController {
         applyStatusClockColor(clock, carrier);
     }
 
+    /** Same frame/color as the native carrier, battery and signal icons. */
+    public static void updateStatusBarContrast(int color) {
+        TextClock clock = statusClockRef.get();
+        if (clock != null && clock.getVisibility() == View.VISIBLE
+                && clock.getCurrentTextColor() != color) clock.setTextColor(color);
+    }
+
     private static void applyStatusClockColor(TextClock clock, TextView carrier) {
         if (clock == null) return;
         int color = 0xEDFFFFFF;

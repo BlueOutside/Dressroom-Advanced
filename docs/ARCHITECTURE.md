@@ -121,6 +121,19 @@ Native cached glyph readiness does not reset for every font/size update. `BlurEf
 
 The native height spring owns animation timing. The module restores committed manual heights after its completion and suspends wallpaper depth while artwork covers a different image. The color fade and media widget cover have independent lifecycles. Avoid changing these boundaries as a cosmetic cleanup.
 
+Lyrics preserve each voice's own source window. Plain LRC lead boundaries ignore backing
+rows; explicit word/line ends still win. The earliest concurrently singing lead owns
+scrolling, while every active row highlights independently. Instrumental dots are inserted
+only into actual gaps in the combined vocal windows. Distance blur is cached and remains
+zero on active rows, with a reduced strength during manual browsing.
+
+Artwork status-bar contrast uses one 180ms tone transition for native wallpaper helpers,
+AOD battery, notification icons and the lyrics page's replacement status clock. Native
+foreground/cutout contrast follows that same timeline. Refresh hooks reapply the current
+frame rather than jumping to the endpoint; clearing artwork cancels the animator before
+restoring Samsung's colors. Unsupported optional icon-manager methods leave the native
+path intact.
+
 ## Diagnostics and tests
 
 Production retains installation/capability messages and error reporting. Repeated

@@ -32,6 +32,7 @@ public final class LyricsContractsTest {
         testEnhancedWordTimings();
         testConcurrentAndOverlappingLyrics();
         testPlainLrcUsesSourceTimings();
+        testIndependentVoices();
         testLyricsfile();
         testContinuousLyricScroll();
         testInterludeInsertion();
@@ -176,18 +177,54 @@ public final class LyricsContractsTest {
         check(!lines.get(4).isBackgroundVocal(), "Non-parenthetical line must not be backgroundVocal");
     }
 
+    private static void testIndependentVoices() {
+        List<LyricLine> rows = LrcParser.parse("""
+                [00:01.00]Lead phrase
+                [00:02.00](First response)
+                [00:03.00](Second response)
+                [00:06.00]Next lead
+                """);
+        check(rows.get(0).endTimestampMs() == 6000L, "Successive backing rows truncated the lead");
+        check(rows.get(1).isBackgroundVocal() && rows.get(2).isBackgroundVocal(),
+                "Successive backing rows lost voice classification");
+        check(LrcParser.findActiveLineIndices(rows, 2500).equals(List.of(0, 1)),
+                "First backing response stole the lead highlight");
+        check(LrcParser.findActiveLineIndices(rows, 3500).equals(List.of(0, 2)),
+                "Second backing response stole the lead highlight");
+        rows = LrcParser.parse("""
+                [00:01.00]<00:01.00>First lead<00:05.00>
+                [00:02.00]<00:02.00>Second lead<00:06.00>
+                [00:03.00]<00:03.00>(Harmony)<00:04.00>
+                [00:07.00]Next phrase
+                """);
+        check(LrcParser.findActiveLineIndices(rows, 3500).equals(List.of(0, 1, 2)),
+                "Two main lines and harmony must run concurrently");
+        check(LrcParser.findActiveLineIndices(rows, 4500).equals(List.of(0, 1)),
+                "Backing completion altered the main vocal windows");
+        check(LrcParser.findActiveLineIndices(rows, 5500).equals(List.of(1)),
+                "Main vocals did not finish independently");
+        List<LyricLine> gaps = LrcParser.withInterludes(List.of(
+                new LyricLine(3300, 4300, "First", List.of(), false, false),
+                new LyricLine(7000, 8000, "Next", List.of(), false, false)));
+        check(gaps.stream().filter(LyricLine::isInterlude).count() == 2,
+                "Usable three-second intro and shorter instrumental gap should show dots");
+        List<LyricLine> overlaps = LrcParser.withInterludes(rows);
+        check(overlaps.stream().filter(LyricLine::isInterlude).count() == 0,
+                "Concurrent vocals invented an instrumental gap");
+    }
+
     private static void testPlainLrcUsesSourceTimings() {
         List<LyricLine> lines = LrcParser.parse("""
                 [00:01.00]A very long lyric with many words
                 [00:02.00](Short backing line)
                 [00:10.00]Next verse
                 """);
-        check(lines.get(0).endTimestampMs() == 2000L,
-                "Plain LRC must not invent an overlap from lyric length");
+        check(lines.get(0).endTimestampMs() == 10000L,
+                "An incoming backing row must not truncate its lead phrase");
         check(lines.get(1).endTimestampMs() == 10000L,
                 "Plain LRC must not invent a vocal stop or instrumental break");
-        check(LrcParser.findActiveLineIndices(lines, 2100L).equals(List.of(1)),
-                "Only the timestamped line should remain active");
+        check(LrcParser.findActiveLineIndices(lines, 2100L).equals(List.of(0, 1)),
+                "Lead and backing must run independently at the same time");
         check(Math.abs(lines.get(1).progressAt(6000L) - .5f) < .001f,
                 "Line-only lyrics should use a steady fallback sweep");
         check(!lines.get(1).isActiveAt(1999L),
@@ -309,7 +346,7 @@ public final class LyricsContractsTest {
         check(introProgress > 0.45f && introProgress < 0.55f,
                 "Interlude midpoint progress should be ~0.5, got " + introProgress);
 
-        // Short intro (< 4.5s) should NOT insert an intro interlude
+        // Short intro (< 3s) should NOT insert an intro interlude
         List<LyricLine> shortIntro = LrcParser.withInterludes(LrcParser.parse("[00:01.20]Immediate start"));
         check(shortIntro.size() == 1 && !shortIntro.get(0).isInterlude(),
                 "Short intro must not insert interlude");
@@ -596,8 +633,8 @@ public final class LyricsContractsTest {
                 "Distance blur must grow with the distance from the current line");
         check(Math.abs(limit - LyricsTiming.MAX_DISTANCE_BLUR_DP) < .001f,
                 "Distance blur must stop at the configured maximum, got " + limit);
-        check(LyricsTiming.MAX_DISTANCE_BLUR_DP > 4f,
-                "The stronger distance blur must exceed the previous 4dp ceiling");
+        check(LyricsTiming.MAX_DISTANCE_BLUR_DP > 7f,
+                "The stronger distance blur must exceed the previous 7dp ceiling");
         check(Math.abs(LyricsTiming.distanceBlurDp(4f, 0f, 1f)
                         - .25f * LyricsTiming.distanceBlurDp(4f, 0f, 0f)) < .01f,
                 "Manual browsing must greatly reduce the distance blur");

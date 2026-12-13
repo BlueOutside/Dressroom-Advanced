@@ -24,11 +24,11 @@ public final class LrcParser {
             Pattern.compile("\\[offset:\\s*([+-]?\\d+)\\]", Pattern.CASE_INSENSITIVE);
 
     /** Minimum intro duration before the first lyric line to insert a leading {@code ...} break. */
-    public static final long MIN_INTRO_INTERLUDE_MS = 4500L;
+    public static final long MIN_INTRO_INTERLUDE_MS = 3000L;
     /** Minimum quiet gap between finished singing and next line to insert a mid-song {@code ...}. */
-    public static final long MIN_GAP_INTERLUDE_MS = 3800L;
+    public static final long MIN_GAP_INTERLUDE_MS = 2600L;
     /** Minimum visible duration of a synthesized {@code ...} interlude indicator. */
-    public static final long MIN_INTERLUDE_VISIBLE_MS = 2800L;
+    public static final long MIN_INTERLUDE_VISIBLE_MS = 1600L;
 
     /** Default scroll/focus anticipation lead matching Apple Music's line offset (-500ms). */
     public static final long DEFAULT_LINE_ADVANCE_LEAD_MS = 500L;
@@ -313,14 +313,28 @@ public final class LrcParser {
         int n = entries.size();
         List<LyricLine> resolved = new ArrayList<>(n);
 
+        boolean[] backing = new boolean[n];
+        for (int i = 0; i < n; i++) {
+            if (!entries.get(i).parenthetical()) continue;
+            for (int j = i - 1; j >= 0; j--) {
+                if (entries.get(j).parenthetical()) continue;
+                backing[i] = entries.get(i).timestampMs() - entries.get(j).timestampMs() <= 3500L;
+                break;
+            }
+            if (!backing[i]) for (int j = i + 1; j < n; j++) {
+                if (entries.get(j).parenthetical()) continue;
+                backing[i] = entries.get(j).timestampMs() - entries.get(i).timestampMs() <= 1500L;
+                break;
+            }
+        }
         for (int i = 0; i < n; i++) {
             RawEntry entry = entries.get(i);
             long startMs = entry.timestampMs();
 
-            // Find next entry with a strictly later start timestamp (so same-timestamp duets share window)
+            // A lead ends at the next lead boundary, never at an incoming backing voice.
             int nextDistinctIdx = -1;
             for (int j = i + 1; j < n; j++) {
-                if (entries.get(j).timestampMs() > startMs) {
+                if (entries.get(j).timestampMs() > startMs && (backing[i] || !backing[j])) {
                     nextDistinctIdx = j;
                     break;
                 }
@@ -347,17 +361,8 @@ public final class LrcParser {
                 }
             }
 
-            // Determine whether this entry should style as a secondary/backing vocal
-            boolean hasLeadSibling = false;
-            if (entry.parenthetical()) {
-                if (i > 0 && !entries.get(i - 1).parenthetical()
-                        && startMs - entries.get(i - 1).timestampMs() <= 3500L) {
-                    hasLeadSibling = true;
-                } else if (i + 1 < n && !entries.get(i + 1).parenthetical()
-                        && entries.get(i + 1).timestampMs() - startMs <= 1500L) {
-                    hasLeadSibling = true;
-                }
-            }
+            // Backing rows keep their own window without ending the associated lead.
+            boolean hasLeadSibling = backing[i];
 
             // Finalize word end timestamps against the resolved line endMs
             List<LyricLine.Word> finalWords = finalizeWords(entry.words(), endMs);
