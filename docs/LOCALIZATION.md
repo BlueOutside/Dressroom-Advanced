@@ -25,9 +25,9 @@ qualifiers such as `values-night` do not add picker entries. Legacy Android code
 are advertised using their modern BCP 47 equivalents. Region and script qualifiers are retained.
 Do not add language names or English copies merely to populate the picker.
 
-There are currently no translated overlays in the repository. Crowdin translations need to be
-exported and merged before a release can offer them. Partial overlays are supported: Android falls
-back to the English source for missing keys. No Crowdin credentials or downloads are needed at runtime.
+The repository includes Spanish, French, Brazilian Portuguese and Simplified Chinese overlays.
+Partial overlays are supported: Android falls back to the English source for missing keys.
+No Crowdin credentials or downloads are needed at runtime.
 
 `ModuleStrings` creates a module configuration context without changing shared host resources.
 Its cache includes the full host configuration (locale list, RTL, font scale, density and night mode),
@@ -50,7 +50,7 @@ These are integration settings for maintainers; contributors should use the exis
 3. Select **Source and translation files mode**.
 4. Choose the repository `BlueOutside/Dressroom-Advanced`, select the `dev` branch, and keep the configuration file path as `crowdin.yml`.
 5. Keep the default service branch (`l10n_dev`) so Crowdin opens pull requests against `dev` automatically as translations are added or approved. (`crowdin.yml` sets `append_commit_message: false` so GitHub Actions validates every Crowdin PR instead of skipping CI.)
-6. In Crowdin **Settings -> Export**, enable **Skip untranslated strings** and **Skip untranslated files** so Crowdin does not open PRs with untranslated English copies.
+6. In Crowdin **Settings -> Export**, enable **Skip untranslated strings** and disable **Skip untranslated files**. This exports available translations without copying untranslated English strings. **Skip untranslated files** excludes an entire file until it is 100% translated, even when **Skip untranslated strings** is enabled, so it prevents partial language overlays from reaching GitHub.
 7. Choose your target languages in Crowdin **Settings -> Languages** (do not add English as a target language since `values/strings.xml` is already the English default). `crowdin.yml` maps single-region languages to clean Android folders (`values-fr`, `values-de`, `values-es`, `values-nb`, `values-sr`, etc.) while keeping regional variants like `values-pt-rBR`, `values-pt-rPT`, `values-zh-rCN`, and `values-zh-rTW`.
 
 ## Guidelines for contributors and translators

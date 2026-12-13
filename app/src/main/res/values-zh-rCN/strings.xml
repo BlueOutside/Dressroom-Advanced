@@ -1,0 +1,314 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
+    <string name="module_description">你的锁屏，你做主！</string>
+    <string name="diy_nowbar_setting_title">自定义即时简报标题</string>
+    <!-- Shared labels and buttons used across multiple panels -->
+    <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <string name="common_advanced">高级</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_ok">确认</string>
+    <string name="common_done">完成</string>
+    <string name="common_save">保存</string>
+    <string name="common_apply">应用</string>
+    <string name="common_close">关闭</string>
+    <string name="common_reset">重设</string>
+    <string name="common_delete">删除</string>
+    <string name="common_edit">编辑</string>
+    <string name="common_clear">清除</string>
+    <string name="common_start">开启</string>
+    <string name="common_pause">暂停</string>
+    <string name="common_restart">重启</string>
+    <string name="common_open">打开</string>
+    <string name="common_none">无</string>
+    <string name="common_on">开启</string>
+    <string name="common_off">关闭</string>
+    <string name="common_samsung_default">三星默认</string>
+    <string name="common_custom_font">自定义字体</string>
+    <string name="common_font_file_types">字体文件格式（TTF, OTF 或TTC）</string>
+    <string name="common_widgets">组件</string>
+    <string name="common_extras">额外内容</string>
+    <string name="common_widgets_and_extras">组件与额外内容</string>
+    <string name="common_clock">时钟</string>
+    <string name="common_now_bar">即时简报</string>
+    <string name="common_appearance">外观</string>
+    <string name="common_layout">布局</string>
+    <string name="common_effects">效果</string>
+    <string name="common_depth">景深</string>
+    <string name="common_date">日期</string>
+    <!-- Short badge on live Now Bar pills and cards -->
+    <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
+    <string name="clock_size">时钟尺寸</string>
+    <string name="clock_move_horizontal">向左/向右移动</string>
+    <string name="clock_move_vertical">向上移动/向下移动</string>
+    <string name="clock_adaptive_color">自适应颜色</string>
+    <string name="clock_color">时钟颜色</string>
+    <string name="clock_custom_shadow">自定义阴影效果</string>
+    <string name="clock_shadow_color">阴影颜色</string>
+    <string name="clock_blur">时钟的模糊效果</string>
+    <string name="clock_blur_unavailable">模糊效果无法应用于此时钟。</string>
+    <string name="clock_section_depth">景深效果</string>
+    <string name="clock_detect_subject_again">再次检测壁纸主题</string>
+    <string name="clock_status_detecting_subject">检测对象……</string>
+    <string name="clock_choose_font_file">选择字体文件</string>
+    <string name="clock_use_samsung_font">使用三星字体</string>
+    <string name="clock_section_date_weather">日期 &amp; 天气</string>
+    <string name="clock_show_date">显示日期</string>
+    <string name="clock_date_above_time">日期位于时间上方</string>
+    <string name="clock_date_size">日期尺寸</string>
+    <string name="clock_weather_size">天气尺寸</string>
+    <string name="clock_weather_info">天气信息</string>
+    <string name="clock_weather_add_city">在三星天气中添加一个城市，以显示该城市的天气信息。</string>
+    <string name="clock_section_dynamic_stretch">动态拉伸</string>
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <!-- Slider that stretches every digit segment of the clock equally -->
+    <!-- %1$d is the 1-based digit segment index -->
+    <!-- %1$s is the error detail -->
+    <!-- OpenType variable font axis labels -->
+    <!-- Typography axis controlling weight without changing width -->
+    <!-- Typography axis controlling ink bleed -->
+    <!-- %1$s is the font's axis display name, %2$s is the 4-character OpenType tag -->
+    <!-- Font import errors -->
+    <string name="font_import_interrupted">字体导入中断。请重新选择该文件进行导入。</string>
+    <string name="font_import_load_failed">无法加载此字体</string>
+    <string name="font_import_open_picker_failed">无法打开字体选择工具</string>
+    <string name="font_import_store_failed">无法保存字体文件</string>
+    <string name="font_import_read_failed">无法读取字体</string>
+    <string name="font_import_not_font">不是字体文件</string>
+    <string name="font_import_android_load_failed">Android无法加载此字体</string>
+    <string name="font_import_failed">无法导入字体</string>
+    <!-- Wallpaper subject depth status messages -->
+    <string name="depth_status_preview_unavailable">壁纸预览无法使用。当壁纸可用时，请点击“检测壁纸对象”按钮。</string>
+    <!-- %1$s is the error detail -->
+    <string name="depth_status_waiting_preview">正在等待壁纸预览……</string>
+    <!-- %1$s is the failure reason -->
+    <!-- %1$s is the error detail -->
+    <string name="depth_toast_not_ready">主体检测尚未完成。请待检测完成后再试。</string>
+    <!-- Widgets Panel (inside Advanced bottom-bar sheet) -->
+    <string name="widget_rotate_arrangement">旋转排列</string>
+    <!-- %1$d is columns, %2$d is rows -->
+    <string name="widget_scale">组件比例</string>
+    <string name="widget_section_placement">放置</string>
+    <string name="widget_live_background_blur">实时背景模糊</string>
+    <string name="widget_reset_adjustments">重置组件调整</string>
+    <string name="widget_wipe_all">删除所有组件</string>
+    <string name="widget_wipe_all_summary">移除锁屏界面上的所有组件，重置界面布局</string>
+    <string name="widget_wipe_dialog_title">删除所有组件？</string>
+    <string name="widget_wiped_status">组件已移除。</string>
+    <string name="widget_wiped_toast">所有锁屏界面的组件已被清除。</string>
+    <string name="widget_grid_too_small_toast">这些组件需要更大的空间才能显示。</string>
+    <!-- Extras Panel (Now Bar, Media, Lock, AOD, Blur, More) -->
+    <string name="extras_tab_media">媒体</string>
+    <string name="extras_tab_more">更多</string>
+    <!-- Extras: Now Bar -->
+    <!-- %1$d is active count, %2$d is saved count -->
+    <!-- Extras: Media & Lyrics -->
+    <string name="extras_section_album_artwork">专辑封面</string>
+    <string name="extras_fullscreen_album_art">全屏展示专辑封面</string>
+    <string name="extras_live_art_wifi_only">仅在Wi-Fi环境下下载</string>
+    <string name="extras_fade_widgets_player">打开播放器时，隐藏一些组件</string>
+    <string name="extras_section_lyrics">歌词</string>
+    <string name="extras_lockscreen_lyrics">锁屏歌词</string>
+    <string name="extras_lockscreen_lyrics_note">在扩展媒体播放器中，显示同步后的歌词和普通歌词。</string>
+    <string name="extras_lyrics_auto_scroll">同步歌词自动滚动</string>
+    <string name="extras_lyrics_text_size">歌词文本大小</string>
+    <string name="extras_lyrics_preview">同步歌词预览</string>
+    <string name="extras_lyrics_choose_font">选择歌词的字体样式</string>
+    <string name="extras_lyrics_default_font">Use default lyrics font</string>
+    <string name="extras_lyrics_font_weight">字体粗细</string>
+    <string name="extras_lyrics_clear_cache">清除歌词缓存</string>
+    <!-- %1$d is track count, %2$s is formatted size like 1.2 MB -->
+    <string name="extras_lyrics_clear_cache_title">清除歌词缓存？</string>
+    <!-- %1$s is formatted cache size -->
+    <string name="extras_lyrics_clear_cache_message">删除所有保存的离线歌词 (%1$s)？</string>
+    <string name="extras_lyrics_cache_cleared_status">歌词缓存已清除。</string>
+    <string name="extras_lyrics_cache_cleared_toast">歌词缓存已清除</string>
+    <!-- Lockscreen Lyrics Overlay -->
+    <string name="lyrics_keep_screen_on">保持屏幕开启</string>
+    <string name="lyrics_close">关闭歌词</string>
+    <string name="lyrics_loading">正在加载歌词……</string>
+    <string name="lyrics_not_found">未找到任何歌词</string>
+    <!-- %1$s is the lyrics provider name -->
+    <!-- %1$s is the lyrics provider name -->
+    <!-- Extras: Lock screen (Clock, stretch physics & widgets) -->
+    <string name="extras_disable_widget_clicks_note">防止在滑动解锁时触发锁屏组件来打开应用程序，同时仍能正常使用滑动解锁功能。</string>
+    <!-- Extras: Always On Display & StandBy Nightstand -->
+    <string name="extras_standby_clock_style">时钟样式</string>
+    <string name="standby_theme_blue">月光蓝</string>
+    <string name="standby_theme_emerald">祖母绿</string>
+    <!-- Extras: Blur -->
+    <string name="extras_blur_customize_clock">自定义时钟的模糊效果</string>
+    <string name="extras_blur_customize_widgets">自定义组件模糊效果</string>
+    <string name="extras_blur_unavailable">模糊效果无法使用，或者已被系统禁用。</string>
+    <string name="extras_blur_saturation">饱和度调整</string>
+    <string name="extras_blur_brightness">亮度调整</string>
+    <string name="extras_blur_tint_dark">黑暗</string>
+    <string name="extras_blur_tint_light">明亮</string>
+    <!-- Extras: Updates & Reset -->
+    <string name="extras_section_updates">更新</string>
+    <string name="extras_prerelease_updates">预发布更新</string>
+    <string name="extras_prerelease_note">接收开发版和预发布版以及更新的稳定版。对于开发版版本，默认设置为启用状态。</string>
+    <!-- %1$s is the installed version name, %2$s is the prerelease note -->
+    <string name="extras_prerelease_note_installed">已安装：%1$s. %2$s</string>
+    <string name="extras_check_for_updates">检查更新</string>
+    <string name="extras_reopen_editor_updates">重新打开编辑器，以检查是否有更新</string>
+    <string name="extras_reset_settings">重置额外设置</string>
+    <string name="extras_reset_settings_summary">将所有额外选项恢复至默认状态</string>
+    <string name="extras_reset_dialog_title">重置额外设置吗？</string>
+    <string name="extras_reset_dialog_message">将此界面上的所有额外选项恢复为默认状态吗？</string>
+    <!-- Updater Dialogs & Download Activity -->
+    <!-- %1$s is the installed version name -->
+    <string name="update_already_checking">正在检查更新信息</string>
+    <string name="update_up_to_date">您已经更新至最新</string>
+    <!-- %1$s is the installed version -->
+    <string name="update_up_to_date_version">您已经更新至最新 (%1$s)</string>
+    <string name="update_check_failed">无法检查更新</string>
+    <!-- %1$s is stable version, %2$s is pre-release version, %3$s is installed version -->
+    <!-- %1$s is pre-release version -->
+    <string name="update_button_prerelease">预发布 (%1$s)</string>
+    <!-- %1$s is stable version -->
+    <string name="update_button_stable">稳定 (%1$s)</string>
+    <!-- %1$s is pre-release version, %2$s is installed version -->
+    <!-- %1$s is new version, %2$s is installed version -->
+    <string name="update_button_update">更新</string>
+    <string name="update_open_updater_failed">无法打开更新程序</string>
+    <string name="update_downloading_title">下载更新中</string>
+    <string name="update_installing_title">正在安装更新</string>
+    <string name="update_checking_root">正在检查root权限是否可用……</string>
+    <string name="update_installing_root">以root权限进行安装……</string>
+    <string name="update_file_unavailable">已下载的更新不可用</string>
+    <string name="update_installer_open_failed">无法打开安卓应用安装程序</string>
+    <string name="update_failed_title">更新失败</string>
+    <string name="update_failed_generic">无法下载更新。请稍后再试。</string>
+    <string name="update_error_cancelled">下载已取消</string>
+    <string name="update_error_create_folder">无法创建更新文件夹</string>
+    <string name="update_error_download_failed">更新下载失败</string>
+    <string name="update_error_timed_out">下载超时</string>
+    <string name="update_error_size_mismatch">更新大小不匹配</string>
+    <string name="update_error_incomplete">更新下载未完成</string>
+    <string name="update_error_not_newer">下载的APK文件并非最新版本的Dressroom Advanced</string>
+    <string name="update_error_different_key">此次更新使用了不同的密钥进行签名</string>
+    <string name="update_error_missing_signature">更新签名缺失</string>
+    <string name="update_error_too_many_redirects">更新重定向次数过多</string>
+    <!-- DIY Now Bar Studio: Tabs & Manager -->
+    <!-- %1$d is active count, %2$d is total count -->
+    <!-- %1$s is the original card title -->
+    <!-- %1$s is the card title -->
+    <string name="nowbar_delete_card_title">是否删除 \"%1$s\"？</string>
+    <string name="nowbar_delete_card">删除栏目</string>
+    <string name="nowbar_new_card_title">新的栏目</string>
+    <string name="nowbar_edit_card_title">编辑栏目</string>
+    <string name="nowbar_saved_toast">保存至即时简报</string>
+    <!-- DIY Now Bar Studio: Stack Order -->
+    <string name="nowbar_stack_state_default">默认</string>
+    <string name="nowbar_custom_stack_order">自定义排序顺序</string>
+    <!-- %1$d is the number of live pills currently on the Now Bar -->
+    <string name="nowbar_reset_stack_button">恢复三星默认设置</string>
+    <string name="nowbar_drag_to_reorder">拖动以重新排序</string>
+    <!-- %1$s is the card subtitle -->
+    <!-- %1$s is the DIY card type name -->
+    <string name="nowbar_slot_diy_card">自定义栏目</string>
+    <string name="nowbar_slot_media">媒体播放器</string>
+    <string name="nowbar_slot_call">正在进行的通话</string>
+    <string name="nowbar_slot_dnd">请勿打扰</string>
+    <string name="nowbar_slot_flashlight">手电筒</string>
+    <string name="nowbar_slot_contact_info">联系信息</string>
+    <string name="nowbar_slot_charging">正在充电</string>
+    <string name="nowbar_slot_sports">实时体育赛事</string>
+    <string name="nowbar_slot_commute">通勤</string>
+    <string name="nowbar_slot_voice_recorder">录音</string>
+    <!-- DIY Now Bar Studio: Labs -->
+    <string name="nowbar_labs_one_ui_9">One UI 9</string>
+    <string name="nowbar_labs_contact_card">锁定屏幕 联系信息</string>
+    <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
+    <string name="nowbar_type_custom">自定义</string>
+    <string name="nowbar_preset_galaxy_ai">Galaxy AI</string>
+    <string name="nowbar_preset_cyber_neon">赛博霓虹</string>
+    <string name="nowbar_preset_rose_gold">玫瑰金</string>
+    <!-- DIY Now Bar Studio: Card Editor -->
+    <string name="nowbar_editor_tab_icon">图标</string>
+    <string name="nowbar_editor_tab_effects">效果</string>
+    <!-- %1$s is the card type name such as Custom, Timer, Goal -->
+    <string name="nowbar_field_title">标题</string>
+    <string name="nowbar_field_subtitle">字幕</string>
+    <!-- %1$d is 1-based shortcut slot number -->
+    <!-- %1$d is 1-based task index -->
+    <!-- %1$d is current item count, %2$d is max items -->
+    <!-- DIY Now Bar Studio: Icon, Effects, Actions & Pickers -->
+    <string name="nowbar_icon_source_emoji">表情符号</string>
+    <string name="nowbar_icon_source_app">应用</string>
+    <string name="nowbar_icon_installed_app">已安装应用</string>
+    <string name="nowbar_icon_photo_pick">点击以选择一张图片</string>
+    <string name="nowbar_icon_emoji_label">表情符号或颜文字</string>
+    <string name="nowbar_icon_photo_picker_failed">无法打开图片选择工具</string>
+    <!-- %1$s is the error detail -->
+    <string name="nowbar_icon_photo_import_failed">无法导入照片：%1$s</string>
+    <string name="nowbar_action_auto_smart">自动（智能）</string>
+    <string name="nowbar_action_open_app">打开应用</string>
+    <string name="nowbar_action_open_url">打开链接</string>
+    <string name="nowbar_action_open_editor">打开编辑器</string>
+    <string name="nowbar_behavior_section">行为</string>
+    <string name="nowbar_behavior_expandable">可扩展栏目</string>
+    <string name="nowbar_behavior_skip_bouncer">跳过锁定屏幕提示界面</string>
+    <string name="nowbar_behavior_hide_sensitive">在锁屏界面上隐藏敏感内容</string>
+    <string name="nowbar_select_app">选择一款应用</string>
+    <string name="nowbar_enter_url_title">输入链接</string>
+    <string name="nowbar_loading_apps">正在加载应用……</string>
+    <string name="nowbar_search_apps_hint">搜索应用</string>
+    <string name="nowbar_choose_app_title">选择应用</string>
+    <!-- DIY Now Bar: Live Views, Preview, Fullscreen Card & Publisher -->
+    <string name="nowbar_timer_completed">已完成</string>
+    <string name="nowbar_badge_done">完成</string>
+    <string name="nowbar_uncheck_all">取消所有选择选项</string>
+    <!-- Short button label to add a step value, e.g. "Add 1" -->
+    <string name="nowbar_checklist_no_items">没有任何项目可供选择</string>
+    <!-- %1$d is total checklist items -->
+    <string name="nowbar_checklist_all_done">全部 %1$d 完成</string>
+    <!-- %1$d is completed count, %2$d is total count -->
+    <!-- Short label for flashlight shortcut button -->
+    <string name="nowbar_short_torch">手电</string>
+    <string name="nowbar_short_torch_on">开启手电</string>
+    <!-- Short label for DIY Now Bar Studio shortcut button -->
+    <string name="nowbar_short_open_app">打开应用</string>
+    <string name="nowbar_short_open_link">打开链接</string>
+    <string name="nowbar_controls_brightness">亮度</string>
+    <string name="nowbar_controls_sound">声音</string>
+    <string name="nowbar_controls_auto">自动</string>
+    <string name="nowbar_controls_auto_on">自动开启</string>
+    <!-- Compact readout for brightness and media volume, %1$d is brightness %, %2$d is volume % -->
+    <string name="nowbar_preview_lockscreen">锁屏界面</string>
+    <!-- Number of active launcher shortcuts -->
+    <string name="nowbar_stat_battery">电池</string>
+    <string name="nowbar_stat_memory">内存</string>
+    <string name="nowbar_stat_storage">存储</string>
+    <string name="nowbar_stat_network">网络</string>
+    <string name="nowbar_stat_power">电池状态</string>
+    <string name="nowbar_stat_temp">温度</string>
+    <!-- %1$d is number of additional rows/items accessible by scrolling -->
+    <!-- %1$d is battery charge cycle count -->
+    <!-- %1$s is formatted gigabytes, e.g. 42.5 GB free -->
+    <!-- %1$s is formatted device uptime, e.g. Up 3h 20m -->
+    <string name="nowbar_net_offline">已断开</string>
+    <string name="nowbar_net_wifi">Wi-Fi</string>
+    <string name="nowbar_net_mobile">移动数据</string>
+    <string name="nowbar_net_connected">已连接</string>
+    <!-- %1$s is the network transport name, e.g. Wi-Fi -->
+    <!-- DIY Now Bar: Default template card content -->
+    <string name="nowbar_default_title_custom">我的即时简报</string>
+    <string name="nowbar_default_subtitle_tap_expand">点击以展开</string>
+    <string name="nowbar_default_subtitle_daily_goal">每日目标</string>
+    <string name="nowbar_default_title_device_stats">设备统计信息</string>
+    <string name="nowbar_default_subtitle_check_off">点击以确认</string>
+    <string name="nowbar_default_task_stretch">晨间运动</string>
+    <string name="nowbar_default_task_water">水分摄入</string>
+    <string name="nowbar_default_task_messages">回复消息</string>
+    <string name="nowbar_default_subtitle_brightness_volume">亮度 &amp; 音量</string>
+    <!-- DIY Now Bar: Live Notifications -->
+    <!-- %1$d is live progress/timer count -->
+    <!-- %1$d is total notification count -->
+    <!-- %1$d is total active count, %2$d is live progress/timer count -->
+    <!-- %1$d is total notification count -->
+    <!-- %1$d is remaining collapsed count, %2$s is app name -->
+    <!-- %1$d is selected app count -->
+</resources>

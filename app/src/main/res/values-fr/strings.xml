@@ -1,0 +1,354 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="credits_title">Crédits</string>
+    <string name="credits_entry_summary">Rencontrez les contributeurs, testeurs et traductions derrière le mod.</string>
+    <string name="credits_subtitle">Votre écran de verrouillage, à votre manière. Rendu possible ensemble.</string>
+    <string name="credits_hint">Appuyez pour explorer · Glissez pour bouger · Pincez pour zoomer</string>
+    <string name="credits_zoom_in">Zoomer</string>
+    <string name="credits_zoom_out">Dézoomer</string>
+    <string name="credits_reset_view">Réinitialiser la vue de la constellation</string>
+    <string name="credits_contributor_body">Merci d\'avoir contribué à Dressroom Advanced. La taille des bulles reflète le nombre de commits ; les tests, traductions et autres contributions comptent aussi.</string>
+    <string name="credits_wolly_body">Introduit le lecteur de lyrics synchronisé sur l\'écran de verrouillage, puis à contribué aux réparations de l\'horloge pour l\'alignement de la météo et de la restauration manuelle de l\'étirement après avoir fermé le lecteur multimédia sur One UI 9.5.</string>
+    <string name="credits_source_link">Code source</string>
+    <string name="credits_releases_link">Sorties</string>
+    <string name="credits_report_link">Signaler un problème</string>
+    <string name="credits_license_link">Licence du projet</string>
+    <string name="credits_dependencies_title">Bibliothèques et services</string>
+    <string name="credits_research_title">Design et recherche</string>
+    <string name="credits_translation_link">Traduire sur Crowdin</string>
+    <string name="credits_translation_guide_link">Guide de traduction</string>
+    <string name="credits_community_link">Rejoignez la communauté Telegram</string>
+    <string name="credits_testing_guide_link">Guide de contribution et de testing</string>
+    <string name="credits_project">Dressroom Advanced</string>
+    <string name="credits_author">BlueOutside</string>
+    <string name="credits_contributors">Contributeurs</string>
+    <string name="credits_testers">Notre communauté</string>
+    <string name="credits_translations">Traducteurs</string>
+    <string name="credits_open_link">Visiter la page</string>
+    <string name="status_title">Status</string>
+    <string name="status_refresh">Rafraîchir</string>
+    <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
+    <string name="diy_nowbar_setting_title">DIY Now Bar</string>
+    <!-- Shared labels and buttons used across multiple panels -->
+    <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <string name="common_advanced">Avancé</string>
+    <string name="common_cancel">Annuler</string>
+    <string name="common_ok">OK</string>
+    <string name="common_done">Terminé</string>
+    <string name="common_save">Sauvegarder</string>
+    <string name="common_apply">Appliquer</string>
+    <string name="common_close">Fermer</string>
+    <string name="common_reset">Réinitialiser</string>
+    <string name="common_delete">Supprimer</string>
+    <string name="common_edit">Éditer</string>
+    <string name="common_clear">Nettoyer</string>
+    <string name="common_start">Démarrer</string>
+    <string name="common_pause">Pause</string>
+    <string name="common_restart">Redémarrer</string>
+    <string name="common_open">Ouvrir</string>
+    <string name="common_none">Aucun</string>
+    <string name="common_on">Activé</string>
+    <string name="common_off">Désactivé</string>
+    <string name="common_samsung_default">Par défaut</string>
+    <string name="common_custom_font">Police personnalisée</string>
+    <string name="common_font_file_types">TTF, OTF ou TTC</string>
+    <string name="common_widgets">Widgets</string>
+    <string name="common_extras">Extras</string>
+    <string name="common_widgets_and_extras">Widgets et extras</string>
+    <string name="common_clock">Horloge</string>
+    <string name="common_now_bar">Now Bar</string>
+    <string name="common_appearance">Apparence</string>
+    <string name="common_layout">Disposition</string>
+    <string name="common_effects">Effets</string>
+    <string name="common_depth">Profondeur</string>
+    <string name="common_date">Date</string>
+    <string name="common_disable_depth_on_aod">Désactiver la profondeur sur l\'AOD</string>
+    <string name="common_font_no_adjustable_axes">Cette police n\'a aucun axe ajustable.</string>
+    <string name="common_depth_requires_still_wallpaper">La profondeur requiert une image statique. Les fonds d\'écrans vidéo, live, et gyroscopiques ne sont pas supportés.</string>
+    <string name="common_depth_libraries_missing">Profondeur indisponible : Les bibliothèques de détection de sujets de Samsung sont absentes.</string>
+    <!-- Short badge on live Now Bar pills and cards -->
+    <string name="common_badge_live">En direct</string>
+    <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
+    <string name="clock_section_size_position">Taille &amp; position</string>
+    <string name="clock_size">Taille de l\'horloge</string>
+    <string name="clock_move_horizontal">Bouger à gauche / droite</string>
+    <string name="clock_move_vertical">Bouger en haut / bas</string>
+    <string name="clock_adaptive_color">Couleur adaptative</string>
+    <string name="clock_color">Couleur de l\'horloge</string>
+    <string name="clock_custom_shadow">Ombre personnalisée</string>
+    <string name="clock_shadow_softness">Douceur de l\'ombre</string>
+    <string name="clock_shadow_offset_x">Décalage horizontal de l\'horloge</string>
+    <string name="clock_shadow_offset_y">Décalage vertical de l\'horloge</string>
+    <string name="clock_shadow_color">Couleur de l\'ombre</string>
+    <string name="clock_blur">Flou de l\'horloge</string>
+    <string name="clock_blur_strength">Force du flou</string>
+    <string name="clock_custom_text_visibility">Visibilité du texte personnalisée</string>
+    <string name="clock_section_typography">Typographie</string>
+    <string name="clock_choose_font_file">Choisir le fichier de police</string>
+    <string name="clock_use_samsung_font">Utiliser la police de Samsung</string>
+    <string name="clock_corner_rounding">Arrondissement des coins</string>
+    <string name="clock_show_date">Afficher la date</string>
+    <string name="clock_date_above_time">Date au-dessus du temps</string>
+    <string name="clock_weather_unavailable">Les contrôles de la météo sont indisponibles pour cette horloge.</string>
+    <string name="clock_date_size">Taille de la date</string>
+    <string name="clock_weather_size">Taille de la météo</string>
+    <string name="clock_weather_info">Information météo</string>
+    <string name="clock_section_dynamic_stretch">Étirement dynamique</string>
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <!-- Slider that stretches every digit segment of the clock equally -->
+    <!-- %1$d is the 1-based digit segment index -->
+    <!-- %1$s is the error detail -->
+    <!-- OpenType variable font axis labels -->
+    <string name="font_axis_weight">Épaisseur</string>
+    <string name="font_axis_width">Largeur</string>
+    <string name="font_axis_optical_size">Taille optique</string>
+    <string name="font_axis_slant">Inclinaison</string>
+    <string name="font_axis_italic">Italique</string>
+    <!-- Typography axis controlling weight without changing width -->
+    <string name="font_axis_grade">Niveau de police</string>
+    <string name="font_axis_height_hegt">Hauteur (HEGT)</string>
+    <string name="font_axis_height_hght">Hauteur (HGHT)</string>
+    <string name="font_axis_roundness_rndn">Arrondi (RNDN)</string>
+    <string name="font_axis_lowercase_height_ytlc">Hauteur minuscule (YTLC)</string>
+    <!-- Typography axis controlling ink bleed -->
+    <string name="font_axis_bleed">Débordement</string>
+    <!-- %1$s is the font's axis display name, %2$s is the 4-character OpenType tag -->
+    <string name="font_axis_custom_named">%1$s (%2$s)</string>
+    <!-- Font import errors -->
+    <string name="font_import_unsupported_format">Choisissez une police TTF, OTF ou TTC</string>
+    <string name="font_import_android_load_failed">Android n\'a pas pu charger cette police</string>
+    <string name="font_import_failed">Impossible d\'importer cette police</string>
+    <!-- Wallpaper subject depth status messages -->
+    <string name="depth_status_reused">Sujet réutilisé pour ce style d\'horloge</string>
+    <string name="depth_status_detecting_full">Détection d\'un sujet...</string>
+    <!-- %1$s is the error detail -->
+    <string name="depth_status_failed">Échec de la détection de profondeur : %1$s</string>
+    <!-- %1$s is the failure reason -->
+    <!-- %1$s is the error detail -->
+    <!-- Widgets Panel (inside Advanced bottom-bar sheet) -->
+    <string name="widget_tab_position">Position</string>
+    <string name="widget_custom_grid">Grille personnalisée</string>
+    <string name="widget_rotate_arrangement">Pivoter l\'arrangement</string>
+    <string name="widget_orientation_vertical">Vertical</string>
+    <string name="widget_orientation_horizontal">Horizontal</string>
+    <string name="widget_rotate_native_note">Pivoter en utilisant le contrôle de la disposition de Samsung.</string>
+    <string name="widget_columns">Colonnes</string>
+    <string name="widget_rows">Lignes</string>
+    <!-- %1$d is columns, %2$d is rows -->
+    <string name="widget_grid_capacity">Capacité de la grille : %1$d &#215; %2$d.</string>
+    <string name="widget_scale">Taille des widgets</string>
+    <string name="widget_section_placement">Emplacement</string>
+    <string name="widget_attach_to_clock">Attacher à l\'horloge</string>
+    <string name="widget_attach_below">En dessous</string>
+    <!-- Extras Panel (Now Bar, Media, Lock, AOD, Blur, More) -->
+    <!-- Extras: Now Bar -->
+    <!-- %1$d is active count, %2$d is saved count -->
+    <string name="extras_section_nowbar_stack">Empilement de la Now Bar</string>
+    <string name="extras_keep_charging_card">Garder la carte de chargement</string>
+    <string name="extras_show_nowbar_on_aod">Afficher la Now Bar sur l\'AOD</string>
+    <string name="extras_visible_cards">Cartes visibles</string>
+    <!-- Extras: Media & Lyrics -->
+    <string name="extras_section_album_artwork">Couverture de l\'album</string>
+    <string name="extras_fullscreen_album_art">Couverture de l\'album en plein écran</string>
+    <string name="extras_live_animated_art">Couverture animée</string>
+    <string name="extras_artwork_source">Source de la couverture</string>
+    <string name="extras_artwork_source_spotify_first">Spotify Canvas, puis Apple Music</string>
+    <string name="extras_artwork_source_apple_first">Apple Music, puis Spotify Canvas</string>
+    <string name="extras_artwork_source_spotify_only">Spotify Canvas seulement</string>
+    <string name="extras_artwork_source_apple_only">Apple Music seulement</string>
+    <string name="extras_spotify_cookie">Connexion à Spotify Canvas</string>
+    <string name="extras_spotify_cookie_connected_summary">Connecté</string>
+    <string name="extras_spotify_cookie_save">Sauvegarder le cookie</string>
+    <string name="extras_spotify_cookie_save_summary">Encrypté et stocké sur cet appareil seulement</string>
+    <string name="extras_spotify_cookie_clear">Oublier le cookie</string>
+    <string name="extras_spotify_cookie_saved">Cookie sauvegardé</string>
+    <string name="extras_spotify_cookie_cleared">Cookie oublié</string>
+    <string name="extras_spotify_cookie_invalid">Ça ne ressemble pas à un cookie sp_dc</string>
+    <string name="extras_live_art_wifi_only">Télécharger uniquement via Wi-Fi</string>
+    <string name="extras_section_expanded_player">Lecteur étendu</string>
+    <string name="extras_hide_clock_expanded_player">Cacher l\'horloge dans le lecteur étendu</string>
+    <string name="extras_section_lyrics">Paroles</string>
+    <string name="extras_lockscreen_lyrics">Paroles de l\'écran de verrouillage</string>
+    <string name="extras_lockscreen_lyrics_note">Affiche les paroles normales ou synchronisées dans le lecteur multimédia étendu.</string>
+    <string name="extras_lyrics_auto_scroll">Défilement automatique des paroles synchronisées</string>
+    <string name="extras_lyrics_text_size">Taille du texte des paroles</string>
+    <string name="extras_lyrics_preview">Aperçu des paroles synchronisées</string>
+    <string name="extras_lyrics_choose_font">Choisir la police des paroles</string>
+    <string name="extras_lyrics_default_font">Utiliser la police par défaut des paroles</string>
+    <string name="extras_lyrics_font_weight">Épaisseur</string>
+    <string name="extras_lyrics_clear_cache">Nettoyer le cache des paroles</string>
+    <!-- %1$d is track count, %2$s is formatted size like 1.2 MB -->
+    <string name="extras_lyrics_clear_cache_title">Nettoyer le cache des paroles ?</string>
+    <!-- %1$s is formatted cache size -->
+    <string name="extras_lyrics_clear_cache_message">Supprimer toutes les paroles hors connexion sauvegardées (%1$s) ?</string>
+    <string name="extras_lyrics_cache_cleared_status">Cache des paroles nettoyé.</string>
+    <!-- Lockscreen Lyrics Overlay -->
+    <!-- %1$s is the lyrics provider name -->
+    <!-- %1$s is the lyrics provider name -->
+    <!-- Extras: Lock screen (Clock, stretch physics & widgets) -->
+    <!-- Extras: Always On Display & StandBy Nightstand -->
+    <!-- Extras: Blur -->
+    <string name="extras_blur_keep_swipe_unlock">Garder le flou en glissant pour déverrouiller</string>
+    <string name="extras_blur_customize_clock">Personnaliser le flou de l\'horloge</string>
+    <string name="extras_blur_customize_widgets">Personnaliser le flou des widgets</string>
+    <string name="extras_blur_customize_now_bar">Personnaliser le flou de la Now Bar</string>
+    <string name="extras_blur_unavailable">Le flou est indisponible ou désactivé par le système.</string>
+    <string name="extras_blur_neutral_colors">Couleurs naturelles pour le flou</string>
+    <string name="extras_blur_shorter_return_delay">Délai raccourci du retour du flou</string>
+    <string name="extras_blur_keep_with_lockstar">Garder le flou de l\'horloge avec LockStar</string>
+    <string name="extras_blur_keep_clock_aod">Garder le flou de l\'horloge sur l\'AOD</string>
+    <string name="extras_blur_applies_wallpaper_aod">S\'applique lorsque l\'AOD montre votre fond d\'écran.</string>
+    <string name="extras_blur_glass_colored_pills">Arrière-plan de verre pour les cartes colorées</string>
+    <string name="extras_blur_behind_camera_widget">Flou derrière le widget de la caméra</string>
+    <string name="extras_section_widgets_on_aod">Widgets sur l\'AOD</string>
+    <string name="extras_keep_widget_blur_colors_aod">Garder les couleurs du flou des widgets sur l\'AOD</string>
+    <string name="extras_customize_aod_widget_blur">Personnaliser le flou des widgets sur l\'AOD</string>
+    <string name="extras_section_lockscreen_notifications">Notifications sur l\'écran de verrouillage</string>
+    <string name="extras_blur_colorized_cards">Flou derrière les cartes colorées</string>
+    <string name="extras_blur_custom_cards">Flou derrière les cartes personnalisées</string>
+    <string name="extras_blur_radius">Flou</string>
+    <string name="extras_blur_saturation">Ajustement de la saturation</string>
+    <string name="extras_blur_tone_curve">Ajustement de là courbe de tonalité</string>
+    <string name="extras_blur_brightness">Ajustement de la luminosité</string>
+    <string name="extras_blur_tint">Tinte</string>
+    <string name="extras_blur_tint_dark">Sombre</string>
+    <string name="extras_blur_tint_light">Clair</string>
+    <string name="extras_blur_tint_opacity">Opacité de la teinte</string>
+    <!-- Extras: Updates & Reset -->
+    <string name="extras_section_updates">Mises à jour</string>
+    <string name="extras_prerelease_updates">Préversions</string>
+    <string name="extras_prerelease_note">Recevez les préversions et les nouvelles versions stables. Activé par défaut sur les versions dev.</string>
+    <!-- %1$s is the installed version name, %2$s is the prerelease note -->
+    <string name="extras_prerelease_note_installed">Installé : %1$s. %2$s</string>
+    <string name="extras_check_for_updates">Rechercher des mises à jour</string>
+    <string name="extras_reopen_editor_updates">Réouvrez l\'éditeur pour rechercher des mises à jour</string>
+    <string name="extras_reset_settings">Réinitialiser les paramètres supplémentaires</string>
+    <string name="extras_reset_settings_summary">Restaurer les options supplémentaires à leurs défauts</string>
+    <!-- Updater Dialogs & Download Activity -->
+    <string name="dev_notice_title">Préversion Dressroom Advanced</string>
+    <!-- %1$s is the installed version name -->
+    <string name="dev_notice_message">Vous utilisez %1$s, une version générée automatiquement à partir de la branche de développement.\n\nLes versions de développement incluent des fonctionnalités inachevées, peuvent présenter des comportements imprévus à tout moment et ne bénéficient d’aucun support. Si vous souhaitez disposer d’une version adaptée à un usage quotidien, désactivez les préversions dans Paramètres avancés &gt; Extras &gt; Mises à jour ou installez une version stable depuis GitHub.</string>
+    <string name="dev_notice_button_ack">Compris</string>
+    <string name="dev_notice_button_mute">Ne plus montrer</string>
+    <string name="dev_notice_message_joke">slt mec, c une build de developpement, stv je nuke ton tel &lt;3 </string>
+    <string name="update_already_checking">Déjà entrain de rechercher des mises à jour</string>
+    <string name="update_up_to_date">Vous êtes à jour</string>
+    <!-- %1$s is the installed version -->
+    <string name="update_up_to_date_version">Vous êtes à jour (%1$s)</string>
+    <string name="update_check_failed">Échec de la recherche de mises à jour</string>
+    <string name="update_dialog_title_both">Mises à jour de Dressroom Advanced</string>
+    <!-- %1$s is stable version, %2$s is pre-release version, %3$s is installed version -->
+    <string name="update_dialog_message_both">Une version stable (%1$s) et une préversion (%2$s) sont disponibles.\nInstallée: %3$s\n\nChoisissez quelle version installer :</string>
+    <!-- %1$s is pre-release version -->
+    <string name="update_button_prerelease">Préversion (%1$s)</string>
+    <!-- %1$s is stable version -->
+    <string name="update_button_stable">Stable (%1$s)</string>
+    <string name="update_dialog_title_prerelease">Préversion Dressroom Advanced</string>
+    <!-- %1$s is pre-release version, %2$s is installed version -->
+    <string name="update_dialog_message_prerelease">Une préversion est disponible (%1$s). Installé : %2$s. Télécharger et installer ?</string>
+    <string name="update_dialog_title_stable">Mise à jour de Dressroom Advanced</string>
+    <!-- %1$s is new version, %2$s is installed version -->
+    <string name="update_dialog_message_stable">%1$s est disponible. Installé : %2$s. Télécharger et installer ?</string>
+    <string name="update_button_update">Mise à jour</string>
+    <string name="update_open_updater_failed">Échec de l\'ouverture de l\'installeur de mises à jour</string>
+    <string name="update_downloading_title">Téléchargement de la mise à jour</string>
+    <string name="update_installing_title">Installation de la mise à jour</string>
+    <string name="update_checking_root">Vérification de l\'accès root...</string>
+    <string name="update_installing_root">Installation avec root...</string>
+    <string name="update_file_unavailable">La mise à jour téléchargée n\'est plus disponible</string>
+    <string name="update_installer_open_failed">Échec de l\'ouverture de l\'installeur de paquets Android</string>
+    <string name="update_allow_install_permission">Autorisez Dressroom Advanced à installer des mises à jour, puis réessayez.</string>
+    <string name="update_failed_title">Échec de la mise à jour</string>
+    <string name="update_error_check_failed">Échec de la recherche de sorties</string>
+    <string name="update_error_response_too_large">Réponse de la sortie trop large</string>
+    <string name="update_error_multiple_apks">La sortie contient plus d\'un APK</string>
+    <string name="update_error_cancelled">Téléchargement annulé</string>
+    <string name="update_error_no_apk">Aucun APK de mise à jour n\'est disponible</string>
+    <string name="update_error_create_folder">Échec de la création du dossier de mise à jour</string>
+    <string name="update_error_download_failed">Échec du téléchargement de la mise à jour</string>
+    <string name="update_error_timed_out">Le téléchargement a expiré</string>
+    <string name="update_error_size_mismatch">Différence de la taille de la mise à jour</string>
+    <string name="update_error_incomplete">Le téléchargement de la mise à jour était incomplet</string>
+    <string name="update_error_checksum_mismatch">Différence de somme de contrôle de la mise à jour</string>
+    <string name="update_error_not_newer">L\'APK téléchargé n\'est pas une sortie plus récente de Dressroom Advanced</string>
+    <string name="update_error_different_key">La mise à jour a été signée avec une clé différente</string>
+    <string name="update_error_missing_signature">Signature de la mise à jour manquante</string>
+    <string name="update_error_untrusted_url">URI de la mise à jour non fiable</string>
+    <string name="update_error_missing_redirect">Redirection de la mise à jour manquante</string>
+    <string name="update_error_too_many_redirects">Trop de redirections de la mise à jour</string>
+    <!-- DIY Now Bar Studio: Tabs & Manager -->
+    <string name="nowbar_navigate_up">Naviguer en haut</string>
+    <string name="nowbar_add_card">Ajouter une carte</string>
+    <string name="nowbar_tab_cards">Cartes</string>
+    <string name="nowbar_tab_stack_order">Ordre d\'empilement</string>
+    <string name="nowbar_tab_labs">Expérimentations</string>
+    <string name="nowbar_choose_template">Choisissez une base</string>
+    <!-- %1$d is active count, %2$d is total count -->
+    <string name="nowbar_card_options">Options de la carte</string>
+    <string name="nowbar_menu_move_up">Déplacer en haut</string>
+    <string name="nowbar_menu_move_down">Déplacer en bas</string>
+    <string name="nowbar_menu_duplicate">Dupliquer</string>
+    <!-- %1$s is the original card title -->
+    <string name="nowbar_card_copy_title">Copie de %1$s</string>
+    <string name="nowbar_new_card_dialog_title">Nouvelle carte Now Bar</string>
+    <!-- %1$s is the card title -->
+    <string name="nowbar_delete_card_title">Supprimer \"%1$s\" ?</string>
+    <string name="nowbar_delete_card_message">Cela supprime la carte de votre écran de verrouillage et de la Now Bar de l\'AOD.</string>
+    <string name="nowbar_delete_card">Supprimer la carte</string>
+    <string name="nowbar_new_card_title">Nouvelle carte</string>
+    <string name="nowbar_edit_card_title">Éditer la carte</string>
+    <string name="nowbar_save_cards_failed">Échec de la sauvegarde des cartes de la Now Bar</string>
+    <string name="nowbar_saved_toast">Sauvegardé dans la Now Bar</string>
+    <!-- DIY Now Bar Studio: Stack Order -->
+    <string name="nowbar_stack_priority">Priorité d\'empilement</string>
+    <string name="nowbar_stack_state_active">Actif</string>
+    <string name="nowbar_stack_state_default">Défaut</string>
+    <string name="nowbar_custom_stack_order">Ordre d\'empilement personnalisé</string>
+    <string name="nowbar_custom_stack_order_summary">Choisissez quelles cartes de la Now Bar restent par-dessus</string>
+    <string name="nowbar_reset_top_screen_off">Réinitialiser au-dessus lors de l\'extinction de l\'écran</string>
+    <string name="nowbar_reset_top_screen_off_summary">Les glissements restent quand éveillé, puis restaurent l\'ordre sur l\'AOD</string>
+    <string name="nowbar_drag_pills_header">Glissez les cartes pour les réorganiser</string>
+    <!-- %1$d is the number of live pills currently on the Now Bar -->
+    <string name="nowbar_stack_live_trailing">%1$d actif &#183; Au-dessus = devant</string>
+    <string name="nowbar_stack_default_trailing">Au-dessus = carte devant</string>
+    <!-- %1$s is the card subtitle -->
+    <!-- %1$s is the DIY card type name -->
+    <!-- DIY Now Bar Studio: Labs -->
+    <string name="nowbar_labs_one_ui_9">One UI 9</string>
+    <string name="nowbar_labs_native_battery">Carte de batterie native</string>
+    <string name="nowbar_labs_all_cards">Toutes les cartes</string>
+    <string name="nowbar_labs_shader_non_diy">Shader sur les cartes non-DIY</string>
+    <string name="nowbar_labs_global_shader_title">Shader global Now Bar</string>
+    <string name="nowbar_labs_shader_off">Désactivé (Samsung par défaut)</string>
+    <string name="nowbar_labs_section_studio">Intégration studio</string>
+    <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
+    <!-- DIY Now Bar Studio: Card Editor -->
+    <!-- %1$s is the card type name such as Custom, Timer, Goal -->
+    <!-- %1$d is 1-based shortcut slot number -->
+    <!-- %1$d is 1-based task index -->
+    <!-- %1$d is current item count, %2$d is max items -->
+    <!-- DIY Now Bar Studio: Icon, Effects, Actions & Pickers -->
+    <!-- %1$s is the error detail -->
+    <!-- DIY Now Bar: Live Views, Preview, Fullscreen Card & Publisher -->
+    <!-- Short button label to add a step value, e.g. "Add 1" -->
+    <!-- %1$d is total checklist items -->
+    <!-- %1$d is completed count, %2$d is total count -->
+    <!-- Short label for flashlight shortcut button -->
+    <!-- Short label for DIY Now Bar Studio shortcut button -->
+    <!-- Compact readout for brightness and media volume, %1$d is brightness %, %2$d is volume % -->
+    <!-- Number of active launcher shortcuts -->
+    <!-- %1$d is number of additional rows/items accessible by scrolling -->
+    <!-- %1$d is battery charge cycle count -->
+    <!-- %1$s is formatted gigabytes, e.g. 42.5 GB free -->
+    <!-- %1$s is formatted device uptime, e.g. Up 3h 20m -->
+    <!-- %1$s is the network transport name, e.g. Wi-Fi -->
+    <!-- DIY Now Bar: Default template card content -->
+    <!-- DIY Now Bar: Live Notifications -->
+    <!-- %1$d is live progress/timer count -->
+    <!-- %1$d is total notification count -->
+    <!-- %1$d is total active count, %2$d is live progress/timer count -->
+    <!-- %1$d is total notification count -->
+    <!-- %1$d is remaining collapsed count, %2$s is app name -->
+    <!-- %1$d is selected app count -->
+</resources>

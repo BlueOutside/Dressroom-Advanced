@@ -27,6 +27,8 @@ files:
         nl: nl
         'no': nb
         pl: pl
+        pt-BR: pt-rBR
+        pt-PT: pt-rPT
         ro: ro
         ru: ru
         sr: sr
@@ -34,3 +36,5 @@ files:
         tr: tr
         uk: uk
         vi: vi
+        zh-CN: zh-rCN
+        zh-TW: zh-rTW
