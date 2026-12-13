@@ -51,6 +51,7 @@ final class RuntimeDiagnostics {
             case "runtime" -> packages.contains("com.android.systemui")
                     || packages.contains("com.samsung.android.app.aodservice") || packages.contains("com.samsung.android.app.clockpack");
             case "wallpaper" -> packages.contains("com.samsung.android.wallpaper.live");
+            case "nowbar" -> packages.contains("com.android.systemui");
             default -> false;
         };
     }
@@ -68,6 +69,12 @@ final class RuntimeDiagnostics {
         try {
             org.json.JSONObject json=new org.json.JSONObject();
             for(String flag:FLAGS)json.put(flag,value.getBoolean(flag));
+            if ("nowbar".equals(value.getString("role"))) {
+                for (String flag : NativeNowBarCapabilities.FLAGS) json.put(flag, value.getBoolean(flag));
+                json.put("aodCode", value.getLong("aodCode"));
+                json.put("clockCode", value.getLong("clockCode"));
+                json.put("systemUiCode", value.getLong("systemUiCode"));
+            }
             String build=value.getString("module","");
             json.put("module",build.matches("[A-Za-z0-9 ._()+=-]{1,120}")?build:"Unknown");
             json.put("abi",abiLabel(value.getString("abi","")));
@@ -80,17 +87,45 @@ final class RuntimeDiagnostics {
     }
     static Bundle read(Context context) {
         Bundle result=new Bundle();
-        for(String role:new String[]{"editor","runtime","wallpaper"})try {
+        for(String role:new String[]{"editor","runtime","wallpaper","nowbar"})try {
             String saved=context.getSharedPreferences("capability_observations",0).getString(role,null);
             if(saved==null)continue;
             org.json.JSONObject json=new org.json.JSONObject(saved);Bundle value=new Bundle();
             for(String flag:FLAGS)value.putBoolean(flag,json.optBoolean(flag));
+            if (role.equals("nowbar")) {
+                for (String flag : NativeNowBarCapabilities.FLAGS) value.putBoolean(flag, json.optBoolean(flag));
+                value.putLong("aodCode", json.optLong("aodCode"));
+                value.putLong("clockCode", json.optLong("clockCode"));
+                value.putLong("systemUiCode", json.optLong("systemUiCode"));
+            }
             value.putString("module",json.optString("module","Unknown"));
             value.putString("abi",abiLabel(json.optString("abi","")));
             value.putString("detector",json.optString("detector","Not observed"));
             value.putLong("at",json.optLong("at"));result.putBundle(role,value);
         }catch(org.json.JSONException ignored){}
         return result;
+    }
+    static void nowBar(Context context, Bundle capabilities) {
+        Context application = context.getApplicationContext();
+        Context owner = application == null ? context : application;
+        Bundle snapshot = new Bundle(capabilities);
+        worker.execute(() -> {
+            try {
+                if (moduleVersion == null && moduleApk != null) {
+                    var info = owner.getPackageManager().getPackageArchiveInfo(moduleApk, 0);
+                    if (info != null) moduleVersion = info.versionName + " (" + info.getLongVersionCode() + ")";
+                }
+                snapshot.putString("role", "nowbar");
+                snapshot.putString("module", moduleVersion == null ? "Unknown" : moduleVersion);
+                snapshot.putLong("aodCode", NativeNowBarCapabilities.packageCode(owner,
+                        "com.samsung.android.app.aodservice"));
+                snapshot.putLong("clockCode", NativeNowBarCapabilities.packageCode(owner,
+                        "com.samsung.android.app.clockpack"));
+                snapshot.putLong("systemUiCode", NativeNowBarCapabilities.packageCode(owner,
+                        "com.android.systemui"));
+                owner.getContentResolver().call(SettingsProvider.URI, WRITE, null, snapshot);
+            } catch (Exception | LinkageError unavailable) { /* Retry from a later live stack observation. */ }
+        });
     }
     static void observe(Context context, String role, boolean clockBinding) {
         if(context==null)return;

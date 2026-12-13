@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="nowbar_labs_capabilities_pending">Open the lockscreen once with this build loaded, then reopen Labs to check which native cards are available. Unsupported controls stay hidden.</string>
+    <string name="nowbar_labs_capabilities_unavailable">No supported native card controls were found in the loaded Samsung Now Bar.</string>
+    <string name="nowbar_labs_native_waiting">Only available native controls are shown. Battery appears while charging unless pinned. Contact info needs owner text in lockscreen settings. Google, Naver, Gemini and Buds cards still need compatible app data or connected devices.</string>
     <string name="app_language">App language</string>
     <string name="app_language_system">System default</string>
     <string name="app_language_summary">Choose a language included in this version. Missing translations use English. Reopen Advanced to update the editor language.</string>

@@ -148,6 +148,12 @@ Expanded notification lists anchor the viewport to stable notification keys acro
 rebuilds, including several updates before layout. Host resize animations keep their
 owner through same-size rebinds; cancellation never submits an obsolete final height.
 
+Native Labs controls are shown only for observed provider bindings or installed unlock
+hooks. Capability snapshots match the module, AOD/Clock Style and SystemUI versions;
+unsupported or stale observations cannot advertise a working toggle. Empty AppSearch
+data and charging state are separate from API support, and saved preferences survive
+an unavailable provider.
+
 ## Diagnostics and tests
 
 Production retains installation/capability messages and error reporting. Repeated

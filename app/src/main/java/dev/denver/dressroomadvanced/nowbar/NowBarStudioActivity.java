@@ -697,105 +697,80 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
+    private void addNativeLabToggle(LinearLayout group, Bundle support, String feature,
+            int title, int summary, boolean checked, Consumer<Boolean> change) {
+        if (support == null || !support.getBoolean(feature)) return;
+        if (group.getChildCount() > 0) group.addView(ui.insetDivider());
+        group.addView(ui.switchRow(str(title), str(summary), checked, change));
+    }
+
     private void buildLabsManagerTab(LinearLayout body) {
-        body.addView(
-                ui.sectionHeader(
-                        str(R.string.nowbar_labs_section_native),
-                        str(R.string.nowbar_labs_one_ui_9)));
+        Bundle support = NativeNowBarCapabilities.read(this);
+        body.addView(ui.sectionHeader(str(R.string.nowbar_labs_section_native), ""));
         LinearLayout nativeGroup = ui.cardGroup();
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_native_battery),
-                        str(R.string.nowbar_labs_native_battery_summary),
-                        labs.nativeBatteryCard,
-                        checked -> {
-                            labs.nativeBatteryCard = checked;
-                            persistLabs();
-                            body.postDelayed(this::showManager, 200L);
-                        }));
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.BATTERY,
+                R.string.nowbar_labs_native_battery, R.string.nowbar_labs_native_battery_summary,
+                labs.nativeBatteryCard, checked -> {
+                    labs.nativeBatteryCard = checked;
+                    persistLabs();
+                    body.postDelayed(this::showManager, 200L);
+                });
         if (labs.nativeBatteryCard) {
-            nativeGroup.addView(ui.insetDivider());
-            nativeGroup.addView(
-                    ui.switchRow(
-                            str(R.string.nowbar_labs_battery_unplugged),
-                            str(R.string.nowbar_labs_battery_unplugged_summary),
-                            labs.nativeBatteryAlwaysShow,
-                            checked -> {
-                                labs.nativeBatteryAlwaysShow = checked;
-                                persistLabs();
-                            }));
+            addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.BATTERY,
+                    R.string.nowbar_labs_battery_unplugged, R.string.nowbar_labs_battery_unplugged_summary,
+                    labs.nativeBatteryAlwaysShow, checked -> {
+                        labs.nativeBatteryAlwaysShow = checked;
+                        persistLabs();
+                    });
         }
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_contact_card),
-                        str(R.string.nowbar_labs_contact_card_summary),
-                        labs.nativeContactCard,
-                        checked -> {
-                            labs.nativeContactCard = checked;
-                            persistLabs();
-                        }));
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_google_finance),
-                        str(R.string.nowbar_labs_google_finance_summary),
-                        labs.unlockGoogleFinance,
-                        checked -> {
-                            labs.unlockGoogleFinance = checked;
-                            persistLabs();
-                        }));
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_google_commute),
-                        str(R.string.nowbar_labs_google_commute_summary),
-                        labs.unlockGoogleCommute,
-                        checked -> {
-                            labs.unlockGoogleCommute = checked;
-                            persistLabs();
-                        }));
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_google_sports),
-                        str(R.string.nowbar_labs_google_sports_summary),
-                        labs.unlockGoogleSports,
-                        checked -> {
-                            labs.unlockGoogleSports = checked;
-                            persistLabs();
-                        }));
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_naver_sports),
-                        str(R.string.nowbar_labs_naver_sports_summary),
-                        labs.unlockNaverSports,
-                        checked -> {
-                            labs.unlockNaverSports = checked;
-                            persistLabs();
-                        }));
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_gemini_commute),
-                        str(R.string.nowbar_labs_gemini_commute_summary),
-                        labs.geminiCommuteRecap,
-                        checked -> {
-                            labs.geminiCommuteRecap = checked;
-                            persistLabs();
-                        }));
-        nativeGroup.addView(ui.insetDivider());
-        nativeGroup.addView(
-                ui.switchRow(
-                        str(R.string.nowbar_labs_buds_music),
-                        str(R.string.nowbar_labs_buds_music_summary),
-                        labs.budsInMusicCard,
-                        checked -> {
-                            labs.budsInMusicCard = checked;
-                            persistLabs();
-                        }));
-        body.addView(nativeGroup);
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.CONTACT,
+                R.string.nowbar_labs_contact_card, R.string.nowbar_labs_contact_card_summary,
+                labs.nativeContactCard, checked -> {
+                    labs.nativeContactCard = checked;
+                    persistLabs();
+                });
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.FINANCE,
+                R.string.nowbar_labs_google_finance, R.string.nowbar_labs_google_finance_summary,
+                labs.unlockGoogleFinance, checked -> {
+                    labs.unlockGoogleFinance = checked;
+                    persistLabs();
+                });
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.COMMUTE,
+                R.string.nowbar_labs_google_commute, R.string.nowbar_labs_google_commute_summary,
+                labs.unlockGoogleCommute, checked -> {
+                    labs.unlockGoogleCommute = checked;
+                    persistLabs();
+                });
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.SPORTS,
+                R.string.nowbar_labs_google_sports, R.string.nowbar_labs_google_sports_summary,
+                labs.unlockGoogleSports, checked -> {
+                    labs.unlockGoogleSports = checked;
+                    persistLabs();
+                });
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.NAVER,
+                R.string.nowbar_labs_naver_sports, R.string.nowbar_labs_naver_sports_summary,
+                labs.unlockNaverSports, checked -> {
+                    labs.unlockNaverSports = checked;
+                    persistLabs();
+                });
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.GEMINI,
+                R.string.nowbar_labs_gemini_commute, R.string.nowbar_labs_gemini_commute_summary,
+                labs.geminiCommuteRecap, checked -> {
+                    labs.geminiCommuteRecap = checked;
+                    persistLabs();
+                });
+        addNativeLabToggle(nativeGroup, support, NativeNowBarCapabilities.BUDS,
+                R.string.nowbar_labs_buds_music, R.string.nowbar_labs_buds_music_summary,
+                labs.budsInMusicCard, checked -> {
+                    labs.budsInMusicCard = checked;
+                    persistLabs();
+                });
+        if (nativeGroup.getChildCount() > 0) body.addView(nativeGroup);
+        body.addView(ui.footerNote(str(support == null
+                ? R.string.nowbar_labs_capabilities_pending
+                : nativeGroup.getChildCount() == 0 ? R.string.nowbar_labs_capabilities_unavailable
+                : R.string.nowbar_labs_native_waiting)));
+
 
         body.addView(
                 ui.sectionHeader(

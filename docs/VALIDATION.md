@@ -68,6 +68,14 @@ read NotiRune values before Samsung initialized its dependencies, causing System
 startup failures; preview 2 was restored. Flag values now read only after the native
 privacy pass completes. Real per-app lockscreen policy still requires user confirmation.
 
+Preview 4 includes the deferred flag reads and native Labs availability checks and is
+superseded by preview 5 on the One UI 9.0 SM-S948B. All 52 JVM suites and repository/layout/shim,
+reflection-inventory and translation guards pass. The native-card fixture has 15
+checks for required hook combinations and stale module/provider observations.
+Missing native Labs paths hide their controls; zero current app data does not mark
+an available hook unsupported. Real notification appearance and Labs content still
+need user confirmation.
+
 Preview 4's live trace exposed a main-thread assertion in Samsung SettingsHelper
 when the publisher worker called `getRedactionType`. Preview 5 reads native policy
 on the main loop, then supplies immutable sanitized snapshots to workers. The
@@ -77,6 +85,16 @@ privacy, DIY and native-card suites pass again after this threading correction.
 The user confirmed the notification hub is working correctly after preview 5.
 
 ## Feature coverage
+
+Native Battery card compatibility now passes declaration checks against 13 provider
+APKs covering 8.0, 8.5, 9.0 and the collected 9.5 beta. The 19-check JVM fixture
+covers typed payloads, independent data copies and metadata-only discovery. On the
+SM-S948B, five isolated checks pass against real installed provider classes, including
+the previously failing typed-payload availability gate. All 53 JVM suites pass.
+The signed native-cards preview is installed, and its live capability report now
+marks Battery and Contact available after one SystemUI restart. Dynamic Island's
+guard returned to zero normally. Live card appearance is not yet validated. See
+[native card contracts](compatibility/NATIVE_NOW_BAR_CARDS.md).
 
 | Device | Software | Coverage |
 | --- | --- | --- |

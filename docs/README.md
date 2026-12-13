@@ -40,6 +40,7 @@
 
 ## Feature & Pipeline Notes
 
+- [Native Now Bar cards](compatibility/NATIVE_NOW_BAR_CARDS.md): typed Battery payloads, native manager discovery and cross-version validation.
 - [Lyrics playback and motion](research/LYRICS_PLAYBACK_AND_MOTION.md): Apple Music reference inspection, audio/scroll separation, seek acknowledgement and shared renderer validation.
 - [Compact media artwork](research/NOW_BAR_COMPACT_ARTWORK.md): high-resolution thumbnail ownership, live-frame handoff and foreground collapse clipping.
 

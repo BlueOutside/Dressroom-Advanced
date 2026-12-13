@@ -116,8 +116,7 @@ final class DiyNowBarEffects {
     private static final class ManagerHandle {
         final Field rawListField;
         final Field contextField;
-        final Field batteryManagerField;
-        final Field batteryDataField;
+        final NativeBatteryCardBinding battery;
         final Method forceUpdateMethod;
         final Method getExpandedItemMethod;
         final Class<?> itemClass;
@@ -125,15 +124,13 @@ final class DiyNowBarEffects {
         ManagerHandle(
                 Field rawListField,
                 Field contextField,
-                Field batteryManagerField,
-                Field batteryDataField,
+                NativeBatteryCardBinding battery,
                 Method forceUpdateMethod,
                 Method getExpandedItemMethod,
                 Class<?> itemClass) {
             this.rawListField = rawListField;
             this.contextField = contextField;
-            this.batteryManagerField = batteryManagerField;
-            this.batteryDataField = batteryDataField;
+            this.battery = battery;
             this.forceUpdateMethod = forceUpdateMethod;
             this.getExpandedItemMethod = getExpandedItemMethod;
             this.itemClass = itemClass;
@@ -220,7 +217,9 @@ final class DiyNowBarEffects {
                                                 "getOngoingList ",
                                                 "key_nowbar_settings",
                                                 "selected_search_engine",
-                                                "is_sports_support"));
+                                                "is_sports_support",
+                                                "gemini_space_commute_recap",
+                                                "buds_enable"));
                         boolean commutePolicyHooked = false;
                         boolean commuteEnabledHooked = false;
                         boolean financeEnabledHooked = false;
@@ -230,6 +229,7 @@ final class DiyNowBarEffects {
                         boolean searchEngineGateHooked = false;
                         for (DexSignatures.Body body : matches) {
                             Map<String, Integer> anchors = body.anchors();
+                            NativeNowBarCapabilities.consumer(loader, body.owner(), anchors.keySet());
                             if (!searchEngineGateHooked
                                     && settingsHelperDesc.equals(body.owner())
                                     && body.parameters().isEmpty()
@@ -429,6 +429,8 @@ final class DiyNowBarEffects {
                         }
                     } catch (Throwable error) {
                         DressroomModule.note("Now Bar Labs settings hooks unavailable", error);
+                    } finally {
+                        NativeNowBarCapabilities.settingsChecked(loader);
                     }
                 });
     }
@@ -496,6 +498,7 @@ final class DiyNowBarEffects {
 
                                 Context ctx = resolveStackContext(manager, handle);
                                 if (ctx != null) ensureStackObserver(ctx);
+                                NativeNowBarCapabilities.publish(ctx, loader);
 
                                 syncNativeLabCards(manager, state, ctx, working);
                                 working = applyStackOrder(manager, state, working);
@@ -503,6 +506,7 @@ final class DiyNowBarEffects {
                                 if (ctx != null) reportLiveCardsAsync(ctx, working);
                                 return working;
                             });
+            NativeNowBarCapabilities.nativeBindings(loader, handle.itemClass, handle.battery != null);
         } catch (Throwable error) {
             DressroomModule.note("DIY Now Bar visibility hook unavailable", error);
         }
@@ -538,6 +542,10 @@ final class DiyNowBarEffects {
             if (batItem != null) {
                 ensurePresent(rawList, batItem, DiyNowBarLabs.KEY_NATIVE_BATTERY);
                 ensurePresent(visible, batItem, DiyNowBarLabs.KEY_NATIVE_BATTERY);
+            } else {
+                removeByKey(rawList, DiyNowBarLabs.KEY_NATIVE_BATTERY);
+                removeByKey(visible, DiyNowBarLabs.KEY_NATIVE_BATTERY);
+                state.nativeBatteryItem = null;
             }
         } else {
             removeByKey(rawList, DiyNowBarLabs.KEY_NATIVE_BATTERY);
@@ -561,7 +569,9 @@ final class DiyNowBarEffects {
 
     private static Object ensureNativeBatteryItem(Object manager, ManagerState state) {
         try {
-            Object batData = readBatteryDataClone(manager, state.handle);
+            if (state.handle.battery == null) return null;
+            Object batData = state.handle.battery.snapshot(manager);
+            if (batData == null) return null;
             Object item = state.nativeBatteryItem;
             if (item == null) {
                 item = state.handle.itemClass.getConstructor().newInstance();
@@ -576,9 +586,7 @@ final class DiyNowBarEffects {
                 Reflect.call(item, "setExtraData", extra);
                 state.nativeBatteryItem = item;
             }
-            if (batData != null) {
-                Reflect.call(item, "setObject", batData);
-            }
+            state.handle.battery.setPayload(item, batData);
             return item;
         } catch (Throwable error) {
             DressroomModule.note("Native Battery Now Bar card synthesis failed", error);
@@ -603,25 +611,6 @@ final class DiyNowBarEffects {
             return item;
         } catch (Throwable error) {
             DressroomModule.note("Native Contact Info Now Bar card synthesis failed", error);
-            return null;
-        }
-    }
-
-    private static Object readBatteryDataClone(Object manager, ManagerHandle handle) {
-        if (manager == null || handle == null || handle.batteryManagerField == null) return null;
-        try {
-            Object batMgr = handle.batteryManagerField.get(manager);
-            if (batMgr == null || handle.batteryDataField == null) return null;
-            Object data = handle.batteryDataField.get(batMgr);
-            if (data == null) return null;
-            try {
-                Method clone = data.getClass().getDeclaredMethod("clone");
-                clone.setAccessible(true);
-                return clone.invoke(data);
-            } catch (Throwable ignored) {
-                return data;
-            }
-        } catch (Throwable ignored) {
             return null;
         }
     }
@@ -687,8 +676,6 @@ final class DiyNowBarEffects {
     private static ManagerHandle resolveManagerHandle(ClassLoader loader, Class<?> managerClass) {
         Field rawListField = null;
         Field contextField = null;
-        Field batteryManagerField = null;
-        Field batteryDataField = null;
         for (Field f : managerClass.getDeclaredFields()) {
             if (Modifier.isStatic(f.getModifiers())) continue;
             if (f.getType() == CopyOnWriteArrayList.class && rawListField == null) {
@@ -697,18 +684,6 @@ final class DiyNowBarEffects {
             } else if (Context.class.isAssignableFrom(f.getType()) && contextField == null) {
                 f.setAccessible(true);
                 contextField = f;
-            } else if (f.getType().getName().endsWith("AODBatteryManager")
-                    && batteryManagerField == null) {
-                f.setAccessible(true);
-                batteryManagerField = f;
-                for (Field bf : f.getType().getDeclaredFields()) {
-                    if (!Modifier.isStatic(bf.getModifiers())
-                            && bf.getType().getName().endsWith("BatteryData")) {
-                        bf.setAccessible(true);
-                        batteryDataField = bf;
-                        break;
-                    }
-                }
             }
         }
         Method forceUpdate = null;
@@ -748,11 +723,19 @@ final class DiyNowBarEffects {
             }
         } catch (Throwable ignored) {
         }
+        NativeBatteryCardBinding battery = null;
+        try {
+            if (itemClass != null) battery = NativeBatteryCardBinding.resolve(managerClass,
+                    Class.forName("com.samsung.android.app.facewidget.presentation.NowBarBatteryCardView", false, loader),
+                    Class.forName("com.samsung.android.uniform.widget.battery.BatteryData", false, loader),
+                    itemClass);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            DressroomModule.note("Native Battery card binding unavailable", unavailable);
+        }
         return new ManagerHandle(
                 rawListField,
                 contextField,
-                batteryManagerField,
-                batteryDataField,
+                battery,
                 forceUpdate,
                 getExpanded,
                 itemClass);
@@ -1436,6 +1419,7 @@ final class DiyNowBarEffects {
             XposedInterface.Hooker hooker) {
         module.hook(method).setId(id).intercept(hooker);
         module.deoptimize(method);
+        NativeNowBarCapabilities.hooked(method.getDeclaringClass().getClassLoader(), id);
     }
 
     private static Object readCardItem(View cardView) {
