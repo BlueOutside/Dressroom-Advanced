@@ -6,14 +6,12 @@ import android.media.session.MediaController;
 import android.media.session.PlaybackState;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.PowerManager;
 import android.view.View;
+import android.view.ViewParent;
 
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -45,6 +43,7 @@ final class NowBarAutoExpand {
     static synchronized void installSystemUiRoot(DressroomModule module, ClassLoader systemUiLoader) {
         if (android.os.Build.VERSION.SDK_INT < 37 || systemUiLoader == null) return;
         if (ROOT_INSTALLED.containsKey(systemUiLoader)) return;
+        trace(module, "SystemUI root hook requested");
         try {
             Class<?> bridge =
                     Class.forName(
@@ -66,6 +65,7 @@ final class NowBarAutoExpand {
                                         chain -> {
                                             Object result = chain.proceed();
                                             if (chain.getArg(1) instanceof Context context) {
+                                                trace(module, "SystemUI plugin initialization observed");
                                                 installFromPluginContext(
                                                         module, context, chain.getArg(0));
                                             }
@@ -76,9 +76,7 @@ final class NowBarAutoExpand {
                 hooks.commit();
             }
             ROOT_INSTALLED.put(systemUiLoader, Boolean.TRUE);
-            android.util.Log.i(
-                    DressroomModule.TAG,
-                    "NowBarAutoExpand: SystemUI root hook installed");
+            trace(module, "SystemUI root hook installed");
         } catch (ReflectiveOperationException
                 | LinkageError
                 | RuntimeException error) {
@@ -90,9 +88,13 @@ final class NowBarAutoExpand {
         if (loader == null) return;
         try {
             Class.forName(OneUi9MediaAutoExpandBinding.cardClassName(), false, loader);
+            trace(module, "Samsung Now Bar media card class found");
             install(module, loader);
-        } catch (ClassNotFoundException | LinkageError | RuntimeException unavailable) {
+        } catch (ClassNotFoundException unavailable) {
             // This loader does not contain the Samsung face-widget plugin classes.
+            trace(module, "Samsung Now Bar media card class absent from a plugin loader");
+        } catch (LinkageError | RuntimeException unavailable) {
+            module.report("Now Bar media auto-expand class lookup failed", unavailable);
         }
     }
 
@@ -133,13 +135,26 @@ final class NowBarAutoExpand {
                 }
 
                 hooks.add(
+                        module.hook(contract.nativeExpansionTransition())
+                                .setId("dressroom-advanced.nowbar-auto-expand-manual-state")
+                                .intercept(
+                                        chain -> {
+                                            Object result = chain.proceed();
+                                            if (Boolean.TRUE.equals(chain.getArg(0))) {
+                                                state.onNativeCollapse(chain.getThisObject());
+                                            }
+                                            return result;
+                                        })
+                                ::unhook);
+
+                hooks.add(
                         module.hook(contract.wakeStarted())
                                 .setId("dressroom-advanced.nowbar-auto-expand-wake")
                                 .intercept(
                                         chain -> {
                                             Object result = chain.proceed();
                                             Main.HANDLER.postDelayed(
-                                                    () -> state.expandAttachedCards(true), 250L);
+                                                    state::expandAttachedCards, 250L);
                                             return result;
                                         })
                                 ::unhook);
@@ -148,7 +163,7 @@ final class NowBarAutoExpand {
             }
             INSTALLED.put(loader, Boolean.TRUE);
             RuntimeExtras.listen(state.settingsChanged);
-            android.util.Log.i(DressroomModule.TAG, "NowBarAutoExpand: native card hooks installed");
+            trace(module, "native media card and wake hooks installed");
         } catch (ReflectiveOperationException
                 | java.io.IOException
                 | LinkageError
@@ -157,18 +172,48 @@ final class NowBarAutoExpand {
         }
     }
 
+    private static void trace(DressroomModule module, String message) {
+        module.log(
+                android.util.Log.INFO,
+                DressroomModule.TAG,
+                "NowBarAutoExpand: " + message);
+    }
+
     private static final class State implements View.OnAttachStateChangeListener {
         private final DressroomModule module;
         private final OneUi9MediaAutoExpandBinding.Contract contract;
         private final Map<View, String> expandedTrackByCard = new WeakHashMap<>();
+        private final Map<Class<?>, java.lang.reflect.Field> listenerViewModelFields =
+                new WeakHashMap<>();
         private final AtomicBoolean invocationErrorReported = new AtomicBoolean();
+        private final AtomicBoolean cardAttachedReported = new AtomicBoolean();
+        private final AtomicBoolean settingDisabledReported = new AtomicBoolean();
+        private final AtomicBoolean lockscreenGateReported = new AtomicBoolean();
+        private final AtomicBoolean noActiveMediaReported = new AtomicBoolean();
+        private final AtomicBoolean activeMediaReported = new AtomicBoolean();
+        private final AtomicBoolean artworkMetadataReported = new AtomicBoolean();
+        private final AtomicBoolean nativeTargetUnavailableReported = new AtomicBoolean();
+        private final AtomicBoolean nativeExpansionReported = new AtomicBoolean();
+        private final AtomicBoolean nativeCollapseReported = new AtomicBoolean();
+        private final AtomicBoolean mediaListenerReported = new AtomicBoolean();
         private final Runnable mediaChanged =
-                () -> Main.HANDLER.post(() -> expandAttachedCards(false));
+                () -> Main.HANDLER.post(this::expandAttachedCards);
         private final Runnable settingsChanged =
                 () -> Main.HANDLER.post(this::onSettingsChanged);
         private final WeakHashMap<View, Boolean> observedCards = new WeakHashMap<>();
         private WeakReference<Context> lastContext = new WeakReference<>(null);
         private boolean trackingMedia;
+        private boolean manualCollapse;
+        private boolean applyingAutomaticTransition;
+        private boolean screenOffReceiverRegistered;
+        private final android.content.BroadcastReceiver screenOffReceiver =
+                new android.content.BroadcastReceiver() {
+                    @Override
+                    public void onReceive(Context context, android.content.Intent intent) {
+                        manualCollapse = false;
+                        Main.HANDLER.postDelayed(State.this::expandAttachedCards, 700L);
+                    }
+                };
 
         State(
                 DressroomModule module,
@@ -180,12 +225,16 @@ final class NowBarAutoExpand {
         void onCardAttached(View view) {
             if (observedCards.put(view, Boolean.TRUE) == null) {
                 view.addOnAttachStateChangeListener(this);
+                traceOnce(cardAttachedReported, "Now Bar media card attached");
             }
             Context context = applicationContext(view.getContext());
             lastContext = new WeakReference<>(context);
             if (enabled(context)) {
                 startTracking(context);
-                expandCard(view, false);
+                registerScreenOffReceiver(context);
+                expandCard(view);
+            } else {
+                traceOnce(settingDisabledReported, "auto-expand setting is disabled or unreadable");
             }
         }
 
@@ -199,7 +248,9 @@ final class NowBarAutoExpand {
             if (enabled(context)) {
                 lastContext = new WeakReference<>(context);
                 startTracking(context);
-                expandCard(view, false);
+                expandCard(view);
+            } else {
+                traceOnce(settingDisabledReported, "auto-expand setting is disabled or unreadable");
             }
         }
 
@@ -212,7 +263,6 @@ final class NowBarAutoExpand {
         public void onViewDetachedFromWindow(View view) {
             view.removeOnAttachStateChangeListener(this);
             observedCards.remove(view);
-            expandedTrackByCard.remove(view);
             if (observedCards.isEmpty()) stopTracking();
         }
 
@@ -221,7 +271,7 @@ final class NowBarAutoExpand {
             if (context == null) return;
             if (enabled(context)) {
                 startTracking(context);
-                expandAttachedCards(true);
+                expandAttachedCards();
             } else {
                 stopTracking();
             }
@@ -232,7 +282,8 @@ final class NowBarAutoExpand {
             try {
                 LiveMediaTracker.addListener(context, mediaChanged);
                 trackingMedia = true;
-                expandAttachedCards(false);
+                traceOnce(mediaListenerReported, "media-session listener registered");
+                expandAttachedCards();
             } catch (RuntimeException error) {
                 reportInvocationError(error);
             }
@@ -244,44 +295,153 @@ final class NowBarAutoExpand {
             trackingMedia = false;
         }
 
-        private void expandAttachedCards(boolean force) {
+        private void expandAttachedCards() {
             Context context = lastContext.get();
             if (!enabled(context)) return;
             ArrayList<View> snapshot = new ArrayList<>(observedCards.keySet());
-            for (View card : snapshot) expandCard(card, force);
+            for (View card : snapshot) expandCard(card);
         }
 
-        private void expandCard(View card, boolean force) {
+        private void expandCard(View card) {
             Context context = applicationContext(card.getContext());
-            if (!enabled(context) || !isVisibleLockscreenCard(card, context)) return;
+            if (!enabled(context)) {
+                traceOnce(settingDisabledReported, "auto-expand setting is disabled or unreadable");
+                return;
+            }
+            String lockscreenGateFailure = lockscreenCardGateFailure(card, context);
+            if (lockscreenGateFailure != null) {
+                traceOnce(
+                        lockscreenGateReported,
+                        "media card expansion deferred: " + lockscreenGateFailure);
+                return;
+            }
 
             String trackKey = activeTrackKey();
             if (trackKey == null) {
-                expandedTrackByCard.remove(card);
+                if (expandedTrackByCard.remove(card) != null) collapseCard(card);
+                traceOnce(noActiveMediaReported, "no active playback is available");
                 return;
             }
-            if (!force && trackKey.equals(expandedTrackByCard.get(card))) return;
+            if (manualCollapse) return;
+            traceOnce(activeMediaReported, "active media session detected");
+            traceOnce(artworkMetadataReported, artworkMetadataSummary());
 
             try {
-                Object updateUseCase = contract.updateUseCaseGetter().invoke(card);
-                if (updateUseCase == null) return;
-                // The second native argument enables Samsung's own expansion animation.
-                contract.setExpanded().invoke(updateUseCase, true, true);
+                NativeTarget target = resolveNativeTarget(card);
+                if (target == null) {
+                    traceOnce(
+                            nativeTargetUnavailableReported,
+                            "native expansion deferred: media card is not the top card or its view model is unavailable");
+                    return;
+                }
+                if ("EXPANDED".equals(target.expansionState())) return;
+
+                // This is the same view-model transition used by Samsung's real card click.
+                invokeNativeTransition(target.viewModel(), false);
                 expandedTrackByCard.put(card, trackKey);
+                traceOnce(nativeExpansionReported, "Samsung native media-card expansion transition invoked");
             } catch (IllegalAccessException | InvocationTargetException | RuntimeException error) {
+                reportInvocationError(error);
+            } catch (ReflectiveOperationException error) {
                 reportInvocationError(error);
             }
         }
+
+        private void collapseCard(View card) {
+            try {
+                NativeTarget target = resolveNativeTarget(card);
+                if (target == null || !"EXPANDED".equals(target.expansionState())) return;
+                invokeNativeTransition(target.viewModel(), true);
+                traceOnce(nativeCollapseReported, "Samsung native media-card collapse transition invoked");
+            } catch (IllegalAccessException | InvocationTargetException | RuntimeException error) {
+                reportInvocationError(error);
+            } catch (ReflectiveOperationException error) {
+                reportInvocationError(error);
+            }
+        }
+
+        private void invokeNativeTransition(Object viewModel, boolean collapse)
+                throws IllegalAccessException, InvocationTargetException {
+            applyingAutomaticTransition = true;
+            try {
+                contract.nativeExpansionTransition().invoke(viewModel, collapse, true);
+            } finally {
+                applyingAutomaticTransition = false;
+            }
+        }
+
+        void onNativeCollapse(Object viewModel) {
+            if (applyingAutomaticTransition
+                    || !screenOffReceiverRegistered
+                    || viewModel == null) return;
+            for (View card : new ArrayList<>(observedCards.keySet())) {
+                try {
+                    NativeTarget target = resolveNativeTarget(card);
+                    if (target != null && target.viewModel() == viewModel) {
+                        manualCollapse = true;
+                        trace(module, "manual Now Bar collapse held until screen-off");
+                        return;
+                    }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // A stale card is not enough evidence to suppress automatic expansion.
+                }
+            }
+        }
+
+        private void registerScreenOffReceiver(Context context) {
+            if (screenOffReceiverRegistered) return;
+            try {
+                context.registerReceiver(
+                        screenOffReceiver,
+                        new android.content.IntentFilter(android.content.Intent.ACTION_SCREEN_OFF),
+                        Context.RECEIVER_NOT_EXPORTED);
+                screenOffReceiverRegistered = true;
+            } catch (RuntimeException error) {
+                reportInvocationError(error);
+            }
+        }
+
+        private NativeTarget resolveNativeTarget(View card) throws ReflectiveOperationException {
+            Object stack = findStack(card);
+            if (stack == null || contract.stackTopCard().invoke(stack) != card) return null;
+
+            Object listener = contract.stackOnChangeListener().invoke(stack);
+            if (listener == null) return null;
+            Class<?> listenerClass = listener.getClass();
+            java.lang.reflect.Field viewModelField = listenerViewModelFields.get(listenerClass);
+            if (viewModelField == null) {
+                viewModelField =
+                        OneUi9MediaAutoExpandBinding.resolveListenerViewModelField(
+                                listenerClass, contract.viewModelClass());
+                listenerViewModelFields.put(listenerClass, viewModelField);
+            }
+            Object viewModel = viewModelField.get(listener);
+            if (viewModel == null) return null;
+            Object state = contract.viewModelExpansionState().get(viewModel);
+            if (!(state instanceof Enum<?> enumState)) return null;
+            String expansionState = enumState.name();
+            if (!"EXPANDED".equals(expansionState)
+                    && !"COLLAPSED".equals(expansionState)) return null;
+            return new NativeTarget(viewModel, expansionState);
+        }
+
+        private Object findStack(View card) {
+            ViewParent parent = card.getParent();
+            while (parent instanceof View parentView) {
+                if (contract.stackClass().isInstance(parentView)) return parentView;
+                parent = parentView.getParent();
+            }
+            return null;
+        }
+
+        private record NativeTarget(Object viewModel, String expansionState) {}
 
         private static String activeTrackKey() {
             try {
                 MediaController controller = LiveMediaTracker.activeController();
                 if (controller == null) return null;
                 PlaybackState playback = controller.getPlaybackState();
-                if (playback == null
-                        || playback.getState() == PlaybackState.STATE_NONE
-                        || playback.getState() == PlaybackState.STATE_STOPPED
-                        || playback.getState() == PlaybackState.STATE_ERROR) return null;
+                if (playback == null || !isActivePlaybackState(playback.getState())) return null;
 
                 MediaMetadata metadata = controller.getMetadata();
                 String title = "";
@@ -309,6 +469,17 @@ final class NowBarAutoExpand {
             }
         }
 
+        private static boolean isActivePlaybackState(int state) {
+            return state == PlaybackState.STATE_PLAYING
+                    || state == PlaybackState.STATE_BUFFERING
+                    || state == PlaybackState.STATE_CONNECTING
+                    || state == PlaybackState.STATE_FAST_FORWARDING
+                    || state == PlaybackState.STATE_REWINDING
+                    || state == PlaybackState.STATE_SKIPPING_TO_PREVIOUS
+                    || state == PlaybackState.STATE_SKIPPING_TO_NEXT
+                    || state == PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM;
+        }
+
         private static String firstNonEmpty(String... values) {
             if (values == null) return "";
             for (String value : values) {
@@ -317,15 +488,31 @@ final class NowBarAutoExpand {
             return "";
         }
 
-        private static boolean isVisibleLockscreenCard(View card, Context context) {
-            if (!card.isAttachedToWindow()
-                    || !card.isShown()
-                    || card.getWindowVisibility() != View.VISIBLE) return false;
+        private static String lockscreenCardGateFailure(View card, Context context) {
+            if (!card.isAttachedToWindow()) return "Now Bar card is detached";
             android.app.KeyguardManager keyguard =
                     context.getSystemService(android.app.KeyguardManager.class);
-            if (keyguard == null || !keyguard.isKeyguardLocked()) return false;
-            PowerManager power = context.getSystemService(PowerManager.class);
-            return power != null && power.isInteractive();
+            if (keyguard == null) return "Keyguard service is unavailable";
+            if (!keyguard.isKeyguardLocked()) return "device is not locked";
+            return null;
+        }
+
+        private static String artworkMetadataSummary() {
+            MediaController controller = LiveMediaTracker.activeController();
+            MediaMetadata metadata = controller == null ? null : controller.getMetadata();
+            if (metadata == null) return "active session has no media metadata";
+            return "session artwork metadata keys: art="
+                    + metadata.containsKey(MediaMetadata.METADATA_KEY_ART)
+                    + ", albumArt="
+                    + metadata.containsKey(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                    + ", displayIcon="
+                    + metadata.containsKey(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+                    + ", artUri="
+                    + metadata.containsKey(MediaMetadata.METADATA_KEY_ART_URI)
+                    + ", albumArtUri="
+                    + metadata.containsKey(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)
+                    + ", displayIconUri="
+                    + metadata.containsKey(MediaMetadata.METADATA_KEY_DISPLAY_ICON_URI);
         }
 
         private static boolean enabled(Context context) {
@@ -346,6 +533,10 @@ final class NowBarAutoExpand {
             if (invocationErrorReported.compareAndSet(false, true)) {
                 module.report("Native Now Bar media expansion failed", error);
             }
+        }
+
+        private void traceOnce(AtomicBoolean reported, String message) {
+            if (reported.compareAndSet(false, true)) trace(module, message);
         }
     }
 }

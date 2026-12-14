@@ -1572,7 +1572,18 @@ public final class DressroomModule extends XposedModule {
 
     @Override
     public void onPackageReady(PackageReadyParam param) {
-        if (!PlatformGate.supported()) return;
+        boolean platformSupported = PlatformGate.supported();
+        if ("com.android.systemui".equals(param.getPackageName())
+                && processName.equals("com.android.systemui")) {
+            log(
+                    Log.INFO,
+                    TAG,
+                    "NowBarAutoExpand: SystemUI main process entered; sdk="
+                            + android.os.Build.VERSION.SDK_INT
+                            + ", platformSupported="
+                            + platformSupported);
+        }
+        if (!platformSupported) return;
         if ("com.android.systemui".equals(param.getPackageName())
                 && processName.equals("com.android.systemui")
                 && android.os.Build.VERSION.SDK_INT >= 37) {

@@ -47,8 +47,9 @@ final class NativeWidgetPanelHost {
                 initialHeight = null;
                 maxHeight = null;
             } else {
-                initialHeight = nativeHeights[0];
-                maxHeight = nativeHeights[1];
+                // Keep the Advanced sheet within the same cap as earlier One UI panels.
+                maxHeight = Math.min(nativeHeights[1], dp(376));
+                initialHeight = Math.min(nativeHeights[0], maxHeight);
             }
         }
         showMethod.invoke(
