@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="app_language">Langue de l\'application</string>
+    <string name="app_language_system">Valeur par défaut du système</string>
+    <string name="app_language_translate">Aidez-nous à traduire</string>
     <string name="credits_title">Crédits</string>
     <string name="credits_entry_summary">Rencontrez les contributeurs, testeurs et traductions derrière le mod.</string>
     <string name="credits_subtitle">Votre écran de verrouillage, à votre manière. Rendu possible ensemble.</string>
@@ -9,6 +12,7 @@
     <string name="credits_reset_view">Réinitialiser la vue de la constellation</string>
     <string name="credits_contributor_body">Merci d\'avoir contribué à Dressroom Advanced. La taille des bulles reflète le nombre de commits ; les tests, traductions et autres contributions comptent aussi.</string>
     <string name="credits_wolly_body">Introduit le lecteur de lyrics synchronisé sur l\'écran de verrouillage, puis à contribué aux réparations de l\'horloge pour l\'alignement de la météo et de la restauration manuelle de l\'étirement après avoir fermé le lecteur multimédia sur One UI 9.5.</string>
+    <string name="credits_profile_link">Profil du contributeur</string>
     <string name="credits_source_link">Code source</string>
     <string name="credits_releases_link">Sorties</string>
     <string name="credits_report_link">Signaler un problème</string>
@@ -83,6 +87,11 @@
     <string name="clock_blur">Flou de l\'horloge</string>
     <string name="clock_blur_strength">Force du flou</string>
     <string name="clock_custom_text_visibility">Visibilité du texte personnalisée</string>
+    <string name="clock_section_depth">Effet de profondeur</string>
+    <string name="clock_behind_subject">Horloge derrière le sujet</string>
+    <string name="clock_detect_subject_again">Détecter un sujet à nouveau</string>
+    <string name="clock_status_detecting_subject">Détection d\'un sujet...</string>
+    <string name="clock_depth_not_available">La profondeur est indisponible pour cette horloge</string>
     <string name="clock_section_typography">Typographie</string>
     <string name="clock_choose_font_file">Choisir le fichier de police</string>
     <string name="clock_use_samsung_font">Utiliser la police de Samsung</string>
@@ -96,8 +105,13 @@
     <string name="clock_section_dynamic_stretch">Étirement dynamique</string>
     <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
     <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <string name="clock_stretch_manual">Étirement manuel</string>
     <!-- Slider that stretches every digit segment of the clock equally -->
+    <string name="clock_stretch_all_segments">Tous les segments</string>
     <!-- %1$d is the 1-based digit segment index -->
+    <string name="clock_stretch_segment">Segment %1$d</string>
+    <string name="clock_stretch_rejected">Cette horloge a rejeté cette valeur d\'étirement.</string>
+    <string name="clock_restore_session">Restaurer la session</string>
     <!-- %1$s is the error detail -->
     <!-- OpenType variable font axis labels -->
     <string name="font_axis_weight">Épaisseur</string>
@@ -116,14 +130,22 @@
     <!-- %1$s is the font's axis display name, %2$s is the 4-character OpenType tag -->
     <string name="font_axis_custom_named">%1$s (%2$s)</string>
     <!-- Font import errors -->
+    <string name="font_import_too_large">La police dépasse 32 Mo</string>
+    <string name="font_import_not_font">Pas un fichier de police</string>
     <string name="font_import_unsupported_format">Choisissez une police TTF, OTF ou TTC</string>
     <string name="font_import_android_load_failed">Android n\'a pas pu charger cette police</string>
     <string name="font_import_failed">Impossible d\'importer cette police</string>
     <!-- Wallpaper subject depth status messages -->
+    <string name="depth_status_preview_unavailable">L\'aperçu du fond d\'écran est indisponible. Appuyez sur Détecter un sujet quand il est visible.</string>
     <string name="depth_status_reused">Sujet réutilisé pour ce style d\'horloge</string>
+    <string name="depth_status_preview_not_ready">L\'aperçu de l\'horloge n\'était pas prêt à recevoir le sujet</string>
+    <string name="depth_status_restored">Sujet restauré &#183; suit le mouvement du fond d\'écran</string>
     <string name="depth_status_detecting_full">Détection d\'un sujet...</string>
     <!-- %1$s is the error detail -->
     <string name="depth_status_failed">Échec de la détection de profondeur : %1$s</string>
+    <string name="depth_status_superseded">L\'analyse du sujet a été remplacée avant que son résultat ne soit appliqué</string>
+    <string name="depth_status_detector_timeout">Le détecteur d\'objet de Samsung n\'a pas fini. S\'il reste là, redémarrez Dressroom.</string>
+    <string name="depth_status_waiting_preview">En attente de l\'aperçu du fond d\'écran...</string>
     <!-- %1$s is the failure reason -->
     <!-- %1$s is the error detail -->
     <!-- Widgets Panel (inside Advanced bottom-bar sheet) -->
@@ -137,13 +159,52 @@
     <string name="widget_rows">Lignes</string>
     <!-- %1$d is columns, %2$d is rows -->
     <string name="widget_grid_capacity">Capacité de la grille : %1$d &#215; %2$d.</string>
+    <string name="widget_custom_grid_unavailable">La grille personnalisée est indisponible pour cette combinaison d\'éditeur/fournisseur.</string>
     <string name="widget_scale">Taille des widgets</string>
     <string name="widget_section_placement">Emplacement</string>
     <string name="widget_attach_to_clock">Attacher à l\'horloge</string>
     <string name="widget_attach_below">En dessous</string>
+    <string name="widget_attach_above">Au-dessus</string>
+    <string name="widget_attach_left">Gauche</string>
+    <string name="widget_attach_right">Droite</string>
+    <string name="widget_attach_free">Position libre</string>
+    <string name="widget_placement_drag_note">Glissez dans l\'aperçu. Les groupes attachés bougent sur le rebord de l\'horloge.</string>
+    <string name="widget_gap_from_clock">Espace entre l\'horloge</string>
+    <string name="widget_along_clock_edge">Sur le bord de l\'horloge</string>
+    <string name="widget_horizontal_position">Position horizontale</string>
+    <string name="widget_vertical_position">Position verticale</string>
+    <string name="widget_subject_depth">Profondeur du sujet</string>
+    <string name="widget_depth_follow_clock">Suivre l\'horloge</string>
+    <string name="widget_depth_applies_to">Appliquer la profondeur à</string>
+    <string name="widget_depth_separate_orientation">Différent pour chaque orientation</string>
+    <string name="widget_depth_portrait_only">Portrait seulement</string>
+    <string name="widget_depth_landscape_only">Paysage seulement</string>
+    <string name="widget_depth_both_orientations">Les deux orientations</string>
+    <string name="widget_live_background_blur">Flou d\'arrière-plan en direct</string>
+    <string name="widget_reset_adjustments">Réinitialiser les ajustements des widgets</string>
+    <string name="widget_wipe_all">Supprimer tous les widgets</string>
+    <string name="widget_wipe_all_summary">Supprimer tous les widgets et réinitialiser la disposition</string>
+    <string name="widget_wipe_dialog_title">Supprimer tous les widgets ?</string>
+    <string name="widget_wipe_dialog_message">Supprime tous les widgets de l’écran de verrouillage, efface les hôtes de widgets orphelins et réinitialise immédiatement les ajustements de disposition des widgets.</string>
+    <string name="widget_wipe_confirm">Supprimer</string>
+    <string name="widget_wiped_status">Widgets supprimés.</string>
+    <string name="widget_wiped_toast">Tous les widgets ont étés supprimés.</string>
+    <string name="widget_grid_too_small_toast">Ces widgets ont besoin d\'une grille plus large pour cet arrangement.</string>
     <!-- Extras Panel (Now Bar, Media, Lock, AOD, Blur, More) -->
+    <string name="extras_tab_media">Média</string>
+    <string name="extras_tab_lock">Verrou</string>
+    <string name="extras_tab_aod">AOD</string>
+    <string name="extras_tab_blur">Flou</string>
+    <string name="extras_tab_more">Plus</string>
+    <string name="extras_fold_cover_screen">Paramètres pour l\'écran avant</string>
+    <string name="extras_fold_inner_screen">Paramètres pour l\'écran intérieur</string>
     <!-- Extras: Now Bar -->
+    <string name="extras_section_diy_nowbar_labs">DIY Now Bar &amp; Expérimentations</string>
+    <string name="extras_manage_diy_cards_labs">Gérer les cartes DIY &amp; les expérimentations</string>
+    <string name="extras_diy_nowbar_empty_summary">Appuyez pour créer des cartes Now Bar personnalisées</string>
     <!-- %1$d is active count, %2$d is saved count -->
+    <string name="extras_diy_nowbar_active_summary">%1$d actif / %2$d sauvegardé</string>
+    <string name="extras_diy_nowbar_note">Créez des cartes personnalisées, shaders, et déverrouillez des fonctionnalités de la Now Bar (Sports, Finance, Commute, Buds).</string>
     <string name="extras_section_nowbar_stack">Empilement de la Now Bar</string>
     <string name="extras_keep_charging_card">Garder la carte de chargement</string>
     <string name="extras_show_nowbar_on_aod">Afficher la Now Bar sur l\'AOD</string>
@@ -152,22 +213,28 @@
     <string name="extras_section_album_artwork">Couverture de l\'album</string>
     <string name="extras_fullscreen_album_art">Couverture de l\'album en plein écran</string>
     <string name="extras_live_animated_art">Couverture animée</string>
+    <string name="extras_live_animated_art_note">Utilise les pochettes animées par chanson depuis Spotify Canvas et Apple Music quand disponible.</string>
     <string name="extras_artwork_source">Source de la couverture</string>
     <string name="extras_artwork_source_spotify_first">Spotify Canvas, puis Apple Music</string>
     <string name="extras_artwork_source_apple_first">Apple Music, puis Spotify Canvas</string>
     <string name="extras_artwork_source_spotify_only">Spotify Canvas seulement</string>
     <string name="extras_artwork_source_apple_only">Apple Music seulement</string>
     <string name="extras_spotify_cookie">Connexion à Spotify Canvas</string>
+    <string name="extras_spotify_cookie_missing">Spotify ne renvoie les métadonnées Canvas que lors d\'une session connectée. Collez votre cookie sp_dc ci-dessous.</string>
+    <string name="extras_spotify_cookie_connected">Les métadonnées de Canvas proviennent de votre session Spotify connectée.</string>
     <string name="extras_spotify_cookie_connected_summary">Connecté</string>
+    <string name="extras_spotify_cookie_hint">Valeur du cookie sp_dc</string>
     <string name="extras_spotify_cookie_save">Sauvegarder le cookie</string>
     <string name="extras_spotify_cookie_save_summary">Encrypté et stocké sur cet appareil seulement</string>
     <string name="extras_spotify_cookie_clear">Oublier le cookie</string>
     <string name="extras_spotify_cookie_saved">Cookie sauvegardé</string>
     <string name="extras_spotify_cookie_cleared">Cookie oublié</string>
     <string name="extras_spotify_cookie_invalid">Ça ne ressemble pas à un cookie sp_dc</string>
+    <string name="extras_spotify_cookie_note">Connectez-vous sur open.spotify.com depuis un navigateur de bureau, copiez le cookie sp_dc à partir des outils de développement et ne le divulguez à personne : il s\'agit d\'une session complète de votre compte.</string>
     <string name="extras_live_art_wifi_only">Télécharger uniquement via Wi-Fi</string>
     <string name="extras_section_expanded_player">Lecteur étendu</string>
     <string name="extras_hide_clock_expanded_player">Cacher l\'horloge dans le lecteur étendu</string>
+    <string name="extras_fade_widgets_player">Atténuer l\'affichage des widgets à l\'ouverture du lecteur</string>
     <string name="extras_section_lyrics">Paroles</string>
     <string name="extras_lockscreen_lyrics">Paroles de l\'écran de verrouillage</string>
     <string name="extras_lockscreen_lyrics_note">Affiche les paroles normales ou synchronisées dans le lecteur multimédia étendu.</string>
@@ -183,10 +250,21 @@
     <!-- %1$s is formatted cache size -->
     <string name="extras_lyrics_clear_cache_message">Supprimer toutes les paroles hors connexion sauvegardées (%1$s) ?</string>
     <string name="extras_lyrics_cache_cleared_status">Cache des paroles nettoyé.</string>
+    <string name="extras_lyrics_cache_cleared_toast">Cache des paroles nettoyé</string>
     <!-- Lockscreen Lyrics Overlay -->
+    <string name="lyrics_keep_screen_on">Garder l\'écran allumé</string>
+    <string name="lyrics_close">Fermer les paroles</string>
+    <string name="lyrics_loading">Chargement des paroles...</string>
+    <string name="lyrics_not_found">Paroles introuvables</string>
     <!-- %1$s is the lyrics provider name -->
+    <string name="lyrics_synced_attribution">%1$s&#8226; Synchronisé</string>
     <!-- %1$s is the lyrics provider name -->
+    <string name="lyrics_plain_attribution">%1$s&#8226; Simple</string>
     <!-- Extras: Lock screen (Clock, stretch physics & widgets) -->
+    <string name="extras_inline_clock_seconds">Aligner les secondes de l\'horloge</string>
+    <string name="extras_keep_seconds_open">Garder les secondes ouvertes</string>
+    <string name="extras_inline_seconds_note">Remplace l\'affichage des secondes en plein écran lorsque l\'on appuie sur une horloge numérique.</string>
+    <string name="extras_section_clock_stretch">Étirement de l\'horloge</string>
     <!-- Extras: Always On Display & StandBy Nightstand -->
     <!-- Extras: Blur -->
     <string name="extras_blur_keep_swipe_unlock">Garder le flou en glissant pour déverrouiller</string>
@@ -314,6 +392,15 @@
     <string name="nowbar_stack_default_trailing">Au-dessus = carte devant</string>
     <!-- %1$s is the card subtitle -->
     <!-- %1$s is the DIY card type name -->
+    <string name="nowbar_slot_brief">Now Brief</string>
+    <string name="nowbar_slot_native_battery">Batterie (Natif)</string>
+    <string name="nowbar_slot_contact_info">Coordonnées</string>
+    <string name="nowbar_slot_charging">Chargement</string>
+    <string name="nowbar_slot_sports">Sports en direct</string>
+    <string name="nowbar_slot_finance">Finance</string>
+    <string name="nowbar_slot_commute">Commute</string>
+    <string name="nowbar_slot_clock_timer">Horloge / Minuterie</string>
+    <string name="nowbar_slot_voice_recorder">Enregistreur vocal</string>
     <!-- DIY Now Bar Studio: Labs -->
     <string name="nowbar_labs_one_ui_9">One UI 9</string>
     <string name="nowbar_labs_native_battery">Carte de batterie native</string>
