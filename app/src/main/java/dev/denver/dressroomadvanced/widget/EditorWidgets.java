@@ -67,6 +67,7 @@ final class EditorWidgets {
     private OneUi85WidgetLayout legacyLayout;
     private final WidgetRotationGuide rotationGuide;
     private Boolean nativeRotationCapability;
+    private boolean panelSizeUnavailableReported;
 
     boolean customGridAvailable() {
         return !legacy() || legacyGridReady;
@@ -141,6 +142,22 @@ final class EditorWidgets {
     Method earlyPanelShow() {
         return legacyBinding == null || legacyBinding.earlyPanel == null
                 ? null : legacyBinding.earlyPanel.show();
+    }
+
+    Integer[] nativePanelHeightLimits() {
+        if (android.os.Build.VERSION.SDK_INT < 37) return null;
+        Object preview = owner.get();
+        if (preview == null || legacyBinding != null) return null;
+        try {
+            int[] heights = OneUi9WidgetEditor.nativePanelHeightLimits(preview);
+            return new Integer[] {heights[0], heights[1]};
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
+            if (!panelSizeUnavailableReported) {
+                panelSizeUnavailableReported = true;
+                module.report("Native widget panel sizing unavailable", error);
+            }
+            return null;
+        }
     }
 
     boolean stackAvailable() {

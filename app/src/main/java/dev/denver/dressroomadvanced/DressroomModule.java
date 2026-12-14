@@ -1573,6 +1573,11 @@ public final class DressroomModule extends XposedModule {
     @Override
     public void onPackageReady(PackageReadyParam param) {
         if (!PlatformGate.supported()) return;
+        if ("com.android.systemui".equals(param.getPackageName())
+                && processName.equals("com.android.systemui")
+                && android.os.Build.VERSION.SDK_INT >= 37) {
+            NowBarAutoExpand.installSystemUiRoot(this, param.getClassLoader());
+        }
         if (Set.of(
                         "com.samsung.android.wallpaper.live",
                         "com.android.systemui",

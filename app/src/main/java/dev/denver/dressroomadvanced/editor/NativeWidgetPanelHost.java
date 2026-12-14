@@ -39,13 +39,25 @@ final class NativeWidgetPanelHost {
         java.lang.reflect.Method showMethod = findShowMethod(ui.getClass());
         Class<?> menuType = showMethod.getParameterTypes()[6];
         Object type = WidgetEngine.enumValue(menuType, "WIDGET");
+        Integer initialHeight = dp(376);
+        Integer maxHeight = dp(376);
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            Integer[] nativeHeights = editor.nativePanelHeightLimits();
+            if (nativeHeights == null) {
+                initialHeight = null;
+                maxHeight = null;
+            } else {
+                initialHeight = nativeHeights[0];
+                maxHeight = nativeHeights[1];
+            }
+        }
         showMethod.invoke(
                 ui,
                 content,
                 tabs,
                 null,
-                dp(376),
-                dp(376),
+                initialHeight,
+                maxHeight,
                 null,
                 type,
                 null,
