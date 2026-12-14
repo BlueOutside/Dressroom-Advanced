@@ -10,6 +10,8 @@
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <string name="common_cancel">Annulla</string>
+    <string name="common_ok">Ok</string>
     <!-- Short badge on live Now Bar pills and cards -->
     <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
     <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
