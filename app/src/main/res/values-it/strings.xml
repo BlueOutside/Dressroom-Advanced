@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowbar_labs_capabilities_pending">Apri una volta la schermata di blocco con questa build caricata, quindi riapri Labs per verificare quali schede native sono disponibili. I controlli non supportati rimangono nascosti.</string>
+    <string name="nowbar_labs_capabilities_unavailable">Non sono stati trovati controlli supportati per le schede native nella Samsung Now Bar caricata.</string>
+    <string name="app_language">Lingua dell\'applicazione</string>
+    <string name="app_language_system">Predefinita di sistema</string>
+    <string name="app_language_translate">Aiuta a tradurre</string>
+    <string name="credits_title">Crediti</string>
+    <string name="status_refresh">Aggiorna</string>
+    <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
+    <!-- Shared labels and buttons used across multiple panels -->
+    <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <!-- Short badge on live Now Bar pills and cards -->
+    <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <!-- Slider that stretches every digit segment of the clock equally -->
+    <!-- %1$d is the 1-based digit segment index -->
+    <!-- %1$s is the error detail -->
+    <!-- OpenType variable font axis labels -->
+    <!-- Typography axis controlling weight without changing width -->
+    <!-- Typography axis controlling ink bleed -->
+    <!-- %1$s is the font's axis display name, %2$s is the 4-character OpenType tag -->
+    <!-- Font import errors -->
+    <!-- Wallpaper subject depth status messages -->
+    <!-- %1$s is the error detail -->
+    <!-- %1$s is the failure reason -->
+    <!-- %1$s is the error detail -->
+    <!-- Widgets Panel (inside Advanced bottom-bar sheet) -->
+    <!-- %1$d is columns, %2$d is rows -->
+    <!-- Extras Panel (Now Bar, Media, Lock, AOD, Blur, More) -->
+    <!-- Extras: Now Bar -->
+    <!-- %1$d is active count, %2$d is saved count -->
+    <!-- Extras: Media & Lyrics -->
+    <!-- %1$d is track count, %2$s is formatted size like 1.2 MB -->
+    <!-- %1$s is formatted cache size -->
+    <!-- Lockscreen Lyrics Overlay -->
+    <!-- %1$s is the lyrics provider name -->
+    <!-- %1$s is the lyrics provider name -->
+    <!-- Extras: Lock screen (Clock, stretch physics & widgets) -->
+    <!-- Extras: Always On Display & StandBy Nightstand -->
+    <!-- Extras: Blur -->
+    <!-- Extras: Updates & Reset -->
+    <!-- %1$s is the installed version name, %2$s is the prerelease note -->
+    <!-- Updater Dialogs & Download Activity -->
+    <!-- %1$s is the installed version name -->
+    <!-- %1$s is the installed version -->
+    <!-- %1$s is stable version, %2$s is pre-release version, %3$s is installed version -->
+    <!-- %1$s is pre-release version -->
+    <!-- %1$s is stable version -->
+    <!-- %1$s is pre-release version, %2$s is installed version -->
+    <!-- %1$s is new version, %2$s is installed version -->
+    <!-- DIY Now Bar Studio: Tabs & Manager -->
+    <!-- %1$d is active count, %2$d is total count -->
+    <!-- %1$s is the original card title -->
+    <!-- %1$s is the card title -->
+    <!-- DIY Now Bar Studio: Stack Order -->
+    <!-- %1$d is the number of live pills currently on the Now Bar -->
+    <!-- %1$s is the card subtitle -->
+    <!-- %1$s is the DIY card type name -->
+    <!-- DIY Now Bar Studio: Labs -->
+    <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
+    <!-- DIY Now Bar Studio: Card Editor -->
+    <!-- %1$s is the card type name such as Custom, Timer, Goal -->
+    <!-- %1$d is 1-based shortcut slot number -->
+    <!-- %1$d is 1-based task index -->
+    <!-- %1$d is current item count, %2$d is max items -->
+    <!-- DIY Now Bar Studio: Icon, Effects, Actions & Pickers -->
+    <!-- %1$s is the error detail -->
+    <!-- DIY Now Bar: Live Views, Preview, Fullscreen Card & Publisher -->
+    <!-- Short button label to add a step value, e.g. "Add 1" -->
+    <!-- %1$d is total checklist items -->
+    <!-- %1$d is completed count, %2$d is total count -->
+    <!-- Short label for flashlight shortcut button -->
+    <!-- Short label for DIY Now Bar Studio shortcut button -->
+    <!-- Compact readout for brightness and media volume, %1$d is brightness %, %2$d is volume % -->
+    <!-- Number of active launcher shortcuts -->
+    <!-- %1$d is number of additional rows/items accessible by scrolling -->
+    <!-- %1$d is battery charge cycle count -->
+    <!-- %1$s is formatted gigabytes, e.g. 42.5 GB free -->
+    <!-- %1$s is formatted device uptime, e.g. Up 3h 20m -->
+    <!-- %1$s is the network transport name, e.g. Wi-Fi -->
+    <!-- DIY Now Bar: Default template card content -->
+    <!-- DIY Now Bar: Live Notifications -->
+    <!-- %1$d is live progress/timer count -->
+    <!-- %1$d is total notification count -->
+    <!-- %1$d is total active count, %2$d is live progress/timer count -->
+    <!-- %1$d is total notification count -->
+    <!-- %1$d is remaining collapsed count, %2$s is app name -->
+    <!-- %1$d is selected app count -->
+</resources>
