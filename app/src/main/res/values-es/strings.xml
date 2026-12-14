@@ -55,6 +55,7 @@ Lidera el trabajo de personalización, la investigación de compatibilidad, las 
     <string name="credits_no_browser">No hay ninguna aplicación disponible para abrir este enlace.</string>
     <string name="status_title">Estado</string>
     <string name="status_loading">Comprobando versiones y capacidades registradas...</string>
+    <string name="status_unavailable">El estado no está disponible. Toca Actualizar para volver a intentarlo.</string>
     <string name="status_copy">Copiar informe de diagnóstico</string>
     <string name="status_copy_summary">Versiones y observaciones de capacidad. No se ha subido nada.</string>
     <string name="status_refresh">Actualizar</string>
@@ -913,6 +914,11 @@ El texto, las fotos y los archivos adjuntos protegidos permanecen ocultos.</stri
     <string name="nowbar_noti_section_hub">Hub ampliado</string>
     <string name="nowbar_noti_section_privacy">Pantalla de bloqueo &amp; privacidad</string>
     <string name="nowbar_noti_pill_mode">Visualización de la píldora</string>
+    <string name="nowbar_noti_icon_mode">Estilo del icono de la aplicación</string>
+    <string name="nowbar_noti_icon_current">Icono actual</string>
+    <string name="nowbar_noti_icon_notification">Icono de notificación</string>
+    <string name="nowbar_noti_icon_app_monochrome">Icono de aplicación monocromático</string>
+    <string name="nowbar_noti_icon_summary">Elige iconos de notificación o de aplicación monocromáticos en lugar de las imágenes del paquete de iconos. Se aplica a los iconos de aplicación contraídos y expandidos. Mantiene el icono actual cuando no está disponible y conserva las fotos de contacto y la privacidad de las notificaciones.</string>
     <string name="nowbar_noti_pill_mode_latest">Última notificación</string>
     <string name="nowbar_noti_pill_mode_summary">Resumen limpio</string>
     <string name="nowbar_noti_pill_badge">Insignia de conteo</string>
