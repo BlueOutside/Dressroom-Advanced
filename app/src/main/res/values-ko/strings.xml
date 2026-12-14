@@ -25,6 +25,7 @@
     <string name="credits_report_link">문제 제보</string>
     <string name="credits_license_link">프로젝트 라이선스</string>
     <string name="credits_dependencies_title">라이브러리 및 서비스</string>
+    <string name="credits_dependencies_body">libxposed는 후킹 API를 제공합니다. SnakeYAML은 Lyricsfile 데이터를 읽습니다. LRCLIB은 싱크되고 평범한 가사를 제공하며, 가사.ovh는 평범한 가사의 대안으로 사용됩니다. 그들의 프로젝트와 기여자들이 이러한 기능을 가능하게 합니다.</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
