@@ -1,5 +1,7 @@
 package dev.denver.dressroomadvanced;
 
+import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -14,6 +16,16 @@ record ClockSecondsTarget(
         View mmAnchor,
         boolean vertical,
         boolean stretched) {
+
+    /** Native allocation, independent of the temporary transforms on HH:MM and :SS. */
+    RectF viewportInWindow() {
+        RectF bounds = new RectF(stage.getPaddingLeft(), 0f,
+                stage.getWidth() - stage.getPaddingRight(), stage.getHeight());
+        Matrix global = new Matrix();
+        stage.transformMatrixToGlobal(global);
+        global.mapRect(bounds);
+        return bounds;
+    }
 
     private static final String VERTICAL_CLOCK =
             "com.samsung.android.uniform.widget.clock.DigitalVerticalClockView";

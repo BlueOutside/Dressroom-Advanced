@@ -64,7 +64,7 @@ For a font file, open **Clock > Advanced > Layout > Typography > Choose font fil
 
 Opening the editor checks GitHub for a newer release. Turn on **Pre-release updates** under **Advanced > Extras > Updates**, or install a `dev` build from the `dev` branch, to also be offered pre-release builds and to pick between stable and pre-release when both are newer.
 
-With root granted to Dressroom Advanced, updates install silently. Regular release versions also trigger an automatic process reload; preview builds skip that reload. Reboot after updating if the new hooks have not loaded, including when root is unavailable.
+With root granted to Dressroom Advanced, updates install silently and reload hooked processes once per installation, including preview and same-version APK updates. Opening Studio or the module settings retries a missed reload. Reboot after updating if the new hooks have not loaded, including when root is unavailable.
 
 ## Translations
 

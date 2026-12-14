@@ -91,6 +91,11 @@ public final class ModuleSettingsActivity extends Activity {
         body.addView(translate);
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        UpdateProcessRelaunch.check(this, false, () -> {});
+    }
+
     private void addLanguage(LinearLayout group, String label, String tag, boolean checked) {
         LinearLayout row = ui.prefRow(label, null, false, () -> {
             AppLanguage.select(this, tag);

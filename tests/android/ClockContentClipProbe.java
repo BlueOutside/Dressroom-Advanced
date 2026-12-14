@@ -104,7 +104,43 @@ public final class ClockContentClipProbe {
                         && main.getClipToOutline() == containerClip,
                 "Draft reset retained composite clip");
         mask.recycle();
+        inlineSecondsViewportChecks(context, scene);
         System.out.println(
                 "Clock style clipping and editor ownership: " + checks + " checks passed");
+    }
+
+    private static void inlineSecondsViewportChecks(Context context, AndroidProbeActivity.Scene scene) {
+        FrameLayout root = new FrameLayout(context), stage = new FrameLayout(context), time = new FrameLayout(context);
+        android.widget.TextView digit = new android.widget.TextView(context);
+        root.addView(stage, new FrameLayout.LayoutParams(320, 220));
+        stage.setPadding(12, 0, 16, 0);
+        stage.addView(time, new FrameLayout.LayoutParams(300, 180));
+        time.addView(digit, new FrameLayout.LayoutParams(100, 180));
+        scene.attach(root, 600, 400);
+        root.layout(0, 0, 600, 400);
+        stage.layout(80, 60, 400, 280);
+        time.layout(0, 0, 300, 180);
+        ClockSecondsTarget target = new ClockSecondsTarget(stage, time, digit, null, time, false, false);
+        RectF original = target.viewportInWindow();
+        check(Math.abs(original.width() - 292f) < .05f, "Seconds viewport excludes native container padding");
+        time.setScaleX(.6f); time.setTranslationX(-40f);
+        check(target.viewportInWindow().equals(original), "Inline reveal cannot feed its own scale back into the viewport");
+        stage.setPivotX(0f); stage.setPivotY(0f);
+        stage.setScaleX(.75f); stage.setTranslationX(23f);
+        RectF transformed = target.viewportInWindow();
+        check(Math.abs(transformed.width() - 219f) < .05f, "Native container scale is included in window bounds");
+        float[] timePoints = {0f, 0f, 300f, 180f};
+        Matrix matrix = new Matrix(); stage.transformMatrixToGlobal(matrix); matrix.mapPoints(timePoints);
+        ClockSecondsLayout.Plan plan = ClockSecondsLayout.computePlan(
+                0f, 0f, 300f, 180f, 300f, 0f, 160f, .75f,
+                timePoints[0], timePoints[2], context.getResources().getDisplayMetrics().widthPixels,
+                0f, android.view.Gravity.CENTER_HORIZONTAL, false, 60f, transformed.left, transformed.right);
+        float left = timePoints[0] + .75f * plan.shiftX();
+        check(plan.fitScale() < 1f && left >= transformed.left - .05f
+                && left + .75f * 460f * plan.fitScale() <= transformed.right + .05f,
+                "Seconds fit the transformed native container rather than the wider display");
+        stage.layout(80, 60, 480, 280);
+        check(target.viewportInWindow().width() > transformed.width(),
+                "Container-only resizing changes the fitting viewport");
     }
 }

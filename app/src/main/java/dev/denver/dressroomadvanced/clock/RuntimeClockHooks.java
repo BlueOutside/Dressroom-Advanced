@@ -68,7 +68,7 @@ final class RuntimeClockHooks {
         }));
         discovery =
                 new DeferredDiscovery<>(
-                        task -> main.post(task),
+                        task -> main.post(DexSignatures.cachedContinuation(task)),
                         loader -> {
                             try {
                                 android.util.Log.i(
@@ -135,6 +135,7 @@ final class RuntimeClockHooks {
     private synchronized void installProvider(Class<?> base) throws ReflectiveOperationException {
         ClassLoader loader = base.getClassLoader();
         if (installed.contains(loader) || !installing.add(loader)) return;
+        long started = android.os.SystemClock.uptimeMillis();
         try (HookTransaction transaction = new HookTransaction()) {
             DexSignatures.cachedReflective(() -> {
             installation = transaction;
@@ -589,14 +590,17 @@ final class RuntimeClockHooks {
                     module.report("Full-screen artwork option unavailable", error);
                 }
             }
-            android.util.Log.i(
-                    DressroomModule.TAG,
-                    "Runtime clock provider hooks installed: "
-                            + (binding.early ? "One UI 8.0" : binding.legacy ? "8.5 core" : "reference"));
             transaction.commit();
             installed.add(loader);
             AodCoordinatorHooks.installProvider(module, loader);
             AodPositionHooks.install(module, loader);
+            android.util.Log.i(
+                    DressroomModule.TAG,
+                    "Runtime clock provider hooks installed: "
+                            + (binding.early ? "One UI 8.0" : binding.legacy ? "8.5 core" : "reference")
+                            + ", elapsedMs=" + (android.os.SystemClock.uptimeMillis() - started)
+                            + ", thread=" + Thread.currentThread().getName()
+                            + ", dex=" + DexSignatures.sessionStats());
             });
         } finally {
             installation = null;

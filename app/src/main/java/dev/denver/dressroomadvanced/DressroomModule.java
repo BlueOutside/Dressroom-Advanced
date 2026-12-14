@@ -1629,7 +1629,7 @@ public final class DressroomModule extends XposedModule {
                             }
                             new android.os.Handler(android.os.Looper.getMainLooper())
                                     .post(
-                                            () ->
+                                            DexSignatures.cachedContinuation(() ->
                                                     DexSignatures.cachedRun(
                                                             () -> {
                                                                 NotificationBlurOptions.install(
@@ -1640,7 +1640,7 @@ public final class DressroomModule extends XposedModule {
                                                                             .installRoot(
                                                                                     this, classes);
                                                                 NowBarExtras.install(this, classes);
-                                                            }));
+                                                            })));
                         }
                     });
             return;

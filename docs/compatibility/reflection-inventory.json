@@ -3700,19 +3700,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1047,
+      "line": 1057,
       "kind": "class",
       "target": "androidx.appcompat.widget.SwitchCompat"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1061,
+      "line": 1071,
       "kind": "public-method",
       "target": "setSmoothCorner"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyStudioUi.java",
-      "line": 1073,
+      "line": 1083,
       "kind": "class",
       "target": "androidx.appcompat.graphics.drawable.SeslRecoilDrawable"
     },

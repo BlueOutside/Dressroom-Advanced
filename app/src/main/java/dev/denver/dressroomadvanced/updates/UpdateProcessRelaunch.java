@@ -5,7 +5,7 @@ import android.util.Log;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Deduplicates update reloads and retries missed replacement broadcasts when Studio opens. */
+/** Deduplicates update reloads and retries missed replacement broadcasts from module settings. */
 final class UpdateProcessRelaunch {
     private static final String RELOADED_INSTALL = "reloaded_install_time";
     private static final AtomicBoolean running = new AtomicBoolean();
@@ -18,11 +18,6 @@ final class UpdateProcessRelaunch {
     private static long retryAfter;
 
     private UpdateProcessRelaunch() {}
-
-    /** Official stable/dev updates reload once; local diagnostic previews do not auto-reload. */
-    static boolean autoReloadAllowed(String version) {
-        return version != null && version.matches("[0-9]+\\.[0-9]+\\.[0-9]+(?:-dev\\.[1-9][0-9]*)?");
-    }
 
     static boolean needsReload(long firstInstall, long updated, long reloaded, boolean replacement) {
         return updated > 0 && reloaded != updated && (replacement || updated != firstInstall);
@@ -39,7 +34,8 @@ final class UpdateProcessRelaunch {
             worker.execute(() -> {
                 try {
                     var installed = app.getPackageManager().getPackageInfo(app.getPackageName(), 0);
-                    if (!autoReloadAllowed(installed.versionName)) return;
+                    // Replacement identity comes from PackageManager's update time, not
+                    // the version label: preview and same-version APKs also replace hooks.
                     var prefs = app.getSharedPreferences("updates", 0);
                     long reloaded = prefs.getLong(RELOADED_INSTALL, 0);
                     if (!needsReload(installed.firstInstallTime, installed.lastUpdateTime, reloaded, replacement))

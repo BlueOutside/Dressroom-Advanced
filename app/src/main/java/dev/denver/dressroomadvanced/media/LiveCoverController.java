@@ -97,6 +97,9 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     private boolean attached;
     private boolean pausedForPower;
     private boolean activeWanted;
+    private AnimatedCoverProvider.TrackQuery lastTrackQuery;
+    private int lastTrackSource = -1;
+    private String lastTrackRequestKey;
     private boolean closingLive;
     private boolean nativeDozing;
     private float coverOpacity;
@@ -283,20 +286,30 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
             freezeFrame();
             return;
         }
-        AnimatedCoverProvider.TrackQuery query = LiveMediaTracker.currentTrack(context, w);
+        // The small opening circle is not the eventual playback width. A stable
+        // width also lets the tracker reuse its immutable sized query during motion.
+        int targetWidth = Math.max(w, textureView.getLayoutParams().width);
+        AnimatedCoverProvider.TrackQuery query = LiveMediaTracker.currentTrack(context, targetWidth);
         if (query == null || !query.isValid()) {
             waitForTrack();
             return;
         }
 
         int sourceMode = currentSourceMode();
-        String requestKey = trackRequestKey(query, sourceMode);
+        if (lastTrackQuery != query || lastTrackSource != sourceMode) {
+            lastTrackQuery = query;
+            lastTrackSource = sourceMode;
+            lastTrackRequestKey = trackRequestKey(query, sourceMode);
+        }
+        String requestKey = lastTrackRequestKey;
         if (!requestKey.equals(activeRequestKey)) {
             startTrack(query, sourceMode);
             return;
         }
 
-        if (activeAsset != null && activeAsset.isPlayableLocalFile()) {
+        if (activeAsset != null) {
+            // play() validates a new/resumed file; the already-playing fast path
+            // must not stat the cache file on every animation/video frame.
             player.play(activeAsset.cacheKey(), activeAsset.videoFile(), opacity);
         } else {
             player.updateOpacity(opacity);
@@ -354,6 +367,9 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     }
 
     void reset() {
+        lastTrackQuery = null;
+        lastTrackRequestKey = null;
+        lastTrackSource = -1;
         activeWanted = false;
         closingLive = false;
         activeRequestKey = "";
@@ -926,7 +942,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
     @Override
     public void onVideoFrameUpdated() {
         if (onBlurFrameDue == null || !activeWanted || closingLive) return;
-        if (player.revealMix() >= 1f) clearFrozenFrame();
+        if (frozenFrame != null && player.revealMix() >= 1f) clearFrozenFrame();
         long now = SystemClock.uptimeMillis();
         if (canUseGpuBlurLayer()) {
             onBlurFrameDue.run();
@@ -1262,6 +1278,22 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         layoutTop = t;
         layoutWidth = w;
         layoutHeight = h;
+
+        // Keep the TextureView/BufferQueue allocation stable throughout the morph.
+        // Only its view transform and the host's outline change with the artwork.
+        View parentView = surfaceHost.getParent() instanceof View v ? v : null;
+        var metrics = surfaceHost.getResources().getDisplayMetrics();
+        int bufferW = parentView != null && parentView.getWidth() > 0
+                ? parentView.getWidth() : metrics.widthPixels;
+        int bufferH = parentView != null && parentView.getHeight() > 0
+                ? parentView.getHeight() : metrics.heightPixels;
+        ViewGroup.LayoutParams textureParams = textureView.getLayoutParams();
+        if (textureParams.width != bufferW || textureParams.height != bufferH) {
+            textureParams.width = Math.max(1, bufferW);
+            textureParams.height = Math.max(1, bufferH);
+            textureView.setLayoutParams(textureParams);
+        }
+        player.setViewportSize(w, h);
 
         ViewGroup.LayoutParams currentLp = surfaceHost.getLayoutParams();
         FrameLayout.LayoutParams lp =

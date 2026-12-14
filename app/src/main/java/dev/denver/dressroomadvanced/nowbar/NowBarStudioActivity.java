@@ -2491,7 +2491,6 @@ public final class NowBarStudioActivity extends Activity {
                 color -> {
                     editingCard.accentColor = color;
                     refreshPreview();
-                    renderActiveEditorTab();
                 });
         host.addView(styleGroup);
         if (editingCard.type == DiyNowBarCard.TYPE_NOTIFICATIONS) {
@@ -2740,7 +2739,6 @@ public final class NowBarStudioActivity extends Activity {
                     color -> {
                         editingCard.effectColor1 = color;
                         refreshPreview();
-                        renderActiveEditorTab();
                     });
             host.addView(c1Group);
 
@@ -2752,7 +2750,6 @@ public final class NowBarStudioActivity extends Activity {
                     color -> {
                         editingCard.effectColor2 = color;
                         refreshPreview();
-                        renderActiveEditorTab();
                     });
             host.addView(c2Group);
         }
@@ -2990,7 +2987,10 @@ public final class NowBarStudioActivity extends Activity {
                 dot.setBackground(bg);
                 dot.setClickable(true);
                 ui.applyNativeRecoil(dot, false);
-                dot.setOnClickListener(v -> onPick.accept(swatchColor));
+                dot.setOnClickListener(v -> {
+                    onPick.accept(swatchColor);
+                    renderActiveEditorTab();
+                });
                 FrameLayout.LayoutParams dlp =
                         new FrameLayout.LayoutParams(ui.dp(36), ui.dp(36), Gravity.CENTER);
                 cell.addView(dot, dlp);
@@ -3004,14 +3004,7 @@ public final class NowBarStudioActivity extends Activity {
         LinearLayout hexRow = new LinearLayout(this);
         hexRow.setOrientation(LinearLayout.HORIZONTAL);
         hexRow.setGravity(Gravity.CENTER_VERTICAL);
-        EditText hexEdit =
-                ui.rawInput(
-                        "#RRGGBB",
-                        DiyNowBarCard.formatHexColor(currentColor),
-                        9,
-                        false,
-                        InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-                        null);
+        EditText hexEdit = ui.colorInput(currentColor, onPick);
         LinearLayout.LayoutParams elp =
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         elp.setMarginEnd(ui.dp(10));
@@ -3034,6 +3027,7 @@ public final class NowBarStudioActivity extends Activity {
                                 return;
                             }
                             onPick.accept(parsed);
+                            renderActiveEditorTab();
                         }));
         wrap.addView(hexRow);
         parent.addView(wrap);

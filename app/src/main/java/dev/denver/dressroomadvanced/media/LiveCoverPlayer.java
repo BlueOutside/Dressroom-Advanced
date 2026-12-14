@@ -16,8 +16,12 @@ import android.view.TextureView;
 import java.io.File;
 import java.io.IOException;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.LongSupplier;
 
 /**
  * Isolated {@link MediaPlayer} + {@link TextureView} controller that executes all binder/codec setup
@@ -35,6 +39,14 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
 
     private static HandlerThread sharedThread;
     private static Handler sharedWorker;
+    private static final class Stills {
+        static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(1, 1, 0L,
+                TimeUnit.MILLISECONDS, new LinkedBlockingQueue<>(), runnable -> {
+                    Thread thread = new Thread(runnable, "DressroomCoverStill");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+    }
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Matrix transformMatrix = new Matrix();
@@ -60,6 +72,9 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     private int viewHeight;
     private int videoWidth;
     private int videoHeight;
+    private int viewportWidth, viewportHeight;
+    private final Object stillLock = new Object();
+    private StillRead pendingStill;
 
     // Owned exclusively by workerHandler thread.
     private MediaPlayer workerPlayer;
@@ -96,6 +111,8 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
         if (view != null) {
             view.setOpaque(false);
             view.setAlpha(0f);
+            view.setPivotX(0f);
+            view.setPivotY(0f);
             view.setSurfaceTextureListener(this);
             if (view.isAvailable() && view.getSurfaceTexture() != null) {
                 onSurfaceTextureAvailable(
@@ -128,7 +145,7 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     }
 
     void play(String assetKey, File mp4File, float opacity) {
-        if (assetKey == null || assetKey.isEmpty() || mp4File == null || !mp4File.isFile()) {
+        if (assetKey == null || assetKey.isEmpty() || mp4File == null) {
             pauseAndHide();
             return;
         }
@@ -136,6 +153,10 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
         boolean sameAsset = assetKey.equals(currentKey) && mp4File.equals(currentFile);
         if (sameAsset && desiredPlaying) {
             applyOpacity();
+            return;
+        }
+        if (!mp4File.isFile()) {
+            pauseAndHide();
             return;
         }
 
@@ -227,49 +248,98 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     }
 
     void readPausedFrame(File file, Consumer<Bitmap> ready) {
-        readStill(file, videoWidth, videoHeight, () -> resumePositionMs * 1000L,
-                MediaMetadataRetriever.OPTION_CLOSEST, ready);
+        int width = videoWidth, height = videoHeight;
+        long seq = generation.get();
+        // Runs after pauseOnWorker, so the still uses that exact paused position.
+        worker().post(() -> {
+            if (seq != generation.get()) { main.post(() -> ready.accept(null)); return; }
+            readStill(file, width, height, resumePositionMs * 1000L,
+                    MediaMetadataRetriever.OPTION_CLOSEST, ready);
+        });
     }
 
     /** Snapshot position on the worker before a collapse can reset the player on the UI thread. */
     void readClosingFrame(File file, Consumer<Bitmap> ready) {
         int width = videoWidth, height = videoHeight;
+        long seq = generation.get();
         worker().post(() -> {
+            if (seq != generation.get()) { main.post(() -> ready.accept(null)); return; }
             long position = resumePositionMs;
             if (workerPlayer != null && workerPrepared) {
                 try { position = Math.max(0, workerPlayer.getCurrentPosition()); }
                 catch (IllegalStateException ignored) {}
             }
             long timeUs = position * 1000L;
-            readStill(file, width, height, () -> timeUs, MediaMetadataRetriever.OPTION_CLOSEST, ready);
+            readStill(file, width, height, timeUs, MediaMetadataRetriever.OPTION_CLOSEST, ready);
         });
     }
 
     void readOpeningFrame(AnimatedCoverProvider.AnimatedCoverAsset asset, Consumer<Bitmap> ready) {
-        readStill(asset.videoFile(), asset.videoWidth(), asset.videoHeight(), () -> 0L,
+        readStill(asset.videoFile(), asset.videoWidth(), asset.videoHeight(), 0L,
                 MediaMetadataRetriever.OPTION_CLOSEST_SYNC, ready);
     }
 
-    private void readStill(File file, int width, int height, LongSupplier position,
+    private void readStill(File file, int width, int height, long timeUs,
             int option, Consumer<Bitmap> ready) {
-        worker().post(() -> {
+        StillRead request = new StillRead(ready);
+        request.task = new FutureTask<>(() -> {
             Bitmap frame = null;
             try (MediaMetadataRetriever retriever = new MediaMetadataRetriever()) {
                 retriever.setDataSource(file.getAbsolutePath());
                 float scale = Math.min(1f, 1440f / Math.max(width, height));
                 frame = width > 0 && height > 0
-                        ? retriever.getScaledFrameAtTime(position.getAsLong(), option,
+                        ? retriever.getScaledFrameAtTime(timeUs, option,
                                 Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)))
-                        : retriever.getFrameAtTime(position.getAsLong(), option);
+                        : retriever.getFrameAtTime(timeUs, option);
             } catch (IOException | RuntimeException error) {
                 DressroomModule.note("Live artwork doze frame unavailable", error);
             }
-            Bitmap result = frame;
-            main.post(() -> ready.accept(result));
+            request.finish(frame);
+            return null;
         });
+        synchronized (stillLock) {
+            cancelStill();
+            pendingStill = request;
+            // One in-flight native extraction and one pending read per player.
+            // Neither can delay MediaPlayer.pause/start on the codec-control thread.
+            Stills.WORKER.execute(request.task);
+        }
+    }
+
+    private final class StillRead {
+        final Consumer<Bitmap> ready;
+        final AtomicBoolean finished = new AtomicBoolean();
+        FutureTask<Void> task;
+
+        StillRead(Consumer<Bitmap> ready) { this.ready = ready; }
+
+        void finish(Bitmap frame) {
+            if (!finished.compareAndSet(false, true)) {
+                if (frame != null) frame.recycle();
+                return;
+            }
+            synchronized (stillLock) {
+                if (pendingStill == this) pendingStill = null;
+            }
+            main.post(() -> ready.accept(frame));
+        }
+    }
+
+    private void cancelStill() {
+        synchronized (stillLock) {
+            StillRead previous = pendingStill;
+            pendingStill = null;
+            if (previous != null) {
+                previous.task.cancel(false);
+                Stills.WORKER.remove(previous.task);
+                previous.finish(null);
+            }
+        }
     }
 
     void resetMedia() {
+        generation.incrementAndGet();
+        cancelStill();
         desiredPlaying = false;
         prepared = false;
         firstFrameRendered = false;
@@ -279,7 +349,6 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
         videoWidth = 0;
         videoHeight = 0;
         hideTextureImmediately();
-        generation.incrementAndGet();
         worker().post(this::releaseOnWorker);
     }
 
@@ -379,14 +448,28 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     }
 
     private void applyCenterCropTransform() {
-        if (textureView == null || videoWidth <= 0 || videoHeight <= 0) return;
+        if (textureView == null) return;
         int w = viewWidth > 0 ? viewWidth : textureView.getWidth();
         int h = viewHeight > 0 ? viewHeight : textureView.getHeight();
         if (w <= 0 || h <= 0) return;
-        float[] t = AppleHlsResolver.computeCenterCropScale(videoWidth, videoHeight, w, h);
+        int cropW = viewportWidth > 0 ? viewportWidth : w;
+        int cropH = viewportHeight > 0 ? viewportHeight : h;
+        float sx = cropW / (float) w, sy = cropH / (float) h;
+        if (textureView.getScaleX() != sx) textureView.setScaleX(sx);
+        if (textureView.getScaleY() != sy) textureView.setScaleY(sy);
+        if (videoWidth <= 0 || videoHeight <= 0) return;
+        float uniform = Math.max(cropW / (float) videoWidth, cropH / (float) videoHeight);
         transformMatrix.reset();
-        transformMatrix.setScale(t[0], t[1], t[2], t[3]);
+        transformMatrix.setScale(videoWidth * uniform / cropW, videoHeight * uniform / cropH,
+                w * .5f, h * .5f);
         textureView.setTransform(transformMatrix);
+    }
+
+    void setViewportSize(int width, int height) {
+        if (viewportWidth == width && viewportHeight == height) return;
+        viewportWidth = width;
+        viewportHeight = height;
+        applyCenterCropTransform();
     }
 
     private void prepareOnWorker(long seq, File file, SurfaceTexture st) {

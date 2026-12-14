@@ -331,6 +331,13 @@ final class ClockBlurMotion {
             hooks.commit();
         }
         android.util.Log.i(DressroomModule.TAG, "Native clock motion blur installed");
+        if (aodFields != null) {
+            try {
+                installDozingPalette(module, base, setDozing);
+            } catch (ReflectiveOperationException | java.io.IOException | RuntimeException error) {
+                module.report("Optional pre-palette AOD clock blur unavailable", error);
+            }
+        }
         try {
             installDashboardReturn(module, base, controller, binding, enable, configured, scale);
         } catch (NoSuchFieldException | NoSuchMethodException unsupported) {
@@ -376,6 +383,41 @@ final class ClockBlurMotion {
         } catch (ReflectiveOperationException | java.io.IOException | RuntimeException unavailable) {
             module.report("Optional wallpaper AOD clock blur unavailable", unavailable);
             return null;
+        }
+    }
+
+    private static void installDozingPalette(DressroomModule module, Class<?> base, Method setDozing)
+            throws ReflectiveOperationException, java.io.IOException {
+        String owner = DexSignatures.descriptor(base);
+        var calls = DexSignatures.body(setDozing).calls();
+        var callbacks = DexSignatures.findInClass(base, Set.of("onDozingChanged: ")).stream()
+                .filter(body -> body.matches("onDozingChanged: ") && calls.stream().anyMatch(call ->
+                        call.owner().equals(owner) && call.name().equals(body.name())
+                                && call.parameters().isEmpty() && call.result().equals("V")))
+                .toList();
+        if (callbacks.size() != 1)
+            throw new NoSuchMethodException("Clock dozing palette callback: " + callbacks.size());
+        Method callback = callbacks.get(0).method(base.getClassLoader());
+        try (HookTransaction hooks = new HookTransaction()) {
+        hooks.add(module.hook(callback).setId("dressroom-advanced.clock-aod-pre-palette")
+                .intercept(chain -> {
+                    View clock = (View) chain.getThisObject();
+                    State state = states.get(clock);
+                    // setDozing has already assigned the native dozing/blur flags.
+                    // Restore only the existing motion/AOD policy before Samsung
+                    // derives palette ink and glyph alpha from those flags.
+                    if (state != null) try {
+                        state.update(clock);
+                    } catch (IllegalAccessException | RuntimeException error) {
+                        DressroomModule.note("AOD clock pre-palette state", error);
+                    }
+                    Object result = chain.proceed();
+                    if (state != null && (state.moving || state.aod))
+                        ClockBlurContinuity.syncLiveTextAlpha(clock, state.binding);
+                    return result;
+                })::unhook);
+        module.deoptimize(callback);
+        hooks.commit();
         }
     }
 

@@ -16,7 +16,7 @@
     "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "DiyNotificationPrivacyPolicyTest", "NativeNowBarCapabilitiesTest", "NativeBatteryCardBindingTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest", "ShortcutMonochromeTest"
   ],
   "AndroidActivity": [
-    "LocalizationResourcesProbe",
+    "DiyColorInputProbe", "LocalizationResourcesProbe",
     "EditorAdvancedFallbackProbe", "DiyNotificationPanelProbe", "DiyNotificationPrivacyProbe",
     "MediaCompactArtworkProbe",
     "GraphicalDepthVisibilityProbe",
@@ -28,7 +28,7 @@
     "DepthViewMotionProbe", "ClockLabelLayoutProbe"
   ],
   "Android": [
-    "NativeBatteryCardProbe", "LocalizationResourcesProbe",
+    "NativeBatteryCardProbe", "DiyColorInputProbe", "LocalizationResourcesProbe",
     "ManualClockStretchProbe",
     "EditorAdvancedFallbackProbe", "DiyNotificationPanelProbe", "DiyNotificationPrivacyProbe",
     "MediaCompactArtworkProbe",

@@ -80,6 +80,7 @@ public final class DiyNotificationPanelProbe {
                             check(Math.abs(same.getTop() - scroll.getScrollY() - offset) <= 1,
                                     "Notification removal jumped the viewport to another row");
                             resizeChecks(host, panel);
+                            dismissalMotionChecks(host,panel,pool,rows);
                             var title = (android.widget.TextView) field(panel, "titleTv");
                             check(title.getWidth() > 0 && title.getRight() <= ((View) title.getParent()).getWidth(),
                                     "Long notification header escaped its available width");
@@ -119,5 +120,39 @@ public final class DiyNotificationPanelProbe {
         repair.end();
         check(Math.abs(host.current - host.target) < .1f,
                 "Native fallback height was not restored to the measured panel");
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void dismissalMotionChecks(Host host,DiyNowBarNotificationPanel panel,
+            List<DiyNowBarNotifications.NotiItem> pool,LinearLayout rows) throws Exception {
+        Map<View,ValueAnimator> animators = (Map<View,ValueAnimator>) field(DiyNowBarLiveViews.class,"heightAnimators").get(null);
+        java.util.Set<String> dismissing = (java.util.Set<String>) field(panel,"dismissingKeys");
+        var rebuild = DiyNowBarNotificationPanel.class.getDeclaredMethod("rebuildIfNeeded"); rebuild.setAccessible(true);
+        View originalRow = rows.getChildAt(0);
+        int count = rows.getChildCount();
+        float height = host.current, target = host.target;
+        dismissing.add(pool.get(0).key);
+        pool.add(item(100));
+        panel.setPadding(panel.getPaddingLeft(),panel.getPaddingTop(),panel.getPaddingRight(),panel.getPaddingBottom()+35);
+        rebuild.invoke(panel);
+        check(rows.getChildCount()==count && rows.getChildAt(0)==originalRow,
+                "Collection update replaced a row during its dismissal animation");
+        DiyNowBarLiveViews.requestResizeExpandedHost(host,panel);
+        check(!animators.containsKey(host) && host.current==height && host.target==target,
+                "Publisher resize measured an intermediate dismissal layout");
+        host.current = height-70f;
+        DiyNowBarLiveViews.requestResizeExpandedHost(host,panel);
+        check(host.current==height && !animators.containsKey(host),
+                "Native RemoteViews rebind displaced the held dismissal height");
+        dismissing.clear();
+        rebuild.invoke(panel);
+        check(rows.getChildCount()==count+1,"Deferred collection update was lost at dismissal completion");
+        DiyNowBarLiveViews.requestResizeExpandedHost(host,panel);
+        ValueAnimator resize = animators.get(host);
+        check(resize!=null,"Final dismissal layout did not receive a host resize");
+        DiyNowBarLiveViews.requestResizeExpandedHost(host,panel);
+        check(animators.get(host)==resize,"Duplicate final update restarted the host resize");
+        resize.end();
+        check(Math.abs(host.current-host.target)<.1f,"Dismissal did not settle to its final height");
     }
 }
