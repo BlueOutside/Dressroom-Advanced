@@ -1,5 +1,30 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="nowbar_labs_capabilities_pending">이 빌드가 로드된 상태에서 잠금 화면을 한 번 열고, 이후 Labs를 다시 열어 어떤 기본 카드가 사용 가능한지 확인하세요. 지원되지 않는 컨트롤은 숨겨집니다.</string>
+    <string name="nowbar_labs_capabilities_unavailable">표시된 삼성 Now bar에서 지원되는 기본 카드 컨트롤이 발견되지 않았습니다.</string>
+    <string name="nowbar_labs_native_waiting">사용 가능한 원본 컨트롤만 표시됩니다. 충전 중에 배터리가 꽂혀 있지 않으면 충전 중에 나타납니다. 연락처 정보는 잠금 화면 설정에서 소유자 문자가 필요합니다. 구글 , 네이버 , 제미나이 , 버즈 카드는 여전히 호환되는 앱 데이터나 연결된 기기가 필요합니다.</string>
+    <string name="app_language">앱 언어</string>
+    <string name="app_language_system">시스템 기본설정</string>
+    <string name="app_language_summary">이 버전에 포함된 언어를 선택하세요. 누락된 번역은 영어를 사용합니다. 편집기 언어를 업데이트하기 위해 고급을 다시 열세요.</string>
+    <string name="app_language_translate">번역창</string>
+    <string name="credits_title">크레딧</string>
+    <string name="credits_entry_summary">모드를 만드는 기여자, 테스터, 번역가들을 만나보세요.</string>
+    <string name="credits_subtitle">잠금장치를 잘하세요. 함께할 수 있게 되었습니다.</string>
+    <string name="credits_hint">탐색하려면 탭하세요 · 이동하려면 드래그하세요 · 확대하려면 핀치하세요</string>
+    <string name="credits_zoom_in">확대</string>
+    <string name="credits_zoom_out">축소</string>
+    <string name="credits_reset_view">리셋된 별자리 뷰</string>
+    <string name="credits_contributor_body">Dressroom Advanced에 기여해 주셔서 감사합니다. 버블 크기는 커밋 수를 반영하며, 테스트, 번역 및 기타 기여도 중요합니다.</string>
+    <string name="credits_wolly_body">동기화된 잠금 화면 가사 플레이어를 도입하고, One UI 9.5에서 미디어를 종료한 후 날씨 정렬과 수동 스트레칭 복원을 위한 시계 수정을 제공했습니다.</string>
+    <string name="credits_josh_body">One UI 9 폴더블 포트를 제공했는데, 커버와 내부 화면에 독립적인 시계, 위젯, 엑스트라 프로필이 추가되었고, 화면 인식 배경화면 식별 및 호환성 심이 적용되었습니다.</string>
+    <string name="credits_raman_body">시계 상자를 더 큰 라벨로 확장하는 것을 포함하여 독립적인 날짜 및 날씨 크기 제어를 제공했습니다.</string>
+    <string name="credits_profile_link">기여자 프로필</string>
+    <string name="credits_pr_link">기여도 #%1$d 보기</string>
+    <string name="credits_source_link">소스 코드</string>
+    <string name="credits_releases_link">릴리스</string>
+    <string name="credits_report_link">문제 제보</string>
+    <string name="credits_license_link">프로젝트 라이선스</string>
+    <string name="credits_dependencies_title">라이브러리 및 서비스</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
