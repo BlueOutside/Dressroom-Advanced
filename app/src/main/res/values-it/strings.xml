@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="nowbar_labs_capabilities_pending">Apri una volta la schermata di blocco con questa build caricata, quindi riapri Labs per verificare quali schede native sono disponibili. I controlli non supportati rimangono nascosti.</string>
+    <string name="nowbar_labs_capabilities_unavailable">Non sono stati trovati controlli supportati per le schede native nella Samsung Now Bar caricata.</string>
+    <string name="app_language">Lingua dell\'applicazione</string>
+    <string name="app_language_system">Predefinita di sistema</string>
+    <string name="app_language_translate">Aiuta a tradurre</string>
+    <string name="credits_title">Crediti</string>
+    <string name="status_refresh">Aggiorna</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
