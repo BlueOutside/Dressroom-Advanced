@@ -335,8 +335,24 @@ final class DiyNowBarLiveViews {
             if (expandW <= 0) expandW = expandRoot.getWidth();
             if (expandW <= 0) expandW = Math.max(1, dm.widthPixels - Math.round(32f * dm.density));
 
-            String measureKey = contentLayoutSig + ":" + expandW;
+            String measureKey = (panel instanceof DiyNowBarNotificationPanel notifications
+                    ? "noti:" + notifications.measurementSignature() : contentLayoutSig) + ":" + expandW;
             boolean expanded = isCardCurrentlyExpanded(cardView);
+            if (panel instanceof DiyNowBarNotificationPanel
+                    && measureKey.equals(panel.getTag(TAG_LAST_PANEL_CONTENT_SIG))) {
+                HeightTarget cached = heightTargets.get(cardView);
+                if (cached != null && cached.width == expandW) {
+                    Reflect.call(cardView, "setExpandCardHeight", (float) cached.height);
+                    // A native RemoteViews rebind can stamp its fallback height onto
+                    // the card. Restore our owned geometry in this same traversal;
+                    // that is not a content-driven resize animation.
+                    if (expanded && (heightAnimators.containsKey(cardView)
+                            || Math.abs(readCurrentHeight(cardView) - cached.height) >= 2f))
+                        restoreOwnedHeight(cardView, expandRoot);
+                    if (!expanded) setViewHeight(expandRoot, cached.height, false);
+                    return;
+                }
+            }
             if (!expanded
                     && measureKey.equals(panel.getTag(TAG_LAST_PANEL_CONTENT_SIG))
                     && panel.getTag(TAG_LAST_LAYOUT_SIG) != null) {

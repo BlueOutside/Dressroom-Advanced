@@ -220,8 +220,31 @@ final class DiyNowBarPublisher {
         scheduleSync(false, true);
     }
 
+    private static final Object SYNC_LOCK = new Object();
+    private static boolean syncRunning, syncDirty, syncForce, syncReload;
+
     private static void scheduleSync(boolean force, boolean reloadStore) {
-        SYNC_IO.execute(() -> syncInternal(force, reloadStore));
+        synchronized (SYNC_LOCK) {
+            syncDirty = true;
+            syncForce |= force;
+            syncReload |= reloadStore;
+            if (syncRunning) return;
+            syncRunning = true;
+        }
+        SYNC_IO.execute(() -> {
+            // One in-flight build plus one latest-state request, even when several
+            // downloads post progress faster than RemoteViews can be constructed.
+            while (true) {
+                boolean nextForce, nextReload;
+                synchronized (SYNC_LOCK) {
+                    if (!syncDirty) { syncRunning = false; return; }
+                    nextForce = syncForce;
+                    nextReload = syncReload;
+                    syncDirty = syncForce = syncReload = false;
+                }
+                syncInternal(nextForce, nextReload);
+            }
+        });
     }
 
     /**
