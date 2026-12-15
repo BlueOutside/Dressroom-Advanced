@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="nowbar_labs_capabilities_pending">Abrir a tela de bloqueio quando esta versão for carregada, então reabrir o Labs para verificar quais Cards estão disponíveis. Controles indisponíveis ficam escondidos.</string>
+    <string name="nowbar_labs_capabilities_unavailable">Nenhum controle de Card nativo foi encontrado na Now Bar carregada.</string>
+    <string name="nowbar_labs_native_waiting">Somente controles nativos disponíveis aparecem. A bateria aparece enquanto carregando, exceto se fixada. Informações de Contato precisam do texto do dono nos ajustes da tela de bloqueio. Cards Google, Naver, Gemini e Buds ainda precisam de dados do app disponíveis ou de dispositivos conectados.</string>
+    <string name="app_language">Idioma do App</string>
+    <string name="app_language_system">Padrão do Sistema</string>
+    <string name="app_language_summary">Escolha um idioma incluído nessa versão. Quando não há tradução, o inglês é utilizado. Reabra Avançado para atualizar a língua do editor.</string>
+    <string name="app_language_translate">Ajudar a traduzir</string>
     <string name="credits_title">Créditos</string>
     <string name="credits_entry_summary">Conheça os colaboradores, testers e tradutores por trás do mod.</string>
     <string name="credits_subtitle">Sua tela de bloqueio do seu jeito. Uma iniciativa colaborativa.</string>
@@ -44,6 +51,7 @@ A Samsung fornece as interfaces de relógio, widgets e SemBlur personalizadas pe
     <string name="credits_no_browser">Não há um app disponível para abrir o link.</string>
     <string name="status_title">Status</string>
     <string name="status_loading">Checando versões e compatibilidade…</string>
+    <string name="status_unavailable">Status indisponível. Toque em Atualizar para tentar novamente.</string>
     <string name="status_copy">Copiar relatório de diagnóstico</string>
     <string name="status_copy_summary">Observações de versões e capacidade. Nada é enviado.</string>
     <string name="status_refresh">Atualizar</string>
@@ -326,6 +334,16 @@ A Samsung fornece as interfaces de relógio, widgets e SemBlur personalizadas pe
     <string name="extras_disable_widget_clicks">Desativar cliques em widgets</string>
     <string name="extras_disable_widget_clicks_note">Impede que widgets abram apps ao serem tocados na tela de bloqueio, mantendo a função deslizar-para-desbloquear.</string>
     <string name="extras_remove_picture_frame_dimming">Remove escurecimento das molduras de imagens</string>
+    <string name="extras_internal_aod_widgets">Desbloqueia widgets internos na AOD (Experimental)</string>
+    <string name="extras_internal_aod_widgets_note">Mostra os blocos da Samsung de Data, Hora, Relógio duplo, Bateria e Notificação no seletor de widgets da tela de bloqueio.</string>
+    <string name="extras_all_lockscreen_widgets">Desbloqueia todos os widgets da tela de bloqueio (Experimental)</string>
+    <string name="extras_all_lockscreen_widgets_note">Mostra todos os widgets Samsung e Android instalados no seletor de widgets da tela de bloqueio, incluindo tela inicial colorida e widgets de terceiros. Utiliza a Grade Personalizada para tamanhos maiores.</string>
+    <string name="extras_section_shortcuts">Atalhos</string>
+    <string name="extras_shortcut_monochrome">Atalhos em cristal monocromático</string>
+    <string name="extras_shortcut_monochrome_off">Off</string>
+    <string name="extras_shortcut_monochrome_default">Somente atalhos padrão</string>
+    <string name="extras_shortcut_monochrome_all">Todos os apps monocromáticos</string>
+    <string name="extras_shortcut_monochrome_note">Mantem o círculo de vidro fosco e ícone monocromático mesmo com um pacote de itens customizado. Todos os apps monocromáticos habilita a função para qualquer app que já venha com um ícone monocromático adaptável.</string>
     <!-- Extras: Always On Display & StandBy Nightstand -->
     <string name="extras_section_aod">Always On Display</string>
     <string name="extras_keep_clock_stretched_aod">Manter o relógio expandido na AOD</string>
@@ -464,7 +482,9 @@ Baixar e instalar?</string>
     <string name="nowbar_tab_labs">Labs</string>
     <string name="nowbar_choose_template">Escolher um modelo</string>
     <string name="nowbar_empty_footer">Cards aparecem imediatamente na sua tela de bloqueio e na pilha da Now Bar da AOD.</string>
+    <string name="nowbar_cards_zero">0 Cards</string>
     <!-- %1$d is active count, %2$d is total count -->
+    <string name="nowbar_cards_count_header">%1$d ativo &#183; %2$d total</string>
     <string name="nowbar_cards_footer">Toque em um card para personalizá-lo. Chaves sincronizam em tempo real para a tela de bloqueio e AOD sem reiniciar a SystemUI.</string>
     <string name="nowbar_card_options">Opções de cards</string>
     <string name="nowbar_menu_move_up">Mover para cima</string>
@@ -551,6 +571,17 @@ Baixar e instalar?</string>
     <string name="nowbar_labs_section_studio">Integração de Estúdio</string>
     <string name="nowbar_labs_long_press_studio">Tocar e segurar abre o Estúdio</string>
     <string name="nowbar_labs_long_press_studio_summary">Tocar em Ajustes em um card personalizado após tocar e segurar salta diretamente para o editor</string>
+    <string name="nowbar_labs_section_root">Aprimoramentos de root</string>
+    <string name="nowbar_labs_root_enable">Habilitar aprimoramentos de root (su)</string>
+    <string name="nowbar_labs_root_enable_summary">Aderir a alternações rápidas de CPU, GPU, SoC térmico, saúde da bateria e root, além de comandos shell via su</string>
+    <string name="nowbar_labs_root_checking">Verificando acesso do root (su)...</string>
+    <string name="nowbar_labs_root_active_summary">Acesso Root (su) verificado. Controles persistentes de shell e hardware ativos.</string>
+    <string name="nowbar_labs_root_unavailable_summary">Root (su) negado ou indisponível. Funções exclusivas do root permanecem em cinza.</string>
+    <string name="nowbar_root_active_badge">Ativo</string>
+    <string name="nowbar_root_recheck">Verificar novamente acesso root (su)</string>
+    <string name="nowbar_root_recheck_summary">Tentar autorização do su novamente após conceder acesso root no Magisk ou KernelSU</string>
+    <string name="nowbar_root_enable_hint">Habilite aprimoramentos Root no Labs para desbloquear esta opção</string>
+    <string name="nowbar_root_unavailable_hint">Root (su) não está disponível neste aparelho</string>
     <string name="nowbar_labs_footer">Overrides de Bateria Nativa, Informação de Contato e shader da GPU sincronizam em tempo real para a tela de bloqueio e para a AOD. Reabra os Ajustes da Now Bar da Samsung após ativar Finanças ou Trajeto Diário.</string>
     <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
     <string name="nowbar_type_custom">Personalizado</string>
