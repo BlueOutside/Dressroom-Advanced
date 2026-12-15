@@ -582,6 +582,7 @@ Baixar e instalar?</string>
     <string name="nowbar_root_recheck_summary">Tentar autorização do su novamente após conceder acesso root no Magisk ou KernelSU</string>
     <string name="nowbar_root_enable_hint">Habilite aprimoramentos Root no Labs para desbloquear esta opção</string>
     <string name="nowbar_root_unavailable_hint">Root (su) não está disponível neste aparelho</string>
+    <string name="nowbar_root_required_summary">Requer aprimoramentos Root (su)</string>
     <string name="nowbar_labs_footer">Overrides de Bateria Nativa, Informação de Contato e shader da GPU sincronizam em tempo real para a tela de bloqueio e para a AOD. Reabra os Ajustes da Now Bar da Samsung após ativar Finanças ou Trajeto Diário.</string>
     <!-- DIY Now Bar Studio: Card Types, Effects & Presets -->
     <string name="nowbar_type_custom">Personalizado</string>
@@ -591,6 +592,7 @@ Baixar e instalar?</string>
     <string name="nowbar_type_launcher">Inicializador</string>
     <string name="nowbar_type_checklist">Checklist</string>
     <string name="nowbar_type_controls">Controles</string>
+    <string name="nowbar_type_notifications">Notificações</string>
     <string name="nowbar_template_summary_custom">Ícone, texto, notas &amp; barra de progresso opcional</string>
     <string name="nowbar_template_summary_timer">Contagem em tempo real para o Dia D ou cronômetro</string>
     <string name="nowbar_template_summary_goal">Contador de objetivo diário com a tela de bloqueio + botão de passos</string>
@@ -598,6 +600,7 @@ Baixar e instalar?</string>
     <string name="nowbar_template_summary_launcher">Até 4 atalhos de apps, URLs &amp; Liga/Desliga lanterna</string>
     <string name="nowbar_template_summary_checklist">Risca até 6 tarefas diretamente da tela de bloqueio</string>
     <string name="nowbar_template_summary_controls">Brilho em tempo real &amp; controles de volume + ativações rápidas</string>
+    <string name="nowbar_template_summary_notifications">Hub em tempo real de notificações com progresso, timers, visualização personalizada &amp; ações</string>
     <string name="nowbar_effect_clean_glass">Cristal Limpo</string>
     <string name="nowbar_effect_radial_glow">Brilho Radial</string>
     <string name="nowbar_effect_ai_presence">Presença de IA (Snake)</string>
@@ -652,11 +655,26 @@ Baixar e instalar?</string>
     <string name="nowbar_goal_step_size">Tamanho do passo (+ / -)</string>
     <string name="nowbar_stats_custom_pill_text">Texto personalizado da pílula (opcional)</string>
     <string name="nowbar_stats_custom_pill_text_hint">Em branco = métrica primária, ou exemplo {bat} &#183; {temp} &#183; {ram}</string>
+    <string name="nowbar_stats_refresh_interval">Intervalo de atualização em tempo real</string>
     <string name="nowbar_stats_sparkline">Mini gráfico em tempo real</string>
     <string name="nowbar_stats_sparkline_summary">Renderiza um gráfico de telemetria do Canvas dentro do card expandido em tempo real</string>
     <string name="nowbar_stats_collapsed_metric">Medida da pílula recolhida</string>
     <string name="nowbar_stats_custom_text_active">Texto personalizado da pílula ativo</string>
     <string name="nowbar_stats_keep_one_metric">Manter ao menos uma métrica ativada</string>
+    <string name="nowbar_stats_metrics_header">Blocos de grade de estatísticas</string>
+    <string name="nowbar_controls_toggles_header">Alternar pílulas rapidamente</string>
+    <string name="nowbar_controls_max_six">Máximo de 6 pílulas selecionadas para alternar</string>
+    <string name="nowbar_controls_keep_one">Mantenha ao menos uma pílula habilitada para alternar</string>
+    <string name="nowbar_control_wifi">Wi-Fi</string>
+    <string name="nowbar_control_data">Dados</string>
+    <string name="nowbar_control_bluetooth">Bluetooth</string>
+    <string name="nowbar_control_power_saver">Economia</string>
+    <string name="nowbar_control_refresh_rate">Taxa de atualização em Hz</string>
+    <string name="nowbar_control_hz_120">120 Hz</string>
+    <string name="nowbar_control_hz_60">60 Hz</string>
+    <string name="nowbar_control_trim_ram">Otimizar Memória RAM</string>
+    <string name="nowbar_controls_auto_brightness">Auto-brilho</string>
+    <string name="nowbar_control_trimmed">Otimizado</string>
     <!-- %1$d is 1-based shortcut slot number -->
     <string name="nowbar_shortcut_slot">Atalho %1$d</string>
     <string name="nowbar_shortcut_not_set">Não estabelecido</string>
@@ -702,6 +720,7 @@ Baixar e instalar?</string>
     <string name="nowbar_action_open_url">Abrir URL</string>
     <string name="nowbar_action_toggle_flashlight">Ligar/Desligar lanterna</string>
     <string name="nowbar_action_open_editor">Abrir editor</string>
+    <string name="nowbar_action_root_shell">Executar comando root (Root)</string>
     <string name="nowbar_action_collapsed_quick_button">Botão rápido recolhido</string>
     <string name="nowbar_action_expanded_tap">Expandir ação de toque no card</string>
     <string name="nowbar_behavior_section">Comportamento</string>
