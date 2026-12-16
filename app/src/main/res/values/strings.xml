@@ -271,6 +271,7 @@
     <string name="extras_diy_nowbar_active_summary">%1$d active / %2$d saved</string>
     <string name="extras_diy_nowbar_note">Create custom cards, shaders, and Now Bar Labs unlocks (Sports, Finance, Commute, Buds).</string>
     <string name="extras_section_nowbar_stack">Now Bar stack</string>
+    <string name="extras_auto_expand_nowbar_media">Auto-expand Now Bar media</string>
     <string name="extras_keep_charging_card">Keep charging card</string>
     <string name="extras_show_nowbar_on_aod">Show Now Bar on AOD</string>
     <string name="extras_visible_cards">Visible cards</string>

@@ -43,7 +43,7 @@ Invoke-ProjectTool 'javac' (@('--release','17','-encoding','UTF-8','-classpath',
 $results=[Collections.Generic.List[string]]::new()
 if($Suite -eq 'Jvm'){
     foreach($name in $names){
-        $output=@(Invoke-ProjectTool 'java' @('-classpath',"$classes;$jsonJar;$moduleJar;$androidJar;$yamlJar", "dev.denver.dressroomadvanced.$name"))
+        $output=@(Invoke-ProjectTool 'java' @('-classpath',"$classes;$jsonJar;$moduleJar;$apiJar;$androidJar;$yamlJar", "dev.denver.dressroomadvanced.$name"))
         foreach($line in $output){$results.Add("$line");Write-Output $line}
     }
 }else{

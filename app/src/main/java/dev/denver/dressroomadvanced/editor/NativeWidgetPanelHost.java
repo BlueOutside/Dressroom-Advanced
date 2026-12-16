@@ -39,13 +39,26 @@ final class NativeWidgetPanelHost {
         java.lang.reflect.Method showMethod = findShowMethod(ui.getClass());
         Class<?> menuType = showMethod.getParameterTypes()[6];
         Object type = WidgetEngine.enumValue(menuType, "WIDGET");
+        Integer initialHeight = dp(376);
+        Integer maxHeight = dp(376);
+        if (android.os.Build.VERSION.SDK_INT >= 37) {
+            Integer[] nativeHeights = editor.nativePanelHeightLimits();
+            if (nativeHeights == null) {
+                initialHeight = null;
+                maxHeight = null;
+            } else {
+                // Keep the Advanced sheet within the same cap as earlier One UI panels.
+                maxHeight = Math.min(nativeHeights[1], dp(376));
+                initialHeight = Math.min(nativeHeights[0], maxHeight);
+            }
+        }
         showMethod.invoke(
                 ui,
                 content,
                 tabs,
                 null,
-                dp(376),
-                dp(376),
+                initialHeight,
+                maxHeight,
                 null,
                 type,
                 null,
