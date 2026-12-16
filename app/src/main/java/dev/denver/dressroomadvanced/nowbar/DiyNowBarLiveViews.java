@@ -79,6 +79,8 @@ final class DiyNowBarLiveViews {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, ValueAnimator> heightAnimators =
             Collections.synchronizedMap(new WeakHashMap<>());
+    private record HeightTarget(int width, int height) {}
+    private static final Map<View, HeightTarget> heightTargets = new WeakHashMap<>();
     private static volatile Method gradientSizeMethod;
     private static volatile boolean gradientSizeResolved;
     private static final ExecutorService CTRL_IO =
@@ -318,6 +320,10 @@ final class DiyNowBarLiveViews {
             long durationMs,
             android.animation.TimeInterpolator interpolator) {
         if (cardView == null || expandRoot == null || panel == null) return;
+        if (panel instanceof DiyNowBarNotificationPanel notifications && notifications.deferHostResize()) {
+            restoreOwnedHeight(cardView,expandRoot);
+            return;
+        }
         try {
             android.util.DisplayMetrics dm = cardView.getResources().getDisplayMetrics();
             int expandW = 0;
@@ -329,8 +335,24 @@ final class DiyNowBarLiveViews {
             if (expandW <= 0) expandW = expandRoot.getWidth();
             if (expandW <= 0) expandW = Math.max(1, dm.widthPixels - Math.round(32f * dm.density));
 
-            String measureKey = contentLayoutSig + ":" + expandW;
+            String measureKey = (panel instanceof DiyNowBarNotificationPanel notifications
+                    ? "noti:" + notifications.measurementSignature() : contentLayoutSig) + ":" + expandW;
             boolean expanded = isCardCurrentlyExpanded(cardView);
+            if (panel instanceof DiyNowBarNotificationPanel
+                    && measureKey.equals(panel.getTag(TAG_LAST_PANEL_CONTENT_SIG))) {
+                HeightTarget cached = heightTargets.get(cardView);
+                if (cached != null && cached.width == expandW) {
+                    Reflect.call(cardView, "setExpandCardHeight", (float) cached.height);
+                    // A native RemoteViews rebind can stamp its fallback height onto
+                    // the card. Restore our owned geometry in this same traversal;
+                    // that is not a content-driven resize animation.
+                    if (expanded && (heightAnimators.containsKey(cardView)
+                            || Math.abs(readCurrentHeight(cardView) - cached.height) >= 2f))
+                        restoreOwnedHeight(cardView, expandRoot);
+                    if (!expanded) setViewHeight(expandRoot, cached.height, false);
+                    return;
+                }
+            }
             if (!expanded
                     && measureKey.equals(panel.getTag(TAG_LAST_PANEL_CONTENT_SIG))
                     && panel.getTag(TAG_LAST_LAYOUT_SIG) != null) {
@@ -351,6 +373,7 @@ final class DiyNowBarLiveViews {
             int minH = resolveMinExpandHeight(cardView, dm.density);
             int targetH = Math.max(measuredH, minH);
             if (targetH <= 0) return;
+            heightTargets.put(cardView,new HeightTarget(expandW,targetH));
 
             String layoutSig = expandW + ":" + targetH;
             Object prevSig = panel.getTag(TAG_LAST_LAYOUT_SIG);
@@ -359,6 +382,7 @@ final class DiyNowBarLiveViews {
             if (layoutSig.equals(prevSig) && (!expanded || heightAnimators.containsKey(cardView)
                     || Math.abs(readCurrentHeight(cardView) - targetH) < 2f)) {
                 Reflect.call(cardView, "setExpandCardHeight", (float) targetH);
+                if (expanded && heightAnimators.containsKey(cardView)) restoreOwnedHeight(cardView,expandRoot);
                 return;
             }
             panel.setTag(TAG_LAST_LAYOUT_SIG, layoutSig);
@@ -488,6 +512,15 @@ final class DiyNowBarLiveViews {
         }
     }
 
+    private static void restoreOwnedHeight(View cardView, ViewGroup expandRoot) {
+        HeightTarget target = heightTargets.get(cardView);
+        if (target == null || !isCardCurrentlyExpanded(cardView)) return;
+        ValueAnimator running = heightAnimators.get(cardView);
+        float current = running != null && running.getAnimatedValue() instanceof Number value
+                ? value.floatValue() : target.height;
+        applyExpandedCardHeight(cardView,expandRoot,target.width,current,target.height);
+    }
+
     private static void setViewHeight(View view, int targetH, boolean bottomGravity) {
         ViewGroup.LayoutParams lp = view.getLayoutParams();
         if (lp == null) return;
@@ -606,6 +639,7 @@ final class DiyNowBarLiveViews {
     }
 
     static void clearLiveExpandedView(View cardView) {
+        heightTargets.remove(cardView);
         ValueAnimator prev = heightAnimators.remove(cardView);
         if (prev != null) prev.cancel();
         ViewGroup expandRoot = resolveExpandRoot(cardView);

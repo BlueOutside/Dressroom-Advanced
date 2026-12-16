@@ -778,6 +778,16 @@ final class DiyStudioUi {
         return wrap;
     }
 
+    /** Keep complete hex edits in the draft so the card's Save button needs no extra Apply tap. */
+    EditText colorInput(int currentColor, Consumer<Integer> onChange) {
+        return rawInput("#RRGGBB", DiyNowBarCard.formatHexColor(currentColor), 9, false,
+                android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+                value -> {
+                    int parsed = DiyNowBarCard.parseHexColor(value, 0);
+                    if (parsed != 0 && onChange != null) onChange.accept(parsed);
+                });
+    }
+
     EditText rawInput(
             String hint,
             String value,

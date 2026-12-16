@@ -1413,6 +1413,8 @@ final class ClockInlineSeconds {
         float lastPlanWinL;
         float lastPlanWinR;
         float lastPlanRootW;
+        float lastPlanClipL;
+        float lastPlanClipR;
         int lastPlanGravity;
         boolean lastPlanDateAbove;
         long autoCloseDeadlineUptimeMs;
@@ -2285,6 +2287,7 @@ final class ClockInlineSeconds {
                             : clock.getResources().getDisplayMetrics().widthPixels;
             int gravity = resolveClockHorizontalGravity();
             boolean dateAbove = resolveClockDateAbove();
+            RectF viewport = target.viewportInWindow();
             if (plan != null
                     && nearPx(hmStage.left, lastPlanHmL)
                     && nearPx(hmStage.top, lastPlanHmT)
@@ -2294,6 +2297,8 @@ final class ClockInlineSeconds {
                     && nearPx(hmWinLeft, lastPlanWinL)
                     && nearPx(hmWinRight, lastPlanWinR)
                     && nearPx(rootWidth, lastPlanRootW)
+                    && nearPx(viewport.left, lastPlanClipL)
+                    && nearPx(viewport.right, lastPlanClipR)
                     && gravity == lastPlanGravity
                     && dateAbove == lastPlanDateAbove) {
                 return false;
@@ -2379,6 +2384,15 @@ final class ClockInlineSeconds {
 
             float hmLocalW = Math.max(1f, hmStage.width());
             float parentScale = Math.max(0.1f, (hmWinRight - hmWinLeft) / hmLocalW);
+            RectF viewport = target.viewportInWindow();
+            // Ancestor clipping is relaxed for the reveal, but the native allocation
+            // still constrains the fit. Do not measure the transformed time group here.
+            float clipLeft = Float.NEGATIVE_INFINITY;
+            float clipRight = Float.POSITIVE_INFINITY;
+            if (Float.isFinite(viewport.left) && Float.isFinite(viewport.right) && viewport.width() > 0f) {
+                clipLeft = viewport.left;
+                clipRight = viewport.right;
+            }
 
             lastPlanHmL = hmStage.left;
             lastPlanHmT = hmStage.top;
@@ -2388,6 +2402,8 @@ final class ClockInlineSeconds {
             lastPlanWinL = hmWinLeft;
             lastPlanWinR = hmWinRight;
             lastPlanRootW = rootWidth;
+            lastPlanClipL = viewport.left;
+            lastPlanClipR = viewport.right;
             lastPlanGravity = gravity;
             lastPlanDateAbove = dateAbove;
 
@@ -2407,7 +2423,9 @@ final class ClockInlineSeconds {
                             edgeMarginPx,
                             gravity,
                             dateAbove,
-                            maxSlidePx);
+                            maxSlidePx,
+                            clipLeft,
+                            clipRight);
         }
 
         private static RectF unscaledBoundsInStage(View child, ViewGroup stage) {

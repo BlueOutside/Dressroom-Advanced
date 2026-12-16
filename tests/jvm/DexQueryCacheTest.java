@@ -14,6 +14,23 @@ public final class DexQueryCacheTest {
         return OneUi95ContractsTest.buildDex041Container("Lcom/example/SecZero;","firstMethod",anchor,
                 "Lcom/example/SecOne;","secondMethod","second_anchor");
     }
+    private static void put32(byte[] bytes,int offset,int value) {
+        for(int i=0;i<4;i++)bytes[offset+i]=(byte)(value >>> (i*8));
+    }
+    private static byte[] withCode(int... units) {
+        byte[] original=fixture("first_anchor");
+        int code=(original.length+3)&~3;
+        byte[] bytes=java.util.Arrays.copyOf(original,code+16+units.length*2);
+        put32(bytes,112,bytes.length);
+        put32(bytes,224+32,bytes.length-224);
+        put32(bytes,224+112,bytes.length);
+        bytes[214]=(byte)((code&127)|128);bytes[215]=(byte)(code>>>7);
+        put32(bytes,code+12,units.length);
+        for(int i=0;i<units.length;i++) {
+            bytes[code+16+i*2]=(byte)units[i];bytes[code+17+i*2]=(byte)(units[i]>>>8);
+        }
+        return bytes;
+    }
     @SuppressWarnings("unchecked")
     private static List<DexSignatures.Body> scoped(File source,String owner,Set<String> anchors) throws Exception {
         Class<?> target=Class.forName(DexSignatures.class.getName()+"$Target");
@@ -22,22 +39,81 @@ public final class DexQueryCacheTest {
         var read=DexSignatures.class.getDeclaredMethod("read",File.class,Set.class,target);read.setAccessible(true);
         return (List<DexSignatures.Body>)read.invoke(null,source,anchors,scope);
     }
+
+    private static List<DexSignatures.Body> callers(File source) throws Exception {
+        return DexSignatures.readCallers(source,"Lcom/example/SecZero;","firstMethod",List.of(),"V");
+    }
+
+    private static void verifyCallers(Path file) throws Exception {
+        for (byte[] bytes : List.of(
+                withCode(0x001a,0,0x106e,0,0,0x0071,0,0,0x0074,0,0,0x000e),
+                withCode(0x0300,1,6,0,0x006e,0,0,0x001a,1,0x000e))) {
+            Files.write(file,bytes);
+            var linear=callers(file.toFile());
+            DexSignatures.cached(()->{
+                check(callers(file.toFile()).equals(linear),
+                        "Indexed virtual/static/range calls and payload bytes match the original scanner");
+                check(DexSignatures.sessionStats().callerIndexes()==1,
+                        "Caller index is local to the section that references this target owner");
+                int bytesUsed=DexSignatures.sessionStats().indexBytes();
+                DexSignatures.read(file.toFile(),Set.of("first_anchor","second_anchor"));
+                check(DexSignatures.sessionStats().indexBytes()>=bytesUsed,
+                        "Anchor queries can reuse method coordinates built by caller discovery");
+                check(DexSignatures.readCallers(file.toFile(),"Lcom/example/SecZero;","firstMethod",List.of("I"),"V").isEmpty(),
+                        "Same method name with a different parameter list cannot match");
+                check(DexSignatures.readCallers(file.toFile(),"Lcom/example/SecZero;","firstMethod",List.of(),"I").isEmpty(),
+                        "Same method name with a different return descriptor cannot match");
+                check(callers(file.toFile()).equals(linear),"Alternating query kinds retain caller results");
+                return null;
+            });
+        }
+        int[] excessive=new int[262145*3+1];
+        for(int i=0;i<262145;i++)excessive[i*3]=0x106e;
+        excessive[excessive.length-1]=0x000e;
+        Files.write(file,withCode(excessive));
+        var fallback=callers(file.toFile());
+        DexSignatures.cached(()->{
+            check(callers(file.toFile()).equals(fallback),"Oversized caller index preserves the full-scan result");
+            check(DexSignatures.sessionStats().callerIndexes()==0,"Oversized caller index is discarded");
+            check(DexSignatures.sessionStats().indexBytes()==12,"Discarded caller operands consume no memory budget");
+            return null;
+        });
+        Files.write(file,withCode(0x106e,0,0,0x000e));
+        DexSignatures.cached(()->{
+            check(callers(file.toFile()).size()==1,"Caller before source replacement");
+            Files.write(file,withCode(0x000e));
+            Files.setLastModifiedTime(file,FileTime.fromMillis(System.currentTimeMillis()+6000));
+            check(callers(file.toFile()).isEmpty(),"Source replacement invalidates positive caller results");
+            check(DexSignatures.sessionStats().indexBytes()==12,"Replacing source releases old caller operands from the budget");
+            return null;
+        });
+        Files.write(file,withCode(0x106e,0));
+        DexSignatures.cached(()->{
+            try {callers(file.toFile());throw new AssertionError("Truncated invoke accepted");}
+            catch(java.io.IOException expected){checks++;}
+            return null;
+        });
+    }
     public static void main(String[] args) throws Exception {
         Path directory=Files.createTempDirectory("dex-query-contract");
         try {
             Path file=directory.resolve("source.dex");Files.write(file,fixture("first_anchor"));
+            verifyCallers(file);
+            Files.write(file,fixture("first_anchor"));
             check(DexSignatures.sessionStats()==null,"No process-wide session retained");
             DexSignatures.cached(()->{
                 var anchors=new java.util.HashSet<>(Set.of("first_anchor"));
                 var first=DexSignatures.read(file.toFile(),anchors);
                 check(first.size()==1,"DEX 041 first section");
                 check(DexSignatures.sessionStats().files()==1,"One source load");
+                check(DexSignatures.sessionStats().anchorIndexes()==2,"DEX 041 uses separate code indexes for shared string tables");
                 var again=DexSignatures.cached(()->DexSignatures.read(file.toFile(),Set.of("first_anchor")));
                 check(first==again,"Nested scope shares the immutable query result");
                 check(DexSignatures.sessionStats().queryScans()==1 && DexSignatures.sessionStats().queryHits()==1,"Repeated query performs no instruction scan");
                 anchors.clear();anchors.add("second_anchor");
                 check(DexSignatures.read(file.toFile(),anchors).get(0).owner().equals("Lcom/example/SecOne;"),"Caller mutation cannot corrupt the first query key");
                 check(DexSignatures.read(file.toFile(),Set.of("first_anchor"))==first,"Original key remains valid");
+                check(DexSignatures.sessionStats().anchorIndexes()==2,"DEX 041 sections share strings but retain separate method indexes");
                 check(scoped(file.toFile(),"Lcom/example/SecOne;",Set.of("first_anchor")).isEmpty(),"Different owner target cannot reuse unscoped result");
                 check(scoped(file.toFile(),"Lcom/example/SecZero;",Set.of("first_anchor")).size()==1,"Correct owner target remains independent");
                 try {first.clear();throw new AssertionError("Mutable shared result");}
@@ -48,6 +124,79 @@ public final class DexQueryCacheTest {
                 return null;
             });
             check(DexSignatures.sessionStats()==null,"Session released after completion");
+            for(byte[] bytes:List.of(
+                    withCode(0x001b,0,0,0x001a,1,0x001a,0,0x000e),
+                    withCode(0x0300,1,4,0,0x001a,0,0x001a,1,0x000e))) {
+                Files.write(file,bytes);
+                var both=Set.of("first_anchor","second_anchor");
+                var expected=DexSignatures.read(file.toFile(),both);
+                var singles=new java.util.HashMap<String,List<DexSignatures.Body>>();
+                for(String anchor:both)singles.put(anchor,DexSignatures.read(file.toFile(),Set.of(anchor)));
+                DexSignatures.cached(()->{
+                    check(DexSignatures.read(file.toFile(),both).equals(expected),"Indexed jumbo/duplicate strings and payload operands match linear scanner in order");
+                    for(String anchor:both)
+                        check(DexSignatures.read(file.toFile(),Set.of(anchor)).equals(singles.get(anchor)),
+                                "Different anchors reuse index without returning unrelated bodies");
+                    return null;
+                });
+            }
+            Files.write(file,fixture("first_anchor"));
+            Runnable[] next={null};
+            DexSignatures.cached(()->{
+                DexSignatures.read(file.toFile(),Set.of("first_anchor"));
+                next[0]=DexSignatures.cachedContinuation(()->{
+                    try {
+                        DexSignatures.read(file.toFile(),Set.of("first_anchor"));
+                        check(DexSignatures.sessionStats().files()==1 && DexSignatures.sessionStats().queryHits()==1,
+                                "Queued same-thread startup phase reuses decoded source and query");
+                    }catch(Exception e){throw new AssertionError(e);}
+                });
+                return null;
+            });
+            check(DexSignatures.sessionStats()==null,"Capture does not leave a thread-local session behind");
+            next[0].run();
+            check(DexSignatures.sessionStats()==null,"Continuation releases thread-local session");
+            Runnable[] changed={null};
+            DexSignatures.cached(()->{
+                DexSignatures.read(file.toFile(),Set.of("first_anchor"));
+                changed[0]=DexSignatures.cachedContinuation(()->{
+                    try {
+                        check(DexSignatures.read(file.toFile(),Set.of("queued_replacement")).size()==1,
+                                "Source identity is revalidated between queued startup phases");
+                        check(DexSignatures.sessionStats().files()==2,"Changed queued source is decoded afresh");
+                    }catch(Exception e){throw new AssertionError(e);}
+                });
+                return null;
+            });
+            Files.write(file,fixture("queued_replacement"));
+            Files.setLastModifiedTime(file,FileTime.fromMillis(System.currentTimeMillis()+1000));
+            changed[0].run();
+            Files.write(file,fixture("first_anchor"));
+            Runnable[] failed={null},otherThread={null};
+            DexSignatures.cached(()->{
+                DexSignatures.read(file.toFile(),Set.of("first_anchor"));
+                failed[0]=DexSignatures.cachedContinuation(()->{throw new IllegalStateException("queued failure");});
+                otherThread[0]=DexSignatures.cachedContinuation(()->check(DexSignatures.sessionStats().files()==0,
+                        "Cross-thread continuation never shares mutable DEX readers"));
+                return null;
+            });
+            try{failed[0].run();throw new AssertionError("Expected failure");}catch(IllegalStateException expected){checks++;}
+            check(DexSignatures.sessionStats()==null,"Failing continuation releases its snapshot");
+            var background=java.util.concurrent.Executors.newSingleThreadExecutor();
+            try{background.submit(otherThread[0]).get();}finally{background.shutdownNow();}
+            int[] excessive=new int[131073*2+1];
+            for(int i=0;i<131073;i++)excessive[i*2]=0x001a;
+            excessive[excessive.length-1]=0x000e;
+            Files.write(file,withCode(excessive));
+            var fallback=DexSignatures.read(file.toFile(),Set.of("first_anchor","second_anchor"));
+            DexSignatures.cached(()->{
+                check(DexSignatures.read(file.toFile(),Set.of("first_anchor","second_anchor")).equals(fallback),
+                        "Oversized reverse index falls back to full signature scanning");
+                check(DexSignatures.sessionStats().anchorIndexes()==1,"Only the bounded section retains an index");
+                check(DexSignatures.sessionStats().indexBytes()==20,"Abandoned partial indexes consume no session budget");
+                return null;
+            });
+            Files.write(file,fixture("first_anchor"));
             DexSignatures.cached(()->{
                 check(DexSignatures.read(file.toFile(),Set.of("replacement_anchor")).isEmpty(),"Initial negative result");
                 Files.write(file,fixture("replacement_anchor"));

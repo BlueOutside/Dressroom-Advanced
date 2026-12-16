@@ -1,5 +1,15 @@
 # One UI 9 bug findings
 
+## Inline seconds container fit, 2026-12-14
+
+The runtime fit stopped passing native container bounds after the full-height seconds
+change. A small clock could therefore retain scale 1 and shift into spare screen space.
+The session now uses the time-area allocation in window coordinates, excluding padding,
+and checks for container-only width changes. The measured viewport is independent of
+the temporary time-group transform, so opening seconds cannot recursively shrink it.
+Ancestor clipping relaxation and baseline restoration remain in place. This uses the
+shared layout path rather than provider-specific fields or new hooks.
+
 ## Extra Now Bar cards follow-up, 2026-11-21
 
 Compared the connected phone's AOD 8.9.67.3 with the extra rear layers. Now Brief creates a GenUI view through a shared controller, reparents that view, and disposes it on detach. Extra layers now use an ordinary ongoing-card background for Brief instead of creating another GenUI owner. The native front stack still creates the real Brief card and keeps its action handling. The rear shell's content stays hidden.

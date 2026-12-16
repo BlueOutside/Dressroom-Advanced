@@ -332,6 +332,13 @@ final class DexSignatures {
         return read(source, anchors, null);
     }
 
+    /** File-based counterpart for offline contract checks without loading Samsung classes. */
+    static List<Body> readCallers(
+            File source, String owner, String name, List<String> parameters, String result)
+            throws IOException {
+        return read(source, Set.of(), new Target(owner, name, List.copyOf(parameters), result, true));
+    }
+
     interface Work<T> {
         T run() throws Exception;
     }
@@ -380,12 +387,44 @@ final class DexSignatures {
         }
     }
 
+    /** Shares a startup snapshot with a queued continuation on the same thread.
+     * The holder is cleared before running, so retaining a completed callback
+     * cannot retain the APK. A cross-thread callback gets its own fresh session.
+     */
+    static Runnable cachedContinuation(Runnable work) {
+        Thread owner = Thread.currentThread();
+        var pending = new java.util.concurrent.atomic.AtomicReference<>(session.get());
+        return () -> {
+            Session captured = pending.getAndSet(null);
+            if (session.get() != null) {
+                work.run();
+            } else if (captured != null && Thread.currentThread() == owner) {
+                session.set(captured);
+                try {
+                    work.run();
+                } finally {
+                    session.remove();
+                }
+            } else {
+                cachedRun(work);
+            }
+        };
+    }
+
     private static final ThreadLocal<Session> session = new ThreadLocal<>();
 
-    record SessionStats(int files,int queryScans,int queryHits) {}
+    record SessionStats(int files,int queryScans,int queryHits,int anchorIndexes,int callerIndexes,int indexBytes) {}
     static SessionStats sessionStats() {
         Session active=session.get();
-        return active==null?null:new SessionStats(active.loads,active.scans,active.hits);
+        if (active == null) return null;
+        int indexes = 0, callers = 0;
+        for (Source source : active.sources.values())
+            for (Reader reader : source.readers) {
+                if (reader.stringUses != null) indexes++;
+                if (reader.callUses != null) callers++;
+            }
+        return new SessionStats(active.loads,active.scans,active.hits,indexes,callers,
+                16 * 1024 * 1024 - active.anchorBudget.remaining);
     }
 
     private record Query(Set<String> anchors,Target target) {
@@ -404,6 +443,8 @@ final class DexSignatures {
 
     private static final class Session {
         final Map<String,Source> sources=new HashMap<>();
+        // Shared by this installation only, including multidex/container sections.
+        final AnchorBudget anchorBudget = new AnchorBudget();
         int loads,scans,hits;
 
         Source source(File source) throws IOException {
@@ -411,12 +452,16 @@ final class DexSignatures {
             Source cached=sources.get(key);
             if(cached!=null && cached.matches(source))return cached;
             sources.remove(key);
+            if (cached != null) {
+                for (Reader reader : cached.readers) anchorBudget.remaining += reader.anchorBytes;
+            }
             long size=source.length(),modified=source.lastModified();
             List<Reader> loaded = new ArrayList<>();
             visitDex(source, bytes -> {
                 try {
                     for (Reader reader : Reader.readers(bytes)) {
                         reader.indexed = true;
+                        reader.anchorBudget = anchorBudget;
                         loaded.add(reader);
                     }
                 } catch (IndexOutOfBoundsException | IllegalArgumentException error) {
@@ -449,6 +494,10 @@ final class DexSignatures {
             }
             return result;
         }
+    }
+
+    private static final class AnchorBudget {
+        int remaining = 16 * 1024 * 1024;
     }
 
     private static List<Body> read(File source, Set<String> anchors, Target target)
@@ -641,6 +690,13 @@ final class DexSignatures {
         final int stringCount, strings, typeCount, types, protos, fields, methodCount, methods, classCount, classDefs;
         Map<Set<String>, Map<Integer, String>> anchorCache;
         boolean indexed;
+        private AnchorBudget anchorBudget;
+        private int anchorBytes;
+        private boolean anchorIndexAttempted;
+        private boolean callIndexAttempted;
+        private long[] stringUses;
+        private long[] callUses;
+        private int[] anchoredMethods;
         private int[] classDefByType;
         private byte stringsSortedState;
         private byte typesSortedState;
@@ -1233,6 +1289,11 @@ final class DexSignatures {
             List<Body> found = new ArrayList<>();
             boolean classAnchorOnly = target != null && target.name == null;
             if (ids.isEmpty() && (target == null || classAnchorOnly)) return found;
+            // Exact methods and owner-scoped queries already avoid unrelated classes.
+            if (indexed && target == null && ensureAnchorIndex()) {
+                scanIndexed(stringUses, ids.keySet(), ids, found, false);
+                return found;
+            }
             Set<Integer> callIds = null;
             int singleCallId = -1;
             if (target != null && target.callers) {
@@ -1266,6 +1327,10 @@ final class DexSignatures {
                     }
                 }
                 if (callIds.isEmpty()) return found;
+                if (indexed && ensureCallIndex()) {
+                    scanIndexed(callUses, callIds, ids, found, true);
+                    return found;
+                }
                 if (callIds.size() == 1) singleCallId = callIds.iterator().next();
             }
             int first = 0, count = classCount, base = classDefs;
@@ -1323,6 +1388,133 @@ final class DexSignatures {
                 }
             }
             return found;
+        }
+
+        private void scanIndexed(
+                long[] uses, Set<Integer> operandIds, Map<Integer, String> anchors,
+                List<Body> found, boolean unanchored) {
+            java.util.BitSet candidates = new java.util.BitSet();
+            for (int id : operandIds) {
+                long key = ((long) id) << 32;
+                int lo = 0, hi = uses.length;
+                while (lo < hi) {
+                    int mid = (lo + hi) >>> 1;
+                    if (uses[mid] < key) lo = mid + 1;
+                    else hi = mid;
+                }
+                for (int n = lo; n < uses.length && (uses[n] >>> 32) == id; n++)
+                    candidates.set((int) uses[n]);
+            }
+            int single = anchors.size() == 1 ? anchors.keySet().iterator().next() : -1;
+            // Ordinals retain class/direct/virtual order, and multiple calls in the
+            // same method still produce exactly one body, as in the linear scanner.
+            for (int ordinal = candidates.nextSetBit(0); ordinal >= 0;
+                    ordinal = candidates.nextSetBit(ordinal + 1)) {
+                int entry = ordinal * 3;
+                scan(anchoredMethods[entry], anchoredMethods[entry + 1], anchoredMethods[entry + 2],
+                        anchors, single, single >= 0 ? anchors.get(single) : null, found, unanchored);
+            }
+        }
+
+        private boolean ensureCallIndex() {
+            if (callIndexAttempted) return callUses != null;
+            callIndexAttempted = true;
+            // Reuse method coordinates from the anchor index. If that index was too
+            // large, retain the original caller scanner rather than adding memory.
+            if (!ensureAnchorIndex()) return false;
+            int limit = Math.min(262144, anchorBudget.remaining / Long.BYTES);
+            if (limit < 256) return false;
+            long[] uses = new long[Math.min(1024, limit)];
+            int count = 0;
+            for (int entry = 0; entry < anchoredMethods.length; entry += 3) {
+                int code = anchoredMethods[entry + 2];
+                int units = u32(code + 12), base = code + 16;
+                for (int pc = 0; pc < units; ) {
+                    int op = u16(base + pc * 2) & 255;
+                    int span = width(base, pc);
+                    if (span <= 0 || span > units - pc)
+                        throw new IllegalArgumentException("Invalid DEX instruction span");
+                    if (op >= 0x6e && op <= 0x72 || op >= 0x74 && op <= 0x78) {
+                        if (count == limit) return false;
+                        if (count == uses.length)
+                            uses = java.util.Arrays.copyOf(uses, Math.min(limit, uses.length * 2));
+                        int method = u16(base + pc * 2 + 2);
+                        uses[count++] = (((long) method) << 32) | (entry / 3);
+                    }
+                    pc += span;
+                }
+            }
+            long[] sorted = java.util.Arrays.copyOf(uses, count);
+            java.util.Arrays.sort(sorted);
+            callUses = sorted;
+            int bytes = count * Long.BYTES;
+            anchorBytes += bytes;
+            anchorBudget.remaining -= bytes;
+            return true;
+        }
+
+        /** Index instruction operands, never raw byte matches or rendered method bodies. */
+        private boolean ensureAnchorIndex() {
+            if (anchorIndexAttempted) return stringUses != null;
+            anchorIndexAttempted = true;
+            // A large/unusual DEX falls back to the original scanner. Keep both retained
+            // and temporary index allocations bounded even in a heavily split APK.
+            int methodLimit = Math.min(methodCount, 65536);
+            int methodBytes = methodLimit * 3 * Integer.BYTES;
+            int useLimit = Math.min(131072, (anchorBudget.remaining - methodBytes) / Long.BYTES);
+            if (methodCount > methodLimit || useLimit < 256) return false;
+            int[] entries = new int[methodLimit * 3];
+            long[] uses = new long[Math.min(1024, useLimit)];
+            int entryCount = 0, useCount = 0;
+            for (int i = 0; i < classCount; i++) {
+                int offset = u32(classDefs + i * 32 + 24);
+                if (offset == 0) continue;
+                int[] cursor = {offset};
+                int staticFields = leb(cursor), instanceFields = leb(cursor);
+                int direct = leb(cursor), virtual = leb(cursor);
+                for (int n = 0; n < staticFields + instanceFields; n++) {
+                    leb(cursor);
+                    leb(cursor);
+                }
+                for (int count : new int[] {direct, virtual}) {
+                    int method = 0;
+                    for (int n = 0; n < count; n++) {
+                        method += leb(cursor);
+                        int access = leb(cursor), code = leb(cursor);
+                        if (code == 0) continue;
+                        if (entryCount == methodLimit) return false;
+                        int entry = entryCount * 3;
+                        entries[entry] = method;
+                        entries[entry + 1] = access;
+                        entries[entry + 2] = code;
+                        int units = u32(code + 12), base = code + 16;
+                        for (int pc = 0; pc < units; ) {
+                            int op = u16(base + pc * 2) & 255;
+                            int span = width(base, pc);
+                            if (span <= 0 || span > units - pc)
+                                throw new IllegalArgumentException("Invalid DEX instruction span");
+                            if (op == 0x1a || op == 0x1b) {
+                                int id = op == 0x1a ? u16(base + pc * 2 + 2) : u32(base + pc * 2 + 2);
+                                if (id >= stringCount)
+                                    throw new IllegalArgumentException("Invalid DEX string operand");
+                                if (useCount == useLimit) return false;
+                                if (useCount == uses.length)
+                                    uses = java.util.Arrays.copyOf(uses, Math.min(useLimit, uses.length * 2));
+                                uses[useCount++] = (((long) id) << 32) | entryCount;
+                            }
+                            pc += span;
+                        }
+                        entryCount++;
+                    }
+                }
+            }
+            long[] sorted = java.util.Arrays.copyOf(uses, useCount);
+            java.util.Arrays.sort(sorted);
+            anchoredMethods = java.util.Arrays.copyOf(entries, entryCount * 3);
+            stringUses = sorted;
+            anchorBytes = useCount * Long.BYTES + anchoredMethods.length * Integer.BYTES;
+            anchorBudget.remaining -= anchorBytes;
+            return true;
         }
 
         void scan(

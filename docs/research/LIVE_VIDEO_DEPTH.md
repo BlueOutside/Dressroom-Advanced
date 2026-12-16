@@ -47,7 +47,7 @@ Its floating feature is `NPU,unifiedclipper,foundational_segmentation`. `dvs.inf
 - DEX inspection confirms the named engine/controller/session contracts in the available One UI 8.0, 8.5 and reference 9.0 SystemUI APKs. Live behavior on those older devices remains unverified.
 - Full-quality Samsung detection on a user-selected video, editor movement, save/reopen, lockscreen/AOD sync, widget clipping and player return are the pending device checks.
 
-Preview version suffixes deliberately skip automatic hooked-process reloads. The editor preview was installed and only Dressroom was closed; SystemUI and the wallpaper service were left running. Do not combine automatic post-install reloads with a second manual restart cycle.
+During this investigation, preview version suffixes skipped automatic hooked-process reloads. The editor preview was installed and only Dressroom was closed; SystemUI and the wallpaper service were left running. As of 2026-12-14, all replacement installs use the same root reload path, including previews. Do not combine automatic post-install reloads with a second manual restart cycle.
 
 ## Trim guard and cancellation follow-up
 

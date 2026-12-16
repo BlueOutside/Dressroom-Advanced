@@ -237,16 +237,6 @@ public final class ReleaseVersionTest {
         check(
                 relaunch.contains("elif kill -0 \"$pid\""),
                 "relaunchCommand must verify pid is still alive before SIGKILL escalation");
-        for (String version : new String[] {"3.0.0", "3.0.0-dev.1", "3.0.0-dev.11", "3.0.1-dev.998"}) {
-            check(UpdateProcessRelaunch.autoReloadAllowed(version),
-                    "Official release skips post-update reload: " + version);
-        }
-        for (String version : new String[] {null, "", "3.0.0-dev.0", "3.0.0-dev.01",
-                "3.0.0-dev", "3.0.0-development.1", "3.0.0-dev.11-preview", "3.0.1-media-wake-trace",
-                "3.0.1-code-cleanup-preview3", "3.0.0-rc.1", "3.0.0-dev.1+local"}) {
-            check(!UpdateProcessRelaunch.autoReloadAllowed(version),
-                    "Diagnostic/nonofficial build restarts scoped processes: " + version);
-        }
         check(UpdateProcessRelaunch.needsReload(1000, 2000, 0, false),
                 "External installation is ignored without an in-app flag");
         check(UpdateProcessRelaunch.needsReload(1000, 2000, 1000, true),
@@ -258,6 +248,10 @@ public final class ReleaseVersionTest {
         check(!UpdateProcessRelaunch.needsReload(0, 0, 0, true), "Unknown installation triggers reload");
         check(UpdateProcessRelaunch.needsReload(1000, 1500, 2000, false),
                 "A clock rollback suppresses an actual package replacement");
+        check(UpdateProcessRelaunch.needsReload(1000, 3000, 2000, false),
+                "A preview or same-version replacement still requires a reload");
+        check(!UpdateProcessRelaunch.needsReload(1000, 3000, 3000, false),
+                "Opening module settings repeats a completed preview reload");
     }
 
     public static void main(String[] args) {

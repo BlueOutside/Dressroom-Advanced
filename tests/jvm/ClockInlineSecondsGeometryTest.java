@@ -85,6 +85,15 @@ public final class ClockInlineSecondsGeometryTest {
         check(clippedLeft >= 96f - 1e-2f && clippedRight <= 984f + 1e-2f,
                 "combined clock fits the narrower native viewport");
 
+        ClockSecondsLayout.Plan smallContainer = ClockSecondsLayout.computePlan(
+                0f, 0f, 300f, 180f, 300f, 0f, 160f, 1f,
+                390f, 690f, 1080f, 40f, Gravity.CENTER_HORIZONTAL, false, 60f, 380f, 700f);
+        check(near(smallContainer.fitScale(), 320f / 460f, 1e-4f),
+                "small clock shrinks to its container even when the screen has spare room");
+        float smallLeft = 390f + smallContainer.shiftX();
+        check(smallLeft >= 380f - 1e-2f && smallLeft + 460f * smallContainer.fitScale() <= 700f + 1e-2f,
+                "small clock and seconds remain within the native allocation");
+
         // 5. Clock dragged closer to bezel than edgeMargin: zero jump at progress=0.
         ClockSecondsLayout.Plan nearBezel =
                 ClockSecondsLayout.computePlan(

@@ -99,6 +99,8 @@ public final class MediaClockHandoffProbe {
         Object thread = at.getMethod("systemMain").invoke(null);
         Context context = (Context) at.getMethod("getSystemContext").invoke(thread);
         FrameLayout root = new FrameLayout(context);
+        verifyStableVideoGeometry(context);
+        verifyStillDecodeIsolation();
         View host = new View(context);
         root.addView(host);
         host.setAlpha(.73f);
@@ -274,6 +276,75 @@ public final class MediaClockHandoffProbe {
         public int ink;
         public boolean cached;
         CachedInk(Context context) { super(context); }
+    }
+
+    private static void verifyStableVideoGeometry(Context context) throws Exception {
+        FrameLayout root = new FrameLayout(context);
+        root.layout(0,0,1080,2400);
+        LiveCoverController cover = new LiveCoverController(context, () -> {});
+        root.addView(cover.hostView(),new FrameLayout.LayoutParams(-1,-1));
+        var geometry = LiveCoverController.class.getDeclaredMethod("applyGeometry",
+                int.class,int.class,int.class,int.class,float.class);
+        geometry.setAccessible(true);
+        var textureField = LiveCoverController.class.getDeclaredField("textureView");
+        textureField.setAccessible(true);
+        var playerField = LiveCoverController.class.getDeclaredField("player");
+        playerField.setAccessible(true);
+        var texture = (android.view.TextureView) textureField.get(cover);
+        LiveCoverPlayer player = (LiveCoverPlayer) playerField.get(cover);
+        field(LiveCoverPlayer.class,"videoWidth").setInt(player,720);
+        field(LiveCoverPlayer.class,"videoHeight").setInt(player,1280);
+        android.graphics.Matrix transform = new android.graphics.Matrix();
+        for(int i=0;i<120;i++) {
+            int width=80+i*8, height=80+i*19;
+            geometry.invoke(cover,17,29,width,height,40f);
+            check(texture.getWidth()==1080 && texture.getHeight()==2400,
+                    "Animated viewport resized the TextureView surface");
+            player.onSurfaceTextureSizeChanged(null,1080,2400);
+            texture.getTransform(transform);
+            RectF pixels=new RectF(0,0,1080,2400);
+            transform.mapRect(pixels);
+            pixels.set(pixels.left*texture.getScaleX(),pixels.top*texture.getScaleY(),
+                    pixels.right*texture.getScaleX(),pixels.bottom*texture.getScaleY());
+            check(Math.abs(pixels.centerX()-width*.5f)<.1f && Math.abs(pixels.centerY()-height*.5f)<.1f,
+                    "Video center drifted during fixed-surface morph");
+            check(Math.abs(pixels.width()/pixels.height()-720f/1280f)<.001f,
+                    "Fixed-size video surface distorted the source proportions");
+            check(pixels.left<.1f && pixels.top<.1f && pixels.right>width-.1f && pixels.bottom>height-.1f,
+                    "Center crop left a gap inside the animated viewport");
+        }
+        root.removeView(cover.hostView());
+    }
+
+    private static void verifyStillDecodeIsolation() throws Exception {
+        var type = Class.forName(LiveCoverPlayer.class.getName()+"$Stills");
+        var decoder = (java.util.concurrent.ThreadPoolExecutor) field(type,"WORKER").get(null);
+        var entered = new java.util.concurrent.CountDownLatch(1);
+        var release = new java.util.concurrent.CountDownLatch(1);
+        decoder.execute(() -> {
+            entered.countDown();
+            try { release.await(); } catch(InterruptedException error) { Thread.currentThread().interrupt(); }
+        });
+        LiveCoverPlayer player = new LiveCoverPlayer(null);
+        try {
+            check(entered.await(3,java.util.concurrent.TimeUnit.SECONDS),"Still decoder did not start");
+            var asset = new AnimatedCoverProvider.AnimatedCoverAsset("probe","probe",
+                    new java.io.File("/data/local/tmp/not-a-real-cover.mp4"),"",720,1280,true,0L);
+            for(int i=0;i<20;i++)player.readOpeningFrame(asset, frame -> { if(frame!=null)frame.recycle(); });
+            check(decoder.getQueue().size()==1,"Superseded frame reads accumulated in the decoder queue");
+            var worker = LiveCoverPlayer.class.getDeclaredMethod("worker");
+            worker.setAccessible(true);
+            var codec = (android.os.Handler) worker.invoke(null);
+            var responsive = new java.util.concurrent.CountDownLatch(1);
+            codec.post(responsive::countDown);
+            check(responsive.await(2,java.util.concurrent.TimeUnit.SECONDS),
+                    "Blocked still extraction held up the codec-control thread");
+            player.resetMedia();
+            check(decoder.getQueue().isEmpty(),"Reset left a pending still extraction");
+        } finally {
+            player.resetMedia();
+            release.countDown();
+        }
     }
 
     public static void main(String[] args) {

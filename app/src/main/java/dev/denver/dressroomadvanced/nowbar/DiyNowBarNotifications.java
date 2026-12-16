@@ -21,6 +21,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Parcelable;
+import android.os.SystemClock;
 import android.os.UserHandle;
 import android.os.UserManager;
 import android.service.notification.NotificationListenerService;
@@ -35,12 +36,14 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.LinkedHashMap;
+import java.util.Set;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -61,7 +64,13 @@ final class DiyNowBarNotifications {
                         return t;
                     });
 
-    private static final Map<String, NotiItem> activeMap = new ConcurrentHashMap<>();
+    private static final NotificationCollection<NotiItem> collection = new NotificationCollection<>();
+    private static final Map<String, NotiItem> activeMap = collection.items;
+    private static volatile Map<String, Integer> systemRanks = Collections.emptyMap();
+    private static volatile Set<String> suspendedKeys = Collections.emptySet();
+    private static final AtomicBoolean seedPending = new AtomicBoolean();
+    private static final Object NOTIFY_LOCK = new Object();
+    private static long notifyAt = Long.MAX_VALUE;
     private record PrivacySnapshot(NotiItem source, NotiItem safe, long generation) {}
     private static volatile Map<String, PrivacySnapshot> privacySnapshots = Collections.emptyMap();
     private static volatile Object visibilityProvider;
@@ -112,6 +121,7 @@ final class DiyNowBarNotifications {
             new WeakReference<>(null);
     private static volatile boolean installed;
     private static volatile boolean seeded;
+    private static volatile long lastSeedAt;
     private static volatile boolean anyCardHidesLockscreenCards;
     private static volatile List<HideRule> hideRules = Collections.emptyList();
 
@@ -121,6 +131,7 @@ final class DiyNowBarNotifications {
 
     private static final Runnable notifyRunnable =
             () -> {
+                synchronized (NOTIFY_LOCK) { notifyAt = Long.MAX_VALUE; }
                 refreshPrivacySnapshot();
                 for (Runnable r : listeners) {
                     try {
@@ -157,12 +168,19 @@ final class DiyNowBarNotifications {
         final Icon icon;
         final PendingIntent intent;
         final boolean isReply;
+        final boolean authenticationRequired;
 
         NotiAction(String title, Icon icon, PendingIntent intent, boolean isReply) {
+            this(title, icon, intent, isReply, true);
+        }
+
+        NotiAction(String title, Icon icon, PendingIntent intent, boolean isReply,
+                boolean authenticationRequired) {
             this.title = title == null ? "" : title;
             this.icon = icon;
             this.intent = intent;
             this.isReply = isReply;
+            this.authenticationRequired = authenticationRequired;
         }
     }
 
@@ -362,11 +380,19 @@ final class DiyNowBarNotifications {
                                     this.progressMax,
                                     this.progressIndeterminate,
                                     this.hasProgress,
-                                    this.actions.size(),
+                                    actionSignature(this.actions),
                                     this.customRemoteViews != null,
                                     this.redacted,
                                     this.userId));
         }
+    }
+
+    private static int actionSignature(List<NotiAction> actions) {
+        int hash = 1;
+        for (NotiAction action : actions)
+            hash = 31 * hash + Objects.hash(action.title, action.intent, action.isReply,
+                    action.authenticationRequired);
+        return hash;
     }
 
     private DiyNowBarNotifications() {}
@@ -391,7 +417,7 @@ final class DiyNowBarNotifications {
                                         Object res = chain.proceed();
                                         if (chain.getThisObject()
                                                 instanceof NotificationListenerService nls) {
-                                            listenerRef = new WeakReference<>(nls);
+                                            captureListenerIfNeeded(nls);
                                             seedFromListenerAsync(nls);
                                         }
                                         return res;
@@ -417,6 +443,7 @@ final class DiyNowBarNotifications {
                                         if (chain.getArg(0) instanceof StatusBarNotification sbn) {
                                             handlePosted(chain.getThisObject(), sbn);
                                         }
+                                        updateRanking(chain.getArg(1));
                                         return res;
                                     })
                             ::unhook);
@@ -440,6 +467,7 @@ final class DiyNowBarNotifications {
                                                     instanceof StatusBarNotification sbn) {
                                                 handleRemoved(sbn.getKey());
                                             }
+                                            updateRanking(chain.getArg(1));
                                             return res;
                                         })
                                 ::unhook);
@@ -464,6 +492,7 @@ final class DiyNowBarNotifications {
                                                     instanceof StatusBarNotification sbn) {
                                                 handleRemoved(sbn.getKey());
                                             }
+                                            updateRanking(chain.getArg(1));
                                             return res;
                                         })
                                 ::unhook);
@@ -492,6 +521,7 @@ final class DiyNowBarNotifications {
                                                 captureListenerIfNeeded(nls);
                                             }
                                             if (chain.getArg(0) instanceof NotificationListenerService.RankingMap) {
+                                                updateRanking(chain.getArg(0));
                                                 scheduleNotify(0L);
                                             }
                                             return res;
@@ -633,6 +663,7 @@ final class DiyNowBarNotifications {
                             || Intent.ACTION_USER_PRESENT.equals(intent.getAction())) screenOff = false;
                     privacyEpoch.incrementAndGet();
                     scheduleNotify(0L);
+                    if (!screenOff) syncFromSystem();
                 }
             }, filter, Context.RECEIVER_NOT_EXPORTED);
             privacyReceiverRegistered = true;
@@ -940,63 +971,96 @@ final class DiyNowBarNotifications {
         if (nls == null) return;
         if (listenerRef.get() != nls) {
             listenerRef = new WeakReference<>(nls);
+            seeded = false;
+            updateRanking(nls.getCurrentRanking());
         }
-        if (!seeded) {
-            seedFromListenerAsync(nls);
+        if (!seeded) seedFromListenerAsync(nls);
+    }
+
+    static void syncFromSystem() {
+        seedFromListenerAsync(listenerRef.get());
+    }
+
+    private static void updateRanking(Object value) {
+        if (!(value instanceof NotificationListenerService.RankingMap ranking)) return;
+        Map<String, Integer> ranks = new LinkedHashMap<>();
+        Set<String> suspended = new java.util.HashSet<>();
+        NotificationListenerService.Ranking entry = new NotificationListenerService.Ranking();
+        String[] keys = ranking.getOrderedKeys();
+        if (keys == null) return;
+        for (int i = 0; i < keys.length; i++) {
+            ranks.put(keys[i], i);
+            if (ranking.getRanking(keys[i], entry) && entry.isSuspended()) suspended.add(keys[i]);
         }
+        systemRanks = Map.copyOf(ranks);
+        suspendedKeys = Set.copyOf(suspended);
     }
 
     private static void seedFromListenerAsync(NotificationListenerService nls) {
-        if (nls == null) return;
+        if (nls == null || seeded && SystemClock.uptimeMillis() - lastSeedAt < 1000L
+                || !seedPending.compareAndSet(false, true)) return;
+        lastSeedAt = SystemClock.uptimeMillis();
         Context hostCtx = resolveHostContext(nls);
-        NOTI_IO.execute(
-                () -> {
-                    try {
-                        StatusBarNotification[] list = nls.getActiveNotifications();
-                        if (list == null) return;
+        NOTI_IO.execute(() -> {
+            NotificationCollection.Read read = collection.beginRead();
+            try {
+                StatusBarNotification[] list = nls.getActiveNotifications();
+                if (list == null) {
+                    collection.endRead(read);
+                    seedPending.set(false);
+                    return; // A failed read is not an empty collection.
+                }
+                Context buildCtx = hostCtx != null ? hostCtx : resolveHostContext(nls);
+                Map<String, NotiItem> snapshot = new LinkedHashMap<>();
+                for (StatusBarNotification sbn : list) {
+                    if (sbn == null || sbn.getKey() == null) continue;
+                    NotiItem item = buildItemSafely(buildCtx, sbn);
+                    if (item != null) snapshot.put(sbn.getKey(), item);
+                }
+                MAIN.post(() -> {
+                    if (listenerRef.get() == nls) {
+                        collection.reconcile(read, snapshot, null);
                         seeded = true;
-                        Context buildCtx = hostCtx != null ? hostCtx : resolveHostContext(nls);
-                        for (StatusBarNotification sbn : list) {
-                            if (sbn == null) continue;
-                            NotiItem item = buildItem(buildCtx, sbn);
-                            String key = sbn.getKey();
-                            if (key == null) continue;
-                            if (item == null) activeMap.remove(key);
-                            else activeMap.put(key, item);
-                        }
-                        scheduleNotify(120L);
-                    } catch (Throwable ignored) {
-                    }
+                        scheduleNotify(0L);
+                    } else collection.endRead(read);
+                    seedPending.set(false);
+                    if (listenerRef.get() != nls) syncFromSystem();
                 });
+            } catch (RuntimeException | LinkageError ignored) {
+                collection.endRead(read);
+                seedPending.set(false);
+            }
+        });
     }
 
     private static void handlePosted(Object listenerObj, StatusBarNotification sbn) {
         if (sbn == null || sbn.getKey() == null) return;
-        NotiItem item = buildItem(resolveHostContext(listenerObj), sbn);
-        if (item == null) {
-            if (activeMap.remove(sbn.getKey()) != null) {
-                scheduleNotify(80L);
-            }
-            return;
-        }
-        activeMap.put(sbn.getKey(), item);
-        scheduleNotify(180L);
+        NotiItem item = buildItemSafely(resolveHostContext(listenerObj), sbn);
+        collection.put(sbn.getKey(), item);
+        scheduleNotify(80L);
     }
 
     private static void handleRemoved(String key) {
         if (key == null || key.isEmpty()) return;
-        if (activeMap.remove(key) != null) {
-            scheduleNotify(80L);
-        }
+        // Record removals even before the initial Binder snapshot finishes.
+        collection.put(key, null);
+        scheduleNotify(0L);
     }
 
     private static void scheduleNotify(long delayMs) {
-        MAIN.removeCallbacks(notifyRunnable);
-        MAIN.postDelayed(notifyRunnable, delayMs);
+        // Throttle bursts to the earliest pending deadline. A busy download must
+        // never push every other notification's update further into the future.
+        long due = SystemClock.uptimeMillis() + Math.max(0L, delayMs);
+        synchronized (NOTIFY_LOCK) {
+            if (due >= notifyAt) return;
+            notifyAt = due;
+            MAIN.removeCallbacks(notifyRunnable);
+            MAIN.postAtTime(notifyRunnable, due);
+        }
     }
 
     static void addListener(Runnable r) {
-        if (r != null) listeners.addIfAbsent(r);
+        if (r != null && listeners.addIfAbsent(r)) syncFromSystem();
     }
 
     static void removeListener(Runnable r) {
@@ -1066,6 +1130,18 @@ final class DiyNowBarNotifications {
             }
         }
         return false;
+    }
+
+    private static NotiItem buildItemSafely(Context ctx, StatusBarNotification sbn) {
+        try {
+            return buildItem(ctx, sbn);
+        } catch (RuntimeException | LinkageError ignored) {
+            // Extras belong to the posting application. An unreadable payload must not
+            // escape our listener hook into SystemUI or stop the remaining seed entries.
+            // Do not log its exception: app-supplied messages can contain private text.
+            DressroomModule.note("Notification payload unavailable", null);
+            return null;
+        }
     }
 
     private static NotiItem buildItem(Context ctx, StatusBarNotification sbn) {
@@ -1204,7 +1280,8 @@ final class DiyNowBarNotifications {
                 if (act.actionIntent == null && !isReply) continue;
                 actions.add(
                         new NotiAction(
-                                actTitle, act.getIcon(), act.actionIntent, isReply));
+                                actTitle, act.getIcon(), act.actionIntent, isReply,
+                                act.isAuthenticationRequired()));
             }
         }
 
@@ -1347,8 +1424,9 @@ final class DiyNowBarNotifications {
     static List<NotiItem> queryForCard(
             int filterMode, List<String> packages, boolean includeOngoing, int maxItems) {
         List<NotiItem> matching = new ArrayList<>();
+        Set<String> suspended = suspendedKeys;
         for (NotiItem item : activeMap.values()) {
-            if (item == null) continue;
+            if (item == null || suspended.contains(item.key)) continue;
             if (DiyNowBarCard.matchesNotificationFilter(
                     item.packageName,
                     item.ongoing,
@@ -1361,17 +1439,22 @@ final class DiyNowBarNotifications {
                 if (safe != null) matching.add(safe);
             }
         }
-        matching.sort(
-                (a, b) ->
-                        DiyNowBarCard.compareNotifications(
-                                a.hasProgress,
-                                a.usesChronometer,
-                                a.ongoing,
-                                a.postTime,
-                                b.hasProgress,
-                                b.usesChronometer,
-                                b.ongoing,
-                                b.postTime));
+        Map<String, Integer> ranks = systemRanks;
+        Map<String, Long> arrivalOrder = collection.orderSnapshot();
+        matching.sort((a, b) -> {
+            int tierA = DiyNowBarCard.notificationPriorityTier(a.hasProgress, a.usesChronometer, a.ongoing);
+            int tierB = DiyNowBarCard.notificationPriorityTier(b.hasProgress, b.usesChronometer, b.ongoing);
+            int order = Integer.compare(tierA, tierB);
+            if (order != 0) return order;
+            // Live updates keep their slot until removal, regardless of repost time
+            // or ranking changes caused by another download's progress.
+            if (tierA == 0) order = Long.compare(arrivalOrder.getOrDefault(a.key, Long.MAX_VALUE),
+                    arrivalOrder.getOrDefault(b.key, Long.MAX_VALUE));
+            else order = Integer.compare(ranks.getOrDefault(a.key, Integer.MAX_VALUE),
+                    ranks.getOrDefault(b.key, Integer.MAX_VALUE));
+            if (order == 0) order = Long.compare(b.postTime, a.postTime);
+            return order != 0 ? order : a.key.compareTo(b.key);
+        });
         int cap = Math.max(1, maxItems);
         if (matching.size() > cap) {
             return new ArrayList<>(matching.subList(0, cap));
@@ -1517,16 +1600,23 @@ final class DiyNowBarNotifications {
     }
 
     static void dismiss(String key) {
-        if (key == null || key.isEmpty()) return;
-        activeMap.remove(key);
-        scheduleNotify(16L);
+        dismiss(key, accepted -> {});
+    }
+
+    static void dismiss(String key, Consumer<Boolean> accepted) {
+        if (key == null || key.isEmpty()) { accepted.accept(false); return; }
         NotificationListenerService nls = listenerRef.get();
-        if (nls == null) return;
+        if (nls == null) { accepted.accept(false); return; }
         NOTI_IO.execute(
                 () -> {
                     try {
                         nls.cancelNotification(key);
-                    } catch (Throwable ignored) {
+                        // Keep the collection authoritative. The panel hides its
+                        // outgoing row until the removal callback or reconciliation.
+                        MAIN.post(() -> accepted.accept(true));
+                        reconcileDismissed(nls,List.of(key));
+                    } catch (RuntimeException error) {
+                        MAIN.post(() -> accepted.accept(false));
                     }
                 });
     }
@@ -1534,61 +1624,115 @@ final class DiyNowBarNotifications {
     static void dismissAll(List<String> keys) {
         if (keys == null || keys.isEmpty()) return;
         List<String> snapshot = new ArrayList<>(keys);
-        for (String k : snapshot) {
-            if (k != null) activeMap.remove(k);
-        }
-        scheduleNotify(16L);
         NotificationListenerService nls = listenerRef.get();
         if (nls == null) return;
         NOTI_IO.execute(
                 () -> {
+                    List<String> accepted = new ArrayList<>();
                     for (String k : snapshot) {
                         if (k == null || k.isEmpty()) continue;
                         try {
                             nls.cancelNotification(k);
-                        } catch (Throwable ignored) {
+                            accepted.add(k);
+                        } catch (RuntimeException ignored) {
                         }
                     }
+                    if (!accepted.isEmpty()) reconcileDismissed(nls,accepted);
                 });
     }
 
+    private static void reconcileDismissed(NotificationListenerService nls, List<String> keys) {
+        Set<String> requested = Set.copyOf(keys);
+        MAIN.postDelayed(() -> NOTI_IO.execute(() -> {
+            NotificationCollection.Read read = collection.beginRead();
+            try {
+                StatusBarNotification[] active = nls.getActiveNotifications(requested.toArray(new String[0]));
+                if (active == null) { collection.endRead(read); return; }
+                Map<String, NotiItem> stillActive = new LinkedHashMap<>();
+                for (StatusBarNotification sbn : active) if (sbn != null && requested.contains(sbn.getKey())) {
+                    NotiItem item = buildItemSafely(resolveHostContext(nls), sbn);
+                    if (item != null) stillActive.put(sbn.getKey(), item);
+                }
+                MAIN.post(() -> {
+                    if (listenerRef.get() == nls) {
+                        collection.reconcile(read, stillActive, requested);
+                        scheduleNotify(0L);
+                    } else collection.endRead(read);
+                });
+            } catch (RuntimeException | LinkageError ignored) {
+                collection.endRead(read);
+            }
+        }), 600L);
+    }
+
+    static void fireDismissCapability(Context ctx, PendingIntent pi, Consumer<Boolean> accepted) {
+        // These capabilities come only from the verified SystemUI snapshot channel.
+        if (pi == null || !pi.isBroadcast() || !"com.android.systemui".equals(pi.getCreatorPackage())) {
+            accepted.accept(false);
+            return;
+        }
+        accepted.accept(sendPendingIntentDirect(ctx,pi));
+    }
+
     static void firePendingIntent(Context ctx, PendingIntent pi, boolean ignoreBouncer) {
-        if (ctx == null || pi == null) return;
+        firePendingIntent(ctx, pi, ignoreBouncer, accepted -> {});
+    }
+
+    static void fireNotificationAction(Context ctx, NotiAction action, PendingIntent target,
+            Consumer<Boolean> accepted) {
+        if (ctx == null || target == null || action == null) { accepted.accept(false); return; }
+        // Match SystemUI's action policy: authentication-required actions and
+        // activity launches still use keyguard. A visible, permitted broadcast
+        // action such as Mark as read does not need an unlock round trip.
+        if (action.authenticationRequired || target.isActivity()) {
+            firePendingIntent(ctx, target, false, accepted);
+        } else {
+            accepted.accept(sendPendingIntentDirect(ctx, target));
+        }
+    }
+
+    private static void firePendingIntent(Context ctx, PendingIntent pi, boolean ignoreBouncer,
+            Consumer<Boolean> accepted) {
+        if (ctx == null || pi == null) { accepted.accept(false); return; }
         try {
             KeyguardManager km = ctx.getSystemService(KeyguardManager.class);
-            if (km == null) return;
+            if (km == null) { accepted.accept(false); return; }
             if (km.isDeviceLocked()) {
                 if (ctx instanceof android.app.Activity act) {
                     km.requestDismissKeyguard(act, new KeyguardManager.KeyguardDismissCallback() {
                         @Override
                         public void onDismissSucceeded() {
-                            if (Boolean.FALSE.equals(deviceLocked(ctx))) sendPendingIntentDirect(ctx, pi);
+                            accepted.accept(Boolean.FALSE.equals(deviceLocked(ctx))
+                                    && sendPendingIntentDirect(ctx, pi));
                         }
+                        @Override public void onDismissCancelled() { accepted.accept(false); }
+                        @Override public void onDismissError() { accepted.accept(false); }
                     });
                 } else {
                     android.content.Intent fill = new android.content.Intent();
                     fill.putExtra("dismissIfInsecure", true);
                     Reflect.call(km, "semSetPendingIntentAfterUnlock", pi, fill);
+                    // This only queues a request. Do not claim that it was delivered.
+                    accepted.accept(false);
                 }
                 return;
             }
-            sendPendingIntentDirect(ctx, pi);
+            accepted.accept(sendPendingIntentDirect(ctx, pi));
         } catch (Throwable ignored) {
             // Authentication failures must never fall back to an immediate send.
+            accepted.accept(false);
         }
     }
 
-    private static void sendPendingIntentDirect(Context ctx, PendingIntent pi) {
+    private static boolean sendPendingIntentDirect(Context ctx, PendingIntent pi) {
         try {
             ActivityOptions opts = ActivityOptions.makeBasic();
             opts.setPendingIntentBackgroundActivityStartMode(
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOW_ALWAYS);
             pi.send(ctx, 0, null, null, null, null, opts.toBundle());
+            return true;
         } catch (Throwable error) {
-            try {
-                pi.send();
-            } catch (Throwable ignored) {
-            }
+            return false;
         }
     }
 
@@ -1638,15 +1782,18 @@ final class DiyNowBarNotifications {
                 ArrayList<String> titles = new ArrayList<>(actCap);
                 ArrayList<PendingIntent> intents = new ArrayList<>(actCap);
                 boolean[] reply = new boolean[actCap];
+                boolean[] authentication = new boolean[actCap];
                 for (int a = 0; a < actCap; a++) {
                     NotiAction act = item.actions.get(a);
                     titles.add(act.title);
                     intents.add(act.intent);
                     reply[a] = act.isReply;
+                    authentication[a] = act.authenticationRequired;
                 }
                 b.putStringArrayList("at", titles);
                 b.putParcelableArrayList("ap", intents);
                 b.putBooleanArray("ar", reply);
+                b.putBooleanArray("aa", authentication);
             }
             if (!item.messageLines.isEmpty()) {
                 b.putStringArrayList("ml", new ArrayList<>(item.messageLines));
@@ -1689,6 +1836,7 @@ final class DiyNowBarNotifications {
             ArrayList<PendingIntent> intents =
                     b.getParcelableArrayList("ap", PendingIntent.class);
             boolean[] replies = b.getBooleanArray("ar");
+            boolean[] authentication = b.getBooleanArray("aa");
             List<NotiAction> actions = Collections.emptyList();
             if (titles != null && !titles.isEmpty()) {
                 List<NotiAction> parsed = new ArrayList<>(titles.size());
@@ -1696,7 +1844,8 @@ final class DiyNowBarNotifications {
                     PendingIntent ai =
                             intents != null && i < intents.size() ? intents.get(i) : null;
                     boolean rep = replies != null && i < replies.length && replies[i];
-                    parsed.add(new NotiAction(titles.get(i), null, ai, rep));
+                    boolean auth = authentication == null || i >= authentication.length || authentication[i];
+                    parsed.add(new NotiAction(titles.get(i), null, ai, rep, auth));
                 }
                 actions = parsed;
             }

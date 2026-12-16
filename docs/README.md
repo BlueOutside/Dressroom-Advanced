@@ -23,6 +23,7 @@
 
 ## One UI 9 Deep Dives & Aliases
 
+- [Cold startup and feature gates](research/AOD_STARTUP_AND_FEATURE_GATES.md): native/module startup costs, smali-verified AI/CSC conditions and semantic aliases.
 - [One UI 9 clock deep dive](research/ONE_UI_CLOCK_DEEP_DIVE.md): end-to-end Samsung lockscreen clock pipeline.
 - [Clock ownership map](research/CLOCK_OWNERSHIP_MAP.md): native/module property writers, host and editor event routes, and cross-version evidence.
 - [Clock animation engines](research/CLOCK_ANIMATION_ENGINES.md): timing, cancellation/finalization, editor physics and 9.5 engine changes.
@@ -43,6 +44,7 @@
 - [Native Now Bar cards](compatibility/NATIVE_NOW_BAR_CARDS.md): typed Battery payloads, native manager discovery and cross-version validation.
 - [Lyrics playback and motion](research/LYRICS_PLAYBACK_AND_MOTION.md): Apple Music reference inspection, audio/scroll separation, seek acknowledgement and shared renderer validation.
 - [Compact media artwork](research/NOW_BAR_COMPACT_ARTWORK.md): high-resolution thumbnail ownership, live-frame handoff and foreground collapse clipping.
+- [Live-cover transitions](research/MEDIA_LIVE_TRANSITIONS_2026-12-14.md): stable video surfaces, separate still decoding and pre-palette AOD clock correction.
 
 - **Clock & blur**: [Clock layer handoffs](research/CLOCK_LAYER_HANDOFFS.md), [Clock pipeline audit](research/CLOCK_PIPELINE_AUDIT.md), [Clock rendering](research/CLOCK_RENDERING.md), [AOD render pipeline](research/AOD_RENDER_PIPELINE.md), [Unlock blur](research/UNLOCK_BLUR.md), [Forced blur experiment](research/FORCED_BLUR_EXPERIMENT.md), [UI polish notes](research/UI_POLISH.md).
 - **Widgets**: [AOD widget pipeline](research/AOD_WIDGET_PIPELINE.md), [Widget customization audit](research/WIDGET_CUSTOMIZATION_AUDIT.md), [Widget native features](research/WIDGET_NATIVE_FEATURES.md), [Widget outline audit](research/WIDGET_OUTLINE_AUDIT.md).

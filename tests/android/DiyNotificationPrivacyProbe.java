@@ -86,6 +86,47 @@ public final class DiyNotificationPrivacyProbe {
         refresh.setAccessible(true); refresh.invoke(null);
     }
 
+    private static final class BrokenNotificationText implements CharSequence {
+        final boolean missingApi;
+        int reads;
+        BrokenNotificationText(boolean missingApi) { this.missingApi = missingApi; }
+        public int length() { return 1; }
+        public char charAt(int index) { return 'x'; }
+        public CharSequence subSequence(int start, int end) { return this; }
+        @Override public String toString() {
+            reads++;
+            if (missingApi) throw new NoSuchMethodError("Fixture notification payload API unavailable");
+            throw new IllegalStateException("Fixture notification payload unreadable");
+        }
+    }
+
+    private static void malformedPayloadChecks(Context context, StatusBarNotification sbn,
+            DiyNowBarNotifications.NotiItem raw, Map<String, DiyNowBarNotifications.NotiItem> active)
+            throws Exception {
+        var posted = DiyNowBarNotifications.class.getDeclaredMethod("handlePosted", Object.class, StatusBarNotification.class);
+        posted.setAccessible(true);
+        var safeBuild = DiyNowBarNotifications.class.getDeclaredMethod("buildItemSafely", Context.class, StatusBarNotification.class);
+        safeBuild.setAccessible(true);
+        Bundle extras = sbn.getNotification().extras;
+        CharSequence previousTitle = extras.getCharSequence(Notification.EXTRA_TITLE);
+        try {
+            for (boolean missingApi : new boolean[] {false, true}) {
+                BrokenNotificationText broken = new BrokenNotificationText(missingApi);
+                extras.putCharSequence(Notification.EXTRA_TITLE, broken);
+                active.put(raw.key, raw);
+                posted.invoke(null, null, sbn);
+                check(broken.reads > 0, "Malformed native Bundle reaches actual notification text extraction");
+                check(!active.containsKey(raw.key), "Unreadable live update cannot retain stale private notification content");
+                check(safeBuild.invoke(null, context, sbn) == null, "Unreadable seed entry returns null without aborting listener processing");
+            }
+        } finally {
+            extras.putCharSequence(Notification.EXTRA_TITLE, previousTitle);
+        }
+        posted.invoke(null, null, sbn);
+        check(active.get(raw.key) != null && active.get(raw.key).title.contains("PRIVATE_FIXTURE"),
+                "A valid post still populates the hub after malformed payloads");
+    }
+
     private static final class WorkerResult {
         List<DiyNowBarNotifications.NotiItem> items;
         List<Bundle> bundles;
@@ -179,6 +220,32 @@ public final class DiyNotificationPrivacyProbe {
         check(!item.hasProgress && item.progress == 0 && item.progressMax == 0 && !item.usesChronometer && item.whenMs == 0, "Private live metadata removed");
         check(!item.appLabel.contains("PRIVATE_FIXTURE"), "App-supplied label removed");
     }
+
+    private static void actionDispatchChecks(Context context, PendingIntent pi) {
+        int[] keyguardReads = {0};
+        Context guarded = new android.content.ContextWrapper(context) {
+            @Override public Object getSystemService(String name) {
+                if (Context.KEYGUARD_SERVICE.equals(name)) { keyguardReads[0]++; return null; }
+                return super.getSystemService(name);
+            }
+        };
+        Boolean[] accepted = {null};
+        var ordinary = new DiyNowBarNotifications.NotiAction("Mark as read",null,pi,false,false);
+        DiyNowBarNotifications.fireNotificationAction(guarded,ordinary,pi,value -> accepted[0]=value);
+        check(Boolean.TRUE.equals(accepted[0]) && keyguardReads[0]==0,
+                "Permitted broadcast action incorrectly depended on keyguard dismissal");
+        var protectedAction = new DiyNowBarNotifications.NotiAction("Protected",null,pi,false,true);
+        DiyNowBarNotifications.fireNotificationAction(guarded,protectedAction,pi,value -> accepted[0]=value);
+        check(Boolean.FALSE.equals(accepted[0]) && keyguardReads[0]>0,
+                "Authentication-required action bypassed unavailable keyguard");
+        PendingIntent cancelled = PendingIntent.getBroadcast(context,Process.myPid()+1,
+                new Intent("probe.CANCELLED_ACTION").setPackage(context.getPackageName()),PendingIntent.FLAG_IMMUTABLE);
+        cancelled.cancel();
+        DiyNowBarNotifications.fireNotificationAction(guarded,ordinary,cancelled,value -> accepted[0]=value);
+        check(Boolean.FALSE.equals(accepted[0]),"Cancelled action was reported as delivered");
+        DiyNowBarNotifications.fireDismissCapability(context,pi,value -> accepted[0]=value);
+        check(Boolean.FALSE.equals(accepted[0]),"Unprivileged PendingIntent gained a SystemUI dismissal capability");
+    }
     @SuppressWarnings("unchecked")
     static void run(Context context, AndroidProbeActivity.Scene scene) throws Exception {
         checks = 0;
@@ -218,6 +285,16 @@ public final class DiyNotificationPrivacyProbe {
             var raw = (DiyNowBarNotifications.NotiItem) build.invoke(null, context, sbn);
             check(raw != null && raw.title.contains("PRIVATE_FIXTURE") && !raw.messageLines.isEmpty(), "Native private conversation built");
             check(raw.contentIntent == pi && !raw.actions.isEmpty() && raw.pictureIcon != null && raw.hasProgress && raw.customRemoteViews != null, "Native fixture exercises all payload paths");
+            check(!raw.actions.get(0).authenticationRequired,"Native action's unlocked execution policy was lost");
+            Notification.Action original = n.actions[0];
+            n.actions[0] = new Notification.Action.Builder(Icon.createWithBitmap(picture),"PRIVATE_FIXTURE action",pi)
+                    .setAuthenticationRequired(true).build();
+            var protectedActionItem = (DiyNowBarNotifications.NotiItem) build.invoke(null,context,sbn);
+            check(protectedActionItem.actions.get(0).authenticationRequired && !protectedActionItem.contentHash.equals(raw.contentHash),
+                    "Authentication policy change did not invalidate the notification content signature");
+            n.actions[0] = original;
+            actionDispatchChecks(context,pi);
+            malformedPayloadChecks(context, sbn, raw, active);
             Provider provider = new Provider(); provider.lockscreenUserManager.mCurrentUserId = sbn.getUserId();
             Entry entry = new Entry(); entry.mSbn = sbn;
             StatusBarNotification allowedSbn = new StatusBarNotification(context.getPackageName(), context.getPackageName(),
@@ -255,6 +332,11 @@ public final class DiyNotificationPrivacyProbe {
             Bundle old = new Bundle(snapshot); old.remove("pv"); Bundle unknown = new Bundle(snapshot); unknown.putInt("pv", 99);
             check(DiyNowBarNotifications.fromSnapshotBundles(List.of(old, unknown), dismiss).isEmpty(), "Versionless and stale protocol bundles rejected");
             var allowedSnapshot = DiyNowBarNotifications.toSnapshotBundles(List.of(allowedRaw), Map.of());
+            check(!DiyNowBarNotifications.fromFreshSnapshotBundles(allowedSnapshot,dismiss).get(0)
+                    .actions.get(0).authenticationRequired,"Snapshot lost action authentication policy");
+            Bundle legacyActions = new Bundle(allowedSnapshot.get(0)); legacyActions.remove("aa");
+            check(DiyNowBarNotifications.fromFreshSnapshotBundles(List.of(legacyActions),dismiss).get(0)
+                    .actions.get(0).authenticationRequired,"Legacy snapshot without action policy failed to require authentication");
             check(allowedSnapshot.size() == 1 && !allowedSnapshot.get(0).getBoolean("rd")
                     && allowedSnapshot.get(0).getString("ti", "").contains("PRIVATE_FIXTURE"), "IPC preserves native-authorized text");
             check(allowedSnapshot.get(0).getParcelable("si", Icon.class) != null,
