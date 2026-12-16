@@ -69,7 +69,14 @@ final class OneUi9MediaAutoExpandBinding {
                 resolveNativeExpansionTransition(
                         viewModel, stack, setExpandedCardState, mediaCallback);
 
-        Class<?> stateViewModel = Class.forName(STATE_VIEW_MODEL_CLASS, false, loader);
+        Class<?> stateViewModel;
+        try {
+            stateViewModel = Class.forName(STATE_VIEW_MODEL_CLASS, false, loader);
+        } catch (ClassNotFoundException obfuscated) {
+            // One UI 9.5 hides MediaExpandStateViewModel behind obfuscation; fall back to
+            // the signature-based resolver RuntimeClockHooks already uses for that class.
+            stateViewModel = OneUi95MediaCollapse.viewModel(loader);
+        }
         Method wakeStarted = resolveWakeCallback(stateViewModel);
         return new Contract(
                 cardAttached,

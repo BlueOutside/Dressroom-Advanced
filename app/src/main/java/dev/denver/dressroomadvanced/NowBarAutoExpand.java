@@ -152,6 +152,9 @@ final class NowBarAutoExpand {
                                 .setId("dressroom-advanced.nowbar-auto-expand-wake")
                                 .intercept(
                                         chain -> {
+                                            // Timestamp the wake before proceeding so collapses
+                                            // caused by the PIN/fingerprint screen are recognised.
+                                            state.onWake();
                                             Object result = chain.proceed();
                                             Main.HANDLER.postDelayed(
                                                     state::expandAttachedCards, 250L);
@@ -203,14 +206,15 @@ final class NowBarAutoExpand {
         private final WeakHashMap<View, Boolean> observedCards = new WeakHashMap<>();
         private WeakReference<Context> lastContext = new WeakReference<>(null);
         private boolean trackingMedia;
-        private boolean manualCollapse;
+        private final CollapseGuard guard = new CollapseGuard();
         private boolean applyingAutomaticTransition;
         private boolean screenOffReceiverRegistered;
+        private final AtomicBoolean wakeTransitionReported = new AtomicBoolean();
         private final android.content.BroadcastReceiver screenOffReceiver =
                 new android.content.BroadcastReceiver() {
                     @Override
                     public void onReceive(Context context, android.content.Intent intent) {
-                        manualCollapse = false;
+                        guard.onScreenOff();
                         Main.HANDLER.postDelayed(State.this::expandAttachedCards, 700L);
                     }
                 };
@@ -231,7 +235,6 @@ final class NowBarAutoExpand {
             lastContext = new WeakReference<>(context);
             if (enabled(context)) {
                 startTracking(context);
-                registerScreenOffReceiver(context);
                 expandCard(view);
             } else {
                 traceOnce(settingDisabledReported, "auto-expand setting is disabled or unreadable");
@@ -279,6 +282,9 @@ final class NowBarAutoExpand {
 
         private void startTracking(Context context) {
             if (trackingMedia) return;
+            // Every enable path (card attach and settings change) must arm the screen-off
+            // reset, otherwise a collapse latched after enabling could never be released.
+            registerScreenOffReceiver(context);
             try {
                 LiveMediaTracker.addListener(context, mediaChanged);
                 trackingMedia = true;
@@ -322,7 +328,7 @@ final class NowBarAutoExpand {
                 traceOnce(noActiveMediaReported, "no active playback is available");
                 return;
             }
-            if (manualCollapse) return;
+            if (guard.isManualCollapse()) return;
             traceOnce(activeMediaReported, "active media session detected");
             traceOnce(artworkMetadataReported, artworkMetadataSummary());
 
@@ -370,6 +376,10 @@ final class NowBarAutoExpand {
             }
         }
 
+        void onWake() {
+            guard.onWake(android.os.SystemClock.uptimeMillis());
+        }
+
         void onNativeCollapse(Object viewModel) {
             if (applyingAutomaticTransition
                     || !screenOffReceiverRegistered
@@ -378,8 +388,13 @@ final class NowBarAutoExpand {
                 try {
                     NativeTarget target = resolveNativeTarget(card);
                     if (target != null && target.viewModel() == viewModel) {
-                        manualCollapse = true;
-                        trace(module, "manual Now Bar collapse held until screen-off");
+                        if (guard.onNativeCollapse(android.os.SystemClock.uptimeMillis())) {
+                            trace(module, "manual Now Bar collapse held until screen-off");
+                        } else {
+                            traceOnce(
+                                    wakeTransitionReported,
+                                    "native Now Bar collapse ignored during a wake or keyguard transition");
+                        }
                         return;
                     }
                 } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -537,6 +552,43 @@ final class NowBarAutoExpand {
 
         private void traceOnce(AtomicBoolean reported, String message) {
             if (reported.compareAndSet(false, true)) trace(module, message);
+        }
+    }
+
+    /**
+     * Decides which native collapses suppress automatic expansion until the next screen-off.
+     * Collapses inside a short window after startedWakingUp are part of the wake or
+     * keyguard transition (the PIN/fingerprint screen opening), not user input, so they
+     * must not latch suppression; deliberately collapsing the card later still does.
+     * Hook callbacks, the broadcast receiver and expansion polling touch this state from
+     * different threads, so every method is synchronized to keep check-then-set atomic.
+     */
+    static final class CollapseGuard {
+        static final long WAKE_COLLAPSE_GRACE_MS = 2_500L;
+
+        private boolean manualCollapse;
+        private long lastWakeUptimeMs = -1L;
+
+        synchronized void onWake(long uptimeMillis) {
+            lastWakeUptimeMs = uptimeMillis;
+        }
+
+        /** True when this collapse is user input and should hold expansion until screen-off. */
+        synchronized boolean onNativeCollapse(long uptimeMillis) {
+            if (lastWakeUptimeMs >= 0
+                    && uptimeMillis - lastWakeUptimeMs < WAKE_COLLAPSE_GRACE_MS) {
+                return false;
+            }
+            manualCollapse = true;
+            return true;
+        }
+
+        synchronized boolean isManualCollapse() {
+            return manualCollapse;
+        }
+
+        synchronized void onScreenOff() {
+            manualCollapse = false;
         }
     }
 }

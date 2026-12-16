@@ -22,14 +22,13 @@ public final class ExtrasPreferences {
         BlurAppearanceSettings.NEUTRAL_CLOCK, MediaWidgetFade.KEY, AodWidgetAppearance.NEUTRAL,
         NowBarGlass.KEY, ClockInlineSeconds.KEEP_OPEN, MediaClockVisibility.KEY,
         WidgetClickBlock.KEY, LockStarClockBlur.KEY, NowBarAodOption.OVERRIDE_KEY,
-        AodTweaks.ERASE_UNLOCK, AodTweaks.FULLSCREEN_UNLOCK, AodTweaks.AUTO_AOD_UNLOCK,
-        AodTweaks.LOW_LIGHT_CLOCK
+        NowBarAutoExpand.KEY, AodTweaks.ERASE_UNLOCK, AodTweaks.FULLSCREEN_UNLOCK,
+        AodTweaks.AUTO_AOD_UNLOCK, AodTweaks.LOW_LIGHT_CLOCK
     };
 
     static final String[] DEFAULT_TRUE_FLAGS = {
         ClockInlineSeconds.KEY, LiveCoverController.WIFI_ONLY, "lockscreenLyrics",
         "lyricsSyncedHighlight", NowBarAodOption.ENABLED_KEY,
-        NowBarAutoExpand.KEY,
         AodTweaks.LOW_LIGHT_SHOW_DATE, AodTweaks.LOW_LIGHT_BURN_IN
     };
 
