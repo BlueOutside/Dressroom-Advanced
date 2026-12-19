@@ -1,5 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="nowbar_labs_capabilities_pending">載入此版本後，開啟一次鎖定螢幕介面，然後重新開啟 Labs 以檢查哪些原生卡片可用。不支援的控制項將保持隱藏狀態。</string>
+    <string name="nowbar_labs_capabilities_unavailable">在已載入的 Samsung Now Bar 中未找到受支援的原生卡片控制項。</string>
+    <string name="nowbar_labs_native_waiting">僅顯示可用的原生控制項。充電時電池圖示會顯示，除非已釘選。聯絡資訊需要在鎖定螢幕設定中輸入所有者文字。 Google、Naver、Gemini 和 Buds 卡片仍需要相容的應用資料或已連接的裝置。</string>
+    <string name="app_language">應用程式語言</string>
+    <string name="app_language_system">系統預設</string>
+    <string name="app_language_summary">請選擇此版本包含的語言。缺少翻譯的語言預設使用英文。重新開啟「進階」功能表以更新編輯器語言。</string>
+    <string name="app_language_translate">協助翻譯</string>
+    <string name="credits_title">鳴謝</string>
+    <string name="credits_entry_summary">來認識這款模組背後的貢獻者、測試者和翻譯者吧。</string>
+    <string name="credits_subtitle">你的鎖屏，由你做主。攜手共創可能。</string>
+    <string name="credits_hint">點擊探索，拖曳移動，雙指縮放</string>
+    <string name="credits_zoom_in">放大</string>
+    <string name="credits_zoom_out">縮小</string>
+    <string name="credits_reset_view">重置星座視圖</string>
+    <string name="credits_contributor_body">感謝您為 Dressroom Advanced 所做的貢獻。氣泡大小代表提交次數；測試、翻譯和其他貢獻也同樣重要。</string>
+    <string name="credits_wolly_body">引入同步鎖定螢幕歌詞播放器，並修復了 One UI 9.5 中天氣對齊的時鐘問題，同時在關閉媒體後恢復了手動拉伸功能。</string>
+    <string name="credits_josh_body">貢獻了 One UI 9 可折疊移植版：為封面螢幕和內螢幕分別創建了獨立的時鐘、小部件和附加功能配置文件，並添加了屏幕感知壁紙標識和兼容性墊片。</string>
+    <string name="credits_raman_body">貢獻了獨立的日期和天氣大小控制，包括允許更大的標籤擴展時鐘框。</string>
+    <string name="credits_profile_link">貢獻者簡介</string>
+    <string name="credits_pr_link">查看貢獻 #%1$d</string>
+    <string name="credits_source_link">原始碼</string>
+    <string name="credits_report_link">報告問題</string>
+    <string name="credits_license_link">本專案許可</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
