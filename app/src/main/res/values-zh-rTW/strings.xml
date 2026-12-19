@@ -21,11 +21,77 @@
     <string name="credits_profile_link">貢獻者簡介</string>
     <string name="credits_pr_link">查看貢獻 #%1$d</string>
     <string name="credits_source_link">原始碼</string>
+    <string name="credits_releases_link">版本發佈</string>
     <string name="credits_report_link">報告問題</string>
     <string name="credits_license_link">本專案許可</string>
+    <string name="credits_dependencies_title">程式庫與服務</string>
+    <string name="credits_dependencies_body">libxposed 提供 hooking API。SnakeYAML 讀取 Lyricsfile 資料。LRCLIB 提供同步歌詞與純文字歌詞，並以 lyrics.ovh 作為純文字歌詞的備援。他們的專案與貢獻者讓這些功能得以實現。</string>
+    <string name="credits_research_title">設計與研究</string>
+    <string name="credits_research_body">這個 constellation 的視覺靈感來自 Samsung My Devices。Samsung 提供由模組自訂的時鐘、小工具與 SemBlur 介面。JADX 協助我們檢查並命名跨應用程式版本的原生程式碼路徑。</string>
+    <string name="credits_translation_link">在 Crowdin 上翻譯</string>
+    <string name="credits_translation_guide_link">翻譯指南</string>
+    <string name="credits_community_link">加入 Telegram 社群</string>
+    <string name="credits_testing_guide_link">測試與貢獻指南</string>
+    <plurals name="credits_commit_count">
+        <item quantity="other">專案歷史中的 %d 個提交</item>
+    </plurals>
+    <string name="credits_project">Dressroom Advanced</string>
+    <string name="credits_project_body">為你的 Samsung 鎖定螢幕開啟全新的可能性。探索背後的團隊，並造訪專案以取得原始碼、版本發佈與授權條款。</string>
+    <string name="credits_author">BlueOutside</string>
+    <string name="credits_author_body">Dressroom Advanced 的創作者與維護者。主導跨 One UI 版本的自訂工作、相容性研究、測試與發佈，並將社群貢獻整合進模組中。</string>
+    <string name="credits_contributors">貢獻者</string>
+    <string name="credits_contributors_body">感謝所有貢獻程式碼、研究與修正的人。特別感謝 thatjoshguy67 的 One UI 9 摺疊裝置移植。完整貢獻者名單請見 GitHub。</string>
+    <string name="credits_testers">我們的社群</string>
+    <string name="credits_testers_body">我們的 Telegram 測試人員協助找出單一裝置無法呈現的問題：應用程式版本差異、摺疊裝置版面、模糊行為、深度偵測、媒體轉場與 AOD。感謝你們提供的回報、截圖、日誌，以及耐心的重新測試，讓修正得以實現。</string>
+    <string name="credits_translations">翻譯人員</string>
+    <string name="credits_translations_body">翻譯人員讓模組更容易以更多語言使用。Crowdin 託管共享的翻譯專案，社群建議與審查幫助標籤保持清晰並符合介面。你不必建置模組也能提供協助。</string>
+    <string name="credits_open_link">造訪頁面</string>
+    <string name="credits_no_browser">沒有可用來開啟此連結的應用程式。</string>
+    <string name="status_title">狀態</string>
+    <string name="status_loading">正在檢查版本與已記錄的能力……</string>
+    <string name="status_unavailable">狀態無法使用。點選「重新整理」以重試。</string>
+    <string name="status_copy">複製診斷報告</string>
+    <string name="status_copy_summary">版本與能力觀察結果。不會上傳任何內容。</string>
+    <string name="status_refresh">重新整理</string>
+    <string name="status_footer">開啟編輯器與鎖定螢幕以收集觀察結果。程式庫存在並不保證成功初始化。報告不包含桌布路徑、圖片、序號與日誌。</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
+    <string name="module_description">你的鎖定螢幕，由你作主！</string>
+    <string name="diy_nowbar_setting_title">自訂 Now Bar</string>
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <string name="common_advanced">進階</string>
+    <string name="common_cancel">取消</string>
+    <string name="common_ok">確定</string>
+    <string name="common_done">完成</string>
+    <string name="common_save">保存</string>
+    <string name="common_apply">套用</string>
+    <string name="common_close">關閉</string>
+    <string name="common_reset">重設</string>
+    <string name="common_delete">刪除</string>
+    <string name="common_edit">編輯</string>
+    <string name="common_clear">清除</string>
+    <string name="common_start">開始</string>
+    <string name="common_pause">暫停</string>
+    <string name="common_restart">重新啟動</string>
+    <string name="common_open">開啟</string>
+    <string name="common_none">無</string>
+    <string name="common_on">開啟</string>
+    <string name="common_off">關閉</string>
+    <string name="common_samsung_default">Samsung 預設</string>
+    <string name="common_custom_font">自訂字型</string>
+    <string name="common_font_file_types">TTF、OTF 或 TTC</string>
+    <string name="common_widgets">小工具</string>
+    <string name="common_extras">額外</string>
+    <string name="common_widgets_and_extras">小工具與額外</string>
+    <string name="common_clock">時鐘</string>
+    <string name="common_now_bar">Now Bar</string>
+    <string name="common_appearance">外觀</string>
+    <string name="common_layout">版面</string>
+    <string name="common_effects">效果</string>
+    <string name="common_depth">景深</string>
+    <string name="common_date">日期</string>
+    <string name="common_disable_depth_on_aod">在 AOD 上停用景深效果</string>
+    <string name="common_font_no_adjustable_axes">此字型沒有可調整的軸。</string>
     <!-- Short badge on live Now Bar pills and cards -->
     <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
     <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
