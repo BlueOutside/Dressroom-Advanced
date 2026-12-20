@@ -124,6 +124,34 @@ public final class DepthSafetyProbe {
                 restored.getString("depthImageKey").equals("identity"),
                 "Source identity lost in persistence");
         Bundle pending = new Bundle();
+        Bundle oldSource = new Bundle();
+        oldSource.putBoolean(DepthMetadata.DYNAMIC, true);
+        oldSource.putString(DepthMetadata.VIDEO_TRACK + "Ref", "old-video");
+        oldSource.putByteArray(DepthMetadata.SOURCE, new byte[] {7});
+        oldSource.putString(DepthMetadata.SOURCE + "Ref", "old-source");
+        oldSource.putString(DepthMetadata.VIDEO_SOURCE, "old-video-stamp");
+        oldSource.putString(DepthMetadata.GRAPHICAL, "old-graphic");
+        oldSource.putString(DepthMetadata.FINGERPRINT, "old-fingerprint");
+        oldSource.putInt("depthSourceVersion", 2);
+        oldSource.putByteArray("depthMask", new byte[] {9});
+        oldSource.putInt("depth", 1); oldSource.putBoolean("depthOffAod", true);
+        Bundle currentSource = new Bundle(); currentSource.putString("depthImageKey", "current-static");
+        DepthMetadata.replace(currentSource, oldSource);
+        for (String field : new String[] {DepthMetadata.SOURCE, DepthMetadata.SOURCE + "Ref",
+                DepthMetadata.VIDEO_TRACK + "Ref", DepthMetadata.VIDEO_SOURCE,
+                DepthMetadata.GRAPHICAL, DepthMetadata.FINGERPRINT, "depthSourceVersion", DepthMetadata.DYNAMIC})
+            check(!oldSource.containsKey(field), "Static mask retained old source metadata: " + field);
+        check(oldSource.getString("depthImageKey").equals("current-static"), "New source identity lost");
+        check(oldSource.getByteArray("depthMask")[0] == 9 && oldSource.getInt("depth") == 1
+                        && oldSource.getBoolean("depthOffAod"), "Metadata replacement changed widget policy or mask");
+        currentSource.putBoolean(DepthMetadata.DYNAMIC, true);
+        currentSource.putByteArray(DepthMetadata.VIDEO_TRACK, new byte[] {3, 4});
+        DepthMetadata.replace(currentSource, oldSource);
+        check(oldSource.getBoolean(DepthMetadata.DYNAMIC)
+                        && oldSource.getByteArray(DepthMetadata.VIDEO_TRACK)[1] == 4,
+                "Video metadata was not transferred with its new source");
+        DepthMetadata.replace(oldSource, oldSource);
+        check(oldSource.getBoolean(DepthMetadata.DYNAMIC), "Self replacement erased source metadata");
         pending.putBoolean("depthEnabled", true);
         pending.putByteArray("depthMask", new byte[] {1});
         DepthEffects.pendingSource(true);

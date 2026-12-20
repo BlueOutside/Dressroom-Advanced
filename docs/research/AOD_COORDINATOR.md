@@ -37,8 +37,16 @@ another thread immediately excludes it from already-posted delivery.
 All declarations are resolved before installation. This optional hook group has
 its own rollback transaction and is installed after the provider's core commit.
 An absent/different plugin leaves the shared platform observations available.
-No obfuscated class/member, private enum, private field or empty
+No obfuscated class/member name, private enum ordinal or empty
 setDozeScreenState callback is used.
+
+The start callback's boolean reports whether AOD presentation started, which can
+be false after Samsung has bound a dream waiting for tap-to-show. An optional
+DEX contract follows that callback's actual native call and the session flag read
+before its verified already-started guard. A false-to-true flag transition records
+the bound root even when presentation returns false; an already-started false
+result leaves the current root intact. Unknown contracts keep the return-based
+fallback. None of these observations imply that AOD pixels are visible.
 
 Sessions have monotonic ownership tokens and weak root references. Root display
 transfers retire old ownership and acquire a new token. Stop/destroy captures

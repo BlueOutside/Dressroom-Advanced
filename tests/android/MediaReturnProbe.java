@@ -302,6 +302,34 @@ public final class MediaReturnProbe {
         catch (Throwable error) { error.printStackTrace(System.out);System.exit(1); }
     }
 
+    private static void verifyAxisCancellationOwnership() throws Exception {
+        class Controller {Object axes;}
+        var controller = new Controller();
+        var field = Controller.class.getDeclaredField("axes");
+        Object original = new java.util.ArrayList<>(java.util.List.of("HEGT"));
+        Object temporary = new java.util.ArrayList<>();
+        Object replacement = new java.util.ArrayList<>(java.util.List.of("wght"));
+        controller.axes = temporary;
+        boolean[] cancelled = {false};
+        android.animation.ValueAnimator animation = android.animation.ValueAnimator.ofFloat(0f, 1f);
+        animation.setDuration(10000);
+        animation.addListener(new android.animation.AnimatorListenerAdapter() {
+            @Override public void onAnimationCancel(android.animation.Animator animator) {
+                cancelled[0] = true;
+                // Native selectAnimatedAxes replaces this list during a reentrant font update.
+                controller.axes = replacement;
+            }
+        });
+        animation.start();
+        try { animation.cancel(); }
+        finally {
+            check(!AodStretchExtras.restoreAxes(field, controller, temporary, original),
+                    "Animator cancellation lost the newer native axis selection");
+        }
+        check(cancelled[0] && controller.axes == replacement,
+                "Real animator cancellation did not retain the replacement axes");
+    }
+
     private static void run() throws Exception {
         Looper.prepareMainLooper();
         Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
@@ -329,6 +357,7 @@ public final class MediaReturnProbe {
         check(
                 AodStretchExtras.preserveHeight(true, false, false, 0, false),
                 "Ordinary awake update restarts height spring");
+        verifyAxisCancellationOwnership();
         android.os.Bundle saved = new android.os.Bundle();
         saved.putBoolean("manual", true);
         saved.putFloatArray("manualHeights", new float[] {2.4f, 1.2f});

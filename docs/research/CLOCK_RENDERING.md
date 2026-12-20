@@ -4,6 +4,79 @@ Inspected the reference One UI 9 AOD 8.9.66.1 through JADX MCP and a local DEX
 reference scan. These findings concern the normal stretchable digital clock.
 They do not describe every motion-clock style or the vendor compositor internals.
 
+## Clock-family coverage audit (2026-12-16)
+
+The broader audit is recorded in
+[clock-style-families.json](../compatibility/clock-style-families.json).
+The reference 9.0 AOD has 43 concrete clock classes, 93 named `TYPE_` constants
+representing 92 distinct values, and 28 bundled font assets (12 variable).
+Constants are not a selectable-style catalog: XML metadata, category, provider,
+device policy and module wrapping determine what Samsung actually exposes.
+
+The source pass covers digital, calendar/event, dual/world, analog, image/theme,
+animated watchface, informative, module, ClockFace SDK and GL motion renderers.
+The corresponding 9.5 source bodies were compared. Older provider declarations
+also reveal legacy Friends, theme-dual and motion classes absent from 9.0.
+Declaration parity does not establish identical implementation or visible output.
+
+Across the supplied providers, 58 distinct concrete class names are now in the
+review ledger. The legacy-only Friends classes keep native split-divider,
+four-digit italic and single-line shadow behavior. The 8.0 theme-dual classes
+use theme-controlled text/image assets, so custom font support cannot be inferred
+from their digital base class. The nine legacy motion subclasses select lazy GL
+renderers; their shared base owns the HHMM stream, separate date TextView,
+bitmap snapshots and render-thread pause/release. These paths remain excluded
+from ordinary TextView inline-seconds eligibility.
+
+9.5's Roaming Capsule deserves its own contract: its dedicated background reacts
+to local wallpaper color, reduced transparency, doze, media expansion, editor
+state and profile alpha. Its font-render and palette setters are intentionally
+empty. Inheriting `DigitalDualClockView` does not give it ordinary digital font,
+stretch or glass behavior. No blanket eligibility changes were made.
+
+Two confirmed family-specific errors were corrected: the Endangered Animals
+watchface's date is an image rather than a text label, and an inline-seconds tap
+could select another provider's page while retaining the invoking provider's
+methods. Hide date now includes the image without applying text sizing; taps
+require exact binding ownership.
+
+World/City profile ownership now follows the nearest same-provider World ancestor.
+City font rendering and date refreshes inherit its profile; root depth, shadow,
+blur and label layout remain on World. A detached/reparented City cannot retain
+an inherited configuration snapshot. Font previews/refreshes target the City
+renderers rather than World's intentionally empty font renderer.
+
+Module-wrapped styles now resolve the inner `AbsClockView` from the unique field
+written by the native `setClockType(int, ClockView)` installation method. The inner
+view must still belong to that wrapper's hierarchy. Page selection, wake restore
+and transfer handling use this renderer, while the existing digital whitelist
+retains native dashboard fallback for unsupported styles. The field contract
+passes all supplied provider APKs; no obfuscated member name is embedded.
+
+Font lookup also follows that installed inner renderer. Modern Module font
+setters/renderers forward to it, but the outer stored font data can remain an
+empty placeholder. Reading that placeholder could miss the saved clock/depth
+profile even though the editor preview rendered correctly.
+
+The connected 9.0 AOD passed 19 isolated native ownership/settings/date/depth
+checks, plus the existing 43 label-layout and 23 seconds-clipping checks.
+This does not certify every wrapped animation or font's appearance. Hardware-
+offloaded analog AOD, texture-backed animation and custom ClockFace surfaces
+still need device composition checks. A whole-root Canvas hook does not prove
+those pixels obey it.
+
+Reproduce the declaration/font inventory after a local build:
+
+```powershell
+python scripts/clock-audit/check.py --jadx-jar '<jadx-all.jar>' --build-dir '.build/languages-preview'
+```
+
+Use `--extra-apk` for optional, hash-reviewed corpus files. Reports live under
+the selected build directory's `clock-style-audit`; `summary.json` records
+missing inputs and concrete classes absent from the source-review ledger.
+The tool reads DEX declarations and OpenType `fvar` tables without loading host
+classes. It does not enable features or alter native stretch eligibility.
+
 ## Rendering path
 
 `ClockNonePaddingTextView.onDraw` draws a shadow pass and a foreground pass when

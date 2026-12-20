@@ -19,6 +19,7 @@ public final class ClockLabelLayoutProbe {
     private static final int DATE = 1001;
     private static final int WEATHER = 1002;
     private static final int DATE_ROW = 1003;
+    private static final int DATE_IMAGE = 1004;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static int checks;
 
@@ -53,6 +54,8 @@ public final class ClockLabelLayoutProbe {
                 if (id == DATE) return "common_date";
                 if (id == WEATHER) return "common_weather_container";
                 if (id == DATE_ROW) return "common_date_container";
+                if (id == DATE_IMAGE)
+                    return "common_analog_clock_watchface_endangered_animals_date_image_view";
                 return super.getResourceEntryName(id);
             }
         };
@@ -181,6 +184,43 @@ public final class ClockLabelLayoutProbe {
         check(singleDate.getVisibility() == View.VISIBLE, "Showing date restores native visibility");
         check(rowParams.gravity == nativeLayoutGravity && row.getGravity() == nativeRowGravity,
                 "Showing date restores inherited and content gravity");
+
+        for (int nativeVisibility : new int[] {View.GONE, View.INVISIBLE, View.VISIBLE}) {
+            singleDate.setVisibility(View.VISIBLE);
+            DateEffects.preview(parent, true, 100, 100, 0f);
+            DateEffects.beforeNativeDateVisibility(parent);
+            check(singleDate.getVisibility() == View.VISIBLE,
+                    "Native date setter received the module's hidden baseline");
+            // Samsung's setter writes its requested date state directly to these children.
+            singleDate.setVisibility(nativeVisibility);
+            DateEffects.apply(parent);
+            check(singleDate.getVisibility() == View.GONE,
+                    "Native date update escaped the enabled hide-date option");
+            DateEffects.preview(parent, false, 100, 100, 0f);
+            check(singleDate.getVisibility() == nativeVisibility,
+                    "Disabling hide-date restored stale visibility after a native date update");
+        }
+
+        LinearLayout nativeImageContainer = new LinearLayout(context);
+        ImageView graphicalDate = new ImageView(context);
+        graphicalDate.setId(DATE_IMAGE);
+        nativeImageContainer.addView(graphicalDate, 20, 20);
+        parent.addView(nativeImageContainer, WRAP, WRAP);
+        DateEffects.preview(parent, true, 100, 100, 0f);
+        check(graphicalDate.getVisibility() == View.GONE,
+                "Hide-date left the Endangered Animals date drawable visible");
+        check(!DateEffects.isDate(resources.getResourceEntryName(DATE_IMAGE)),
+                "Drawable date was classified as a resizable text label");
+        nativeImageContainer.setVisibility(View.INVISIBLE);
+        DateEffects.preview(parent, false, 100, 100, 0f);
+        check(graphicalDate.getVisibility() == View.VISIBLE
+                        && nativeImageContainer.getVisibility() == View.INVISIBLE,
+                "Restoring the drawable date overwrote native animation-container visibility");
+        graphicalDate.setVisibility(View.INVISIBLE);
+        DateEffects.preview(parent, true, 100, 100, 0f);
+        DateEffects.preview(parent, false, 100, 100, 0f);
+        check(graphicalDate.getVisibility() == View.INVISIBLE,
+                "Restoring drawable date lost its native invisible state");
 
         System.out.println("Clock label layout: " + checks + " checks passed");
     }

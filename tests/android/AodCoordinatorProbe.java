@@ -44,6 +44,29 @@ public final class AodCoordinatorProbe {
         }
     }
 
+    private static final class DreamPlugin {}
+
+    private static void verifyDeferredDream(AndroidProbeActivity.Scene scene, int display) {
+        Object plugin = new DreamPlugin();
+        ClassLoader loader = plugin.getClass().getClassLoader();
+        AodCoordinatorHooks.observeStart(plugin, scene.root, false, false, true);
+        var targets = AodCoordinatorHooks.positionTargets(loader, display);
+        check(targets.size() == 1 && targets.get(0).valid(),
+                "Tap-to-show dream was lost because AOD did not show pixels immediately");
+        var original = targets.get(0);
+        android.widget.FrameLayout ignoredRoot = new android.widget.FrameLayout(scene.root.getContext());
+        scene.root.addView(ignoredRoot);
+        AodCoordinatorHooks.observeStart(plugin, ignoredRoot, false, true, true);
+        check(original.valid(), "Repeated native start replaced an already-bound dream root");
+        AodCoordinatorHooks.stopped(plugin);
+        check(!original.valid() && AodCoordinatorHooks.positionTargets(loader, display).isEmpty(),
+                "Deferred dream survived its native stop");
+        AodCoordinatorHooks.observeStart(plugin, scene.root, false, false, false);
+        check(AodCoordinatorHooks.positionTargets(loader, display).isEmpty(),
+                "Failed native start invented a dream session");
+        scene.root.removeView(ignoredRoot);
+    }
+
     static void run(Context context, AndroidProbeActivity.Scene scene, Consumer<Throwable> complete) {
         CountingContext counted = new CountingContext(context);
         int[] stable = {0}, fractions = {0}, closed = {0};
@@ -64,6 +87,7 @@ public final class AodCoordinatorProbe {
             for (int i = 0; i < 1000; i++)
                 check(AodCoordinator.snapshot(scene.root, ScreenIdentity.MAIN) == before, "Stable read allocated a different snapshot");
             check(reads == counted.resolverReads, "Steady-state snapshots reread settings");
+            verifyDeferredDream(scene, display);
             AodCoordinator.startSession(display, 100);
             later(complete, () -> {
                 stable[0] = fractions[0] = closed[0] = 0;

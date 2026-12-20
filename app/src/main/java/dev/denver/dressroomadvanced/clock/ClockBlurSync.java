@@ -34,7 +34,7 @@ final class ClockBlurSync {
                                 || !after.isEmpty()
                                 || ClockBlurMotion.hasMovingClocks());
         if (needed && drawUnhook == null) {
-            try {
+            try (HookTransaction hooks = new HookTransaction()) {
                 java.lang.reflect.Method draw =
                         ViewGroup.class.getDeclaredMethod("dispatchDraw", Canvas.class);
                 var handle =
@@ -50,11 +50,15 @@ final class ClockBlurSync {
                                                 drawn((View) chain.getThisObject());
                                             return result;
                                         });
+                // A failed deoptimization must not leave an untracked global
+                // dispatchDraw hook behind for the next retry to duplicate.
+                hooks.add(handle::unhook);
                 if (!drawDeoptimized) {
                     hookModule.deoptimize(draw);
                     drawDeoptimized = true;
                 }
                 drawUnhook = handle::unhook;
+                hooks.commit();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 hookModule.report("Clock blur draw synchronization unavailable", error);
             }

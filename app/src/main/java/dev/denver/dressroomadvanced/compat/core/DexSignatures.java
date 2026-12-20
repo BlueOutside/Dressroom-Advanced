@@ -413,7 +413,100 @@ final class DexSignatures {
 
     private static final ThreadLocal<Session> session = new ThreadLocal<>();
 
-    record SessionStats(int files,int queryScans,int queryHits,int anchorIndexes,int callerIndexes,int indexBytes) {}
+    private record WarmStamp(long size, long modified) {}
+    private static final Map<String, WarmSource> warming = new HashMap<>();
+    private static final Map<String, WarmStamp> warmed = new HashMap<>();
+    private static final class WarmWorker {
+        static final java.util.concurrent.ExecutorService EXECUTOR =
+                java.util.concurrent.Executors.newSingleThreadExecutor(task -> {
+                    Thread thread = new Thread(() -> {
+                        android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                        task.run();
+                    }, "dressroom-dex-prepare");
+                    thread.setDaemon(true);
+                    return thread;
+                });
+    }
+
+    /** No hook/view work runs here. Publication transfers exclusive ownership of prepared readers. */
+    static void prewarm(ClassLoader loader) throws ReflectiveOperationException {
+        for (String path : dexSources(loader)) prewarm(new File(path), WarmWorker.EXECUTOR);
+    }
+
+    static void prewarm(File file, java.util.concurrent.Executor executor) {
+        if (!file.isFile() || file.length() > 64L * 1024 * 1024) return;
+        String key = file.toPath().toAbsolutePath().normalize().toString();
+        WarmStamp stamp = new WarmStamp(file.length(), file.lastModified());
+        WarmSource task;
+        synchronized (warming) {
+            if (warming.size() >= 2 || warmed.size() >= 32 || stamp.equals(warmed.get(key))) return;
+            task = new WarmSource(key, file);
+            warming.put(key, task); warmed.put(key, stamp);
+        }
+        try { executor.execute(task); }
+        catch (RuntimeException error) {
+            synchronized (warming) {
+                if (warming.remove(key, task)) warmed.remove(key, stamp);
+            }
+            throw error;
+        }
+    }
+
+    private static final class WarmSource implements Runnable {
+        final String key;
+        final File file;
+        volatile boolean canceled;
+        volatile Source ready;
+        WarmSource(String key, File file) { this.key = key; this.file = file; }
+        public void run() {
+            try {
+                if (canceled) return;
+                if (!file.getName().endsWith(".dex")) try (ZipFile zip = new ZipFile(file)) {
+                    long bytes = 0;
+                    var entries = zip.entries();
+                    while (entries.hasMoreElements()) {
+                        var entry = entries.nextElement();
+                        if (!entry.getName().matches("classes[0-9]*\\.dex")) continue;
+                        if (entry.getSize() < 0 || (bytes += entry.getSize()) > 64L * 1024 * 1024) return;
+                    }
+                }
+                if (canceled) return;
+                Source source = new Session().source(file, false);
+                for (Reader reader : source.readers) {
+                    if (canceled) return;
+                    reader.ensureAnchorIndex();
+                }
+                synchronized (warming) {
+                    if (!canceled && warming.get(key) == this && source.matches(file)) ready = source;
+                }
+            } catch (IOException | RuntimeException ignored) {
+                // Optional preparation cannot change the foreground resolver's result/error.
+            } finally {
+                if (ready == null) {
+                    synchronized (warming) { warming.remove(key, this); }
+                } else {
+                    java.util.concurrent.CompletableFuture.delayedExecutor(10, java.util.concurrent.TimeUnit.SECONDS)
+                            .execute(() -> {
+                                synchronized (warming) { warming.remove(key, this); }
+                                canceled = true; ready = null;
+                            });
+                }
+            }
+        }
+    }
+
+    private static Source takeWarm(String key) {
+        synchronized (warming) {
+            WarmSource task = warming.remove(key);
+            if (task == null) return null;
+            task.canceled = true;
+            Source result = task.ready;
+            task.ready = null;
+            return result;
+        }
+    }
+
+    record SessionStats(int files,int queryScans,int queryHits,int anchorIndexes,int callerIndexes,int indexBytes,int metadataBytes,int warmSources) {}
     static SessionStats sessionStats() {
         Session active=session.get();
         if (active == null) return null;
@@ -424,7 +517,8 @@ final class DexSignatures {
                 if (reader.callUses != null) callers++;
             }
         return new SessionStats(active.loads,active.scans,active.hits,indexes,callers,
-                16 * 1024 * 1024 - active.anchorBudget.remaining);
+                16 * 1024 * 1024 - active.anchorBudget.remaining,
+                1024 * 1024 - active.metadataBudget.remaining, active.warmSources);
     }
 
     private record Query(Set<String> anchors,Target target) {
@@ -445,23 +539,50 @@ final class DexSignatures {
         final Map<String,Source> sources=new HashMap<>();
         // Shared by this installation only, including multidex/container sections.
         final AnchorBudget anchorBudget = new AnchorBudget();
-        int loads,scans,hits;
+        final MetadataBudget metadataBudget = new MetadataBudget();
+        int loads,scans,hits,warmSources;
 
         Source source(File source) throws IOException {
+            return source(source, true);
+        }
+
+        private Source source(File source, boolean allowPrepared) throws IOException {
             String key=source.toPath().toAbsolutePath().normalize().toString();
             Source cached=sources.get(key);
             if(cached!=null && cached.matches(source))return cached;
             sources.remove(key);
             if (cached != null) {
-                for (Reader reader : cached.readers) anchorBudget.remaining += reader.anchorBytes;
+                for (Reader reader : cached.readers) {
+                    anchorBudget.remaining += reader.anchorBytes;
+                    metadataBudget.remaining += reader.metadataBytes;
+                }
             }
             long size=source.length(),modified=source.lastModified();
+            Source prepared = allowPrepared ? takeWarm(key) : null;
+            if (prepared != null && prepared.matches(source)) {
+                int bytes = prepared.readers.stream().mapToInt(reader -> reader.anchorBytes).sum();
+                boolean fits = bytes <= anchorBudget.remaining;
+                for (Reader reader : prepared.readers) {
+                    if (!fits) {
+                        reader.stringUses = reader.callUses = null;
+                        reader.anchoredMethods = null;
+                        reader.anchorIndexAttempted = reader.callIndexAttempted = false;
+                        reader.anchorBytes = 0;
+                    }
+                    reader.anchorBudget = anchorBudget;
+                    reader.metadataBudget = metadataBudget;
+                    anchorBudget.remaining -= reader.anchorBytes;
+                }
+                sources.put(key, prepared); loads++; warmSources++;
+                return prepared;
+            }
             List<Reader> loaded = new ArrayList<>();
             visitDex(source, bytes -> {
                 try {
                     for (Reader reader : Reader.readers(bytes)) {
                         reader.indexed = true;
                         reader.anchorBudget = anchorBudget;
+                        reader.metadataBudget = metadataBudget;
                         loaded.add(reader);
                     }
                 } catch (IndexOutOfBoundsException | IllegalArgumentException error) {
@@ -499,6 +620,8 @@ final class DexSignatures {
     private static final class AnchorBudget {
         int remaining = 16 * 1024 * 1024;
     }
+
+    private static final class MetadataBudget { int remaining = 1024 * 1024; }
 
     private static List<Body> read(File source, Set<String> anchors, Target target)
             throws IOException {
@@ -692,12 +815,16 @@ final class DexSignatures {
         boolean indexed;
         private AnchorBudget anchorBudget;
         private int anchorBytes;
+        private MetadataBudget metadataBudget;
+        private int metadataBytes;
         private boolean anchorIndexAttempted;
         private boolean callIndexAttempted;
         private long[] stringUses;
         private long[] callUses;
         private int[] anchoredMethods;
         private int[] classDefByType;
+        private Map<Integer, Member> fieldMetadata;
+        private Map<Integer, Call> callMetadata;
         private byte stringsSortedState;
         private byte typesSortedState;
         private byte methodsSortedState;
@@ -1412,7 +1539,7 @@ final class DexSignatures {
                     ordinal = candidates.nextSetBit(ordinal + 1)) {
                 int entry = ordinal * 3;
                 scan(anchoredMethods[entry], anchoredMethods[entry + 1], anchoredMethods[entry + 2],
-                        anchors, single, single >= 0 ? anchors.get(single) : null, found, unanchored);
+                        anchors, single, single >= 0 ? anchors.get(single) : null, found, unanchored, true);
             }
         }
 
@@ -1526,9 +1653,16 @@ final class DexSignatures {
                 String singleAnchorName,
                 List<Body> found,
                 boolean unanchored) {
+            scan(index, access, code, ids, singleAnchorId, singleAnchorName, found, unanchored, false);
+        }
+
+        private void scan(int index, int access, int code, Map<Integer, String> ids,
+                int singleAnchorId, String singleAnchorName, List<Body> found,
+                boolean unanchored, boolean knownCandidate) {
             int units = u32(code + 12), base = code + 16;
             Map<String, Integer> anchors = Map.of();
-            if (!ids.isEmpty()) {
+            boolean collectInBody = knownCandidate || unanchored;
+            if (!ids.isEmpty() && !collectInBody) {
                 Map<String, Integer> matched = null;
                 for (int pc = 0; pc < units; ) {
                     int op = u16(base + pc * 2) & 255;
@@ -1550,14 +1684,24 @@ final class DexSignatures {
                 }
                 if (matched == null && !unanchored) return;
                 if (matched != null) anchors = Map.copyOf(matched);
-            } else if (!unanchored) {
+            } else if (ids.isEmpty() && !unanchored) {
                 return;
             }
             List<Read> reads = new ArrayList<>();
             List<Write> writes = new ArrayList<>();
             List<Call> calls = new ArrayList<>();
+            Map<String, Integer> matched = null;
             for (int pc = 0; pc < units; ) {
                 int op = u16(base + pc * 2) & 255;
+                if (collectInBody && !ids.isEmpty() && (op == 0x1a || op == 0x1b)) {
+                    int id = op == 0x1a ? u16(base + pc * 2 + 2) : u32(base + pc * 2 + 2);
+                    String anchor = singleAnchorId >= 0
+                            ? (id == singleAnchorId ? singleAnchorName : null) : ids.get(id);
+                    if (anchor != null) {
+                        if (matched == null) matched = new HashMap<>();
+                        matched.putIfAbsent(anchor, pc);
+                    }
+                }
                 if (op >= 0x6e && op <= 0x72 || op >= 0x74 && op <= 0x78)
                     calls.add(call(u16(base + pc * 2 + 2), pc, op == 0x71 || op == 0x77));
                 if (op >= 0x52 && op <= 0x58)
@@ -1568,6 +1712,10 @@ final class DexSignatures {
                 if (width <= 0 || width > units - pc)
                     throw new IllegalArgumentException("Invalid DEX instruction span");
                 pc += width;
+            }
+            if (collectInBody) {
+                if (matched == null && !unanchored) return;
+                if (matched != null) anchors = Map.copyOf(matched);
             }
             int method = methods + index * 8, proto = protos + u16(method + 2) * 12;
             List<String> parameters = new ArrayList<>();
@@ -1589,24 +1737,49 @@ final class DexSignatures {
         }
 
         private Member fieldMember(int index) {
+            if (fieldMetadata != null) {
+                Member cached = fieldMetadata.get(index);
+                if (cached != null) return cached;
+            }
             int field = fields + index * 8;
-            return new Member(type(u16(field)), text(u32(field + 4)), type(u16(field + 2)));
+            Member value = new Member(type(u16(field)), text(u32(field + 4)), type(u16(field + 2)));
+            int cost = 256 + 2 * (value.owner().length() + value.name().length() + value.type().length());
+            if (indexed && metadataBudget != null && cost <= metadataBudget.remaining) {
+                if (fieldMetadata == null) fieldMetadata = new HashMap<>();
+                fieldMetadata.put(index, value);
+                metadataBytes += cost; metadataBudget.remaining -= cost;
+            }
+            return value;
         }
 
         Call call(int index, int pc, boolean isStatic) {
+            if (callMetadata != null) {
+                Call cached = callMetadata.get(index);
+                if (cached != null) return new Call(pc, cached.owner(), cached.name(),
+                        cached.parameters(), cached.result(), isStatic);
+            }
             int method = methods + index * 8, proto = protos + u16(method + 2) * 12;
             List<String> parameters = new ArrayList<>();
             int args = u32(proto + 8);
             if (args != 0)
                 for (int p = 0, size = u32(args); p < size; p++)
                     parameters.add(type(u16(args + 4 + p * 2)));
-            return new Call(
+            Call value = new Call(
                     pc,
                     type(u16(method)),
                     text(u32(method + 4)),
                     List.copyOf(parameters),
                     type(u32(proto + 4)),
                     isStatic);
+            long cost = 384L + 2L * (value.owner().length() + value.name().length() + value.result().length());
+            for (String parameter : value.parameters()) cost += 32 + 2 * parameter.length();
+            if (indexed && metadataBudget != null && cost <= metadataBudget.remaining) {
+                if (callMetadata == null) callMetadata = new HashMap<>();
+                callMetadata.put(index, new Call(0, value.owner(), value.name(),
+                        value.parameters(), value.result(), false));
+                metadataBytes += (int) cost; metadataBudget.remaining -= (int) cost;
+            }
+            return value;
         }
 
         int width(int base, int pc) {

@@ -105,6 +105,7 @@ public final class ClockContentClipProbe {
                 "Draft reset retained composite clip");
         mask.recycle();
         inlineSecondsViewportChecks(context, scene);
+        inlineSecondsTransferOwnership(context, scene);
         System.out.println(
                 "Clock style clipping and editor ownership: " + checks + " checks passed");
     }
@@ -142,5 +143,70 @@ public final class ClockContentClipProbe {
         stage.layout(80, 60, 480, 280);
         check(target.viewportInWindow().width() > transformed.width(),
                 "Container-only resizing changes the fitting viewport");
+    }
+
+    public static final class SecondsPage extends FrameLayout {
+        public View clock;
+        public String state = "SMALL";
+        SecondsPage(Context context) { super(context); }
+        public Rect contents() { return new Rect(0,0,100,100); }
+    }
+
+    private static final class DeferredClock extends View {
+        final java.util.ArrayDeque<Runnable> posted = new java.util.ArrayDeque<>();
+        DeferredClock(Context context) { super(context); }
+        @Override public boolean post(Runnable action) { posted.add(action); return true; }
+    }
+
+    private static void inlineSecondsTransferOwnership(Context context, AndroidProbeActivity.Scene scene) throws Exception {
+        var ctor = ClockSecondsBinding.class.getDeclaredConstructors()[0];
+        ctor.setAccessible(true);
+        Object[] args = new Object[ctor.getParameterCount()];
+        args[0] = View.class;args[1] = SecondsPage.class;args[2] = android.widget.TextView.class;
+        args[10] = SecondsPage.class.getMethod("contents");
+        args[11] = SecondsPage.class.getField("clock");
+        args[12] = SecondsPage.class.getField("state");
+        ClockSecondsBinding binding = (ClockSecondsBinding) ctor.newInstance(args);
+        var schedule = ClockInlineSeconds.class.getDeclaredMethod("scheduleTransferredOpen",
+                View.class, View.class, ClockSecondsBinding.class,
+                java.lang.reflect.Method.class, java.lang.reflect.Method.class, long.class);
+        schedule.setAccessible(true);
+        var pendingField = ClockInlineSeconds.class.getDeclaredField("pendingTransfers");
+        pendingField.setAccessible(true);
+        @SuppressWarnings("unchecked") var pending = (java.util.Map<View, Object>) pendingField.get(null);
+        DeferredClock clock = new DeferredClock(context);
+        SecondsPage previous = new SecondsPage(context), replacement = new SecondsPage(context);
+        previous.clock = replacement.clock = clock;
+        try {
+            schedule.invoke(null,previous,clock,binding,null,null,1000L);
+            Object retired = pending.get(clock);
+            pending.remove(clock); // Native sleep/doze cancels the queued transfer.
+            schedule.invoke(null,replacement,clock,binding,null,null,5000L);
+            Object current = pending.get(clock);
+            check(current != null && current != retired, "Replacement reused a retired seconds transfer");
+            previous.clock = new View(context);
+            clock.posted.remove().run();
+            check(pending.get(clock) == current, "Old page callback canceled the replacement seconds transfer");
+            replacement.clock = new View(context);
+            clock.posted.remove().run();
+            check(!pending.containsKey(clock), "Current invalid transfer failed to retire itself");
+            previous.clock = clock;previous.addView(clock);scene.attach(previous,100,100);
+            var pagesField = ClockInlineSeconds.class.getDeclaredField("pages");pagesField.setAccessible(true);
+            @SuppressWarnings("unchecked") var pages = (java.util.Map<View,ClockSecondsBinding>) pagesField.get(null);
+            var pin = ClockInlineSeconds.class.getDeclaredField("pinnedByUser");pin.setAccessible(true);
+            boolean oldPin = pin.getBoolean(null);
+            ClockSecondsBinding otherProvider = (ClockSecondsBinding) ctor.newInstance(args);
+            var tap = ClockInlineSeconds.class.getDeclaredMethod("handleTap",int.class,int.class,
+                    View.class,ClockSecondsBinding.class,java.lang.reflect.Method.class,java.lang.reflect.Method.class);
+            tap.setAccessible(true);
+            pages.put(previous,binding);
+            try {
+                check(previous.isShown() && previous.isAttachedToWindow() && clock.isShown(),
+                        "Cross-provider tap fixture is not visible");
+                pin.setBoolean(null,true);
+                tap.invoke(null,0,0,null,otherProvider,null,null);
+                check(pin.getBoolean(null), "Foreign provider tap cleared the selected clock's seconds pin");
+            } finally { pages.remove(previous);pin.setBoolean(null,oldPin); }
+        } finally { pending.remove(clock); }
     }
 }

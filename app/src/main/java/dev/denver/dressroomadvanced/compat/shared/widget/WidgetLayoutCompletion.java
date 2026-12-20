@@ -83,4 +83,13 @@ final class WidgetLayoutCompletion {
     static Method currentClock(Class<?> page) throws NoSuchMethodException {
         return NativeContract.method(page, "getCurrentClockView", View.class);
     }
+
+    static boolean hasCurrentClockPage(ClassLoader loader) {
+        try {
+            currentClock(Class.forName(CLOCK_PAGE, false, loader));
+            return true;
+        } catch (ClassNotFoundException | NoSuchMethodException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
 }

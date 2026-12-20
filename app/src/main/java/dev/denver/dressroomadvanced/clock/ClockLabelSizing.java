@@ -33,6 +33,8 @@ final class ClockLabelSizing {
     }
 
     static void bind(View clock, int date, int weather, float reference) {
+        if (ClockProfileOwner.world(clock))
+            for (View child : ClockProfileOwner.fontRenderers(clock)) clear(child);
         if (!(Float.isFinite(reference) && reference > 0f)) {
             profiles.remove(clock);
             restore(clock);
@@ -106,6 +108,7 @@ final class ClockLabelSizing {
     }
 
     static void apply(View clock) {
+        if (ClockProfileOwner.resolve(clock) != clock) return;
         Profile profile = profiles.get(clock);
         if (profile == null) return;
         boolean mediaExpanded = false;

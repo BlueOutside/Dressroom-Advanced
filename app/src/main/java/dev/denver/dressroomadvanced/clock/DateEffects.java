@@ -24,6 +24,8 @@ final class DateEffects {
                     "common_home_date_view",
                     "common_home_date_upper_view",
                     "common_home_date_lower_view");
+    private static final String DATE_IMAGE_ENTRY =
+            "common_analog_clock_watchface_endangered_animals_date_image_view";
     private static final Map<View, Boolean> previews =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Boolean> runtimeHide =
@@ -66,6 +68,7 @@ final class DateEffects {
                         .intercept(
                                 chain -> {
                                     View target = (View) chain.getThisObject();
+                                    beforeNativeDateVisibility(target);
                                     Object result = chain.proceed();
                                     updateDate(target);
                                     deferUpdate(target);
@@ -223,6 +226,8 @@ final class DateEffects {
     }
 
     private static Boolean shouldHide(View clock) {
+        View owner = ClockProfileOwner.resolve(clock);
+        if (owner != clock) return shouldHide(owner);
         Boolean preview = previews.get(clock);
         if (preview != null) return preview;
         Boolean bound = runtimeHide.get(clock);
@@ -304,7 +309,7 @@ final class DateEffects {
         if (view == null) return;
         String entry = entryName(view);
         if (entry != null) {
-            if (DATE_TEXT_ENTRIES.contains(entry)) {
+            if (DATE_TEXT_ENTRIES.contains(entry) || DATE_IMAGE_ENTRY.equals(entry)) {
                 updateText(view, hide);
             } else if ("common_weather_container".equals(entry)) {
                 updateWeatherMargin(view, hide);
@@ -347,6 +352,16 @@ final class DateEffects {
         } else {
             Integer original = originalVisibility.remove(date);
             if (original != null && date.getVisibility() == View.GONE) date.setVisibility(original);
+        }
+    }
+
+    static void beforeNativeDateVisibility(View clock) {
+        // A native GONE request must become the new baseline even when our hide
+        // already made the same child GONE. Release only our visibility first.
+        updateText(clock, false);
+        if (clock instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++)
+                beforeNativeDateVisibility(group.getChildAt(i));
         }
     }
 

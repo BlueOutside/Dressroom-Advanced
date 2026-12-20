@@ -15,6 +15,15 @@ final class DepthMetadata {
     }
     static final String[] BLOBS = {"depthMask", SOURCE, VIDEO_TRACK};
 
+    /** A new mask source replaces its metadata; absent fields cannot retain the old source. */
+    static void replace(Bundle from, Bundle to) {
+        if (from == to) return;
+        for (String field : new String[] {SOURCE, SOURCE + "Ref", VIDEO_TRACK,
+                VIDEO_TRACK + "Ref", VIDEO_SOURCE, GRAPHICAL, FINGERPRINT,
+                "depthImageKey", DYNAMIC, "depthSourceVersion"}) to.remove(field);
+        copy(from, to);
+    }
+
     static void copy(Bundle from, Bundle to) {
         if (from == null) return;
         for (String field : new String[] {SOURCE, VIDEO_TRACK}) {

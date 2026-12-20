@@ -53,6 +53,7 @@ retain the original short DEX names. Do not copy these into runtime hooks.
 | method | `aod.AbstractC0964x1.m13099P` | `setLowFrequencyDrivenModeAsync` |
 | method | `aod.AbstractC0964x1.m13098O` | `setFullscreenHlpmMode` |
 | method | `com.samsung.android.app.aodservice.AlwaysOnDisplayEx.m15102w` | `startDreamSession` |
+| method | `com.samsung.android.app.aodservice.AlwaysOnDisplayEx.m15078C` | `startAodIfPolicyAllows` |
 | method | `com.samsung.android.app.aodservice.AlwaysOnDisplayEx.m15100u` | `stopDreamSession` |
 | method | `com.samsung.android.app.aodservice.AlwaysOnDisplayEx.m15098s` | `dispatchAodTrigger` |
 | method | `aod.AODUiController.m5569d` | `attachAodView` |

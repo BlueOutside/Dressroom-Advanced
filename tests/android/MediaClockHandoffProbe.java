@@ -101,6 +101,7 @@ public final class MediaClockHandoffProbe {
         FrameLayout root = new FrameLayout(context);
         verifyStableVideoGeometry(context);
         verifyStillDecodeIsolation();
+        verifyPausedPositionOwnership();
         View host = new View(context);
         root.addView(host);
         host.setAlpha(.73f);
@@ -344,6 +345,64 @@ public final class MediaClockHandoffProbe {
         } finally {
             player.resetMedia();
             release.countDown();
+        }
+    }
+
+    private static final class PausedPositionPlayer extends android.media.MediaPlayer {
+        final java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
+        final java.util.concurrent.CountDownLatch finish = new java.util.concurrent.CountDownLatch(1);
+
+        @Override public boolean isPlaying() { return true; }
+        @Override public void pause() {}
+        @Override public int getDuration() { return 10000; }
+        @Override public int getCurrentPosition() {
+            entered.countDown();
+            try {
+                if (!finish.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                    throw new AssertionError("Position read was not released");
+            } catch (InterruptedException error) { throw new AssertionError(error); }
+            return 2700;
+        }
+    }
+
+    private static void verifyPausedPositionOwnership() throws Exception {
+        var worker = LiveCoverPlayer.class.getDeclaredMethod("worker");
+        worker.setAccessible(true);
+        var codec = (android.os.Handler) worker.invoke(null);
+        var pause = LiveCoverPlayer.class.getDeclaredMethod("pauseOnWorker", long.class);
+        pause.setAccessible(true);
+        for (int changeDuringRead : new int[] {0, 1, 2}) {
+            boolean resetDuringRead = changeDuringRead == 1;
+            LiveCoverPlayer player = new LiveCoverPlayer(null);
+            PausedPositionPlayer nativePlayer = new PausedPositionPlayer();
+            field(LiveCoverPlayer.class, "workerPlayer").set(player, nativePlayer);
+            field(LiveCoverPlayer.class, "workerPrepared").setBoolean(player, true);
+            field(LiveCoverPlayer.class, "workerPlaying").setBoolean(player, true);
+            long seq = ((java.util.concurrent.atomic.AtomicLong)
+                    field(LiveCoverPlayer.class, "generation").get(player)).get();
+            var finished = new java.util.concurrent.CountDownLatch(1);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            codec.post(() -> {
+                try { pause.invoke(player, seq); }
+                catch (Throwable error) { failure.set(error); }
+                finally { finished.countDown(); }
+            });
+            try {
+                check(nativePlayer.entered.await(3, java.util.concurrent.TimeUnit.SECONDS),
+                        "Pause did not enter the position read");
+                if (resetDuringRead) player.resetMedia();
+                else if (changeDuringRead == 2) player.onSurfaceTextureDestroyed(null);
+                nativePlayer.finish.countDown();
+                check(finished.await(3, java.util.concurrent.TimeUnit.SECONDS), "Pause did not finish");
+                if (failure.get() != null) throw new AssertionError(failure.get());
+                int position = field(LiveCoverPlayer.class, "resumePositionMs").getInt(player);
+                check(position == (resetDuringRead ? 0 : 2700),
+                        resetDuringRead ? "Retired pause overwrote the replacement resume position"
+                                : "Same-asset pause lost its resume position across a surface change");
+            } finally {
+                nativePlayer.finish.countDown();
+                player.resetMedia();
+            }
         }
     }
 

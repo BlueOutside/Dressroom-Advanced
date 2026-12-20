@@ -51,6 +51,8 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Matrix transformMatrix = new Matrix();
     private final AtomicLong generation = new AtomicLong();
+    private final Object positionLock = new Object();
+    private long positionEpoch; // Guarded by positionLock; independent of surface replacement.
 
     private TextureView textureView;
     private SurfaceTexture surfaceTexture;
@@ -174,7 +176,6 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
             return;
         }
 
-        if (!sameAsset) resumePositionMs = 0;
         currentKey = assetKey;
         currentFile = mp4File;
         prepared = false;
@@ -184,7 +185,7 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
         videoHeight = 0;
         hideTextureImmediately();
 
-        long seq = generation.incrementAndGet();
+        long seq = advanceGeneration(!sameAsset);
         SurfaceTexture st = surfaceTexture;
         if (st != null) {
             worker().post(() -> prepareOnWorker(seq, mp4File, st));
@@ -338,14 +339,13 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     }
 
     void resetMedia() {
-        generation.incrementAndGet();
+        advanceGeneration(true);
         cancelStill();
         desiredPlaying = false;
         prepared = false;
         firstFrameRendered = false;
         currentKey = "";
         currentFile = null;
-        resumePositionMs = 0;
         videoWidth = 0;
         videoHeight = 0;
         hideTextureImmediately();
@@ -368,7 +368,7 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
         viewHeight = height;
         applyCenterCropTransform();
         if (desiredPlaying && currentFile != null && currentFile.isFile()) {
-            long seq = generation.incrementAndGet();
+            long seq = advanceGeneration(false);
             firstFrameRendered = false;
             prepared = false;
             hideTextureImmediately();
@@ -391,7 +391,7 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
         prepared = false;
         firstFrameRendered = false;
         hideTextureImmediately();
-        generation.incrementAndGet();
+        advanceGeneration(false);
         worker().post(this::releaseOnWorker);
         return true;
     }
@@ -576,18 +576,38 @@ final class LiveCoverPlayer implements TextureView.SurfaceTextureListener {
     }
 
     private void pauseOnWorker(long seq) {
-        if (seq != generation.get() || workerPlayer == null || !workerPrepared) return;
+        long epoch;
+        synchronized (positionLock) {
+            if (seq != generation.get()) return;
+            epoch = positionEpoch;
+        }
+        if (workerPlayer == null || !workerPrepared) return;
         try {
             if (workerPlaying) {
                 if (workerPlayer.isPlaying()) workerPlayer.pause();
                 int pos = workerPlayer.getCurrentPosition();
                 int duration = workerPlayer.getDuration();
                 if (duration > 0 && pos >= duration) pos = pos % duration;
-                if (pos >= 0) resumePositionMs = pos;
+                synchronized (positionLock) {
+                    // A binder position read can finish after the UI replaces the track.
+                    // Surface replacement can retain this asset's latest paused position.
+                    if (epoch == positionEpoch && pos >= 0) resumePositionMs = pos;
+                }
             }
             workerPlaying = false;
         } catch (IllegalStateException ignored) {
             workerPlaying = false;
+        }
+    }
+
+    private long advanceGeneration(boolean resetPosition) {
+        synchronized (positionLock) {
+            long seq = generation.incrementAndGet();
+            if (resetPosition) {
+                positionEpoch++;
+                resumePositionMs = 0;
+            }
+            return seq;
         }
     }
 

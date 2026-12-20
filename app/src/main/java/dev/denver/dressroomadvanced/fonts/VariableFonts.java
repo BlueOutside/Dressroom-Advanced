@@ -184,8 +184,11 @@ public final class VariableFonts {
                                     .setId("dressroom-advanced.imported-font-typeface")
                                     .intercept(
                                             chain -> {
-                                                if (!(chain.getThisObject() instanceof View clock)
-                                                        || !importedClocks.containsKey(clock))
+                                                if (!(chain.getThisObject() instanceof View clock))
+                                                    return chain.proceed();
+                                                if (!importedClocks.containsKey(clock)
+                                                        && !importedClocks.containsKey(
+                                                                ClockProfileOwner.resolve(clock)))
                                                     return chain.proceed();
                                                 try {
                                                     Bundle settings = settings(clock, profile);
@@ -282,6 +285,11 @@ public final class VariableFonts {
 
     static synchronized void configure(DressroomModule module, View clock, Bundle settings) {
         configure(clock, settings);
+        if (ClockProfileOwner.world(clock)) {
+            for (View child : ClockProfileOwner.fontRenderers(clock))
+                configure(module, child, settings);
+            return;
+        }
         if (FontAxisSettings.stretchAllowed(clock.getContext(), settings)) return;
         try (HookTransaction hooks = new HookTransaction()) {
             FontBinding binding = FontBinding.of(clock);
@@ -294,7 +302,7 @@ public final class VariableFonts {
                                             chain -> {
                                                 if (!(chain.getThisObject() instanceof View owner))
                                                     return chain.proceed();
-                                                Bundle ownerSettings = configured.get(owner);
+                                                Bundle ownerSettings = settings(owner, null);
                                                 if (FontAxisSettings.stretchAllowed(
                                                         owner.getContext(), ownerSettings))
                                                     return chain.proceed();
@@ -315,6 +323,12 @@ public final class VariableFonts {
     }
 
     static void configure(View clock, Bundle settings) {
+        if (ClockProfileOwner.resolve(clock) != clock) {
+            // Never retain an inherited profile after this City is detached/reparented.
+            configured.remove(clock);
+            importedClocks.remove(clock);
+            return;
+        }
         if (settings == null) configured.remove(clock);
         else configured.put(clock, settings);
         if (fileId(settings).isEmpty()) importedClocks.remove(clock);
@@ -322,8 +336,9 @@ public final class VariableFonts {
     }
 
     private static Bundle settings(View clock, Profile fallback) {
-        Bundle settings = configured.get(clock);
-        return settings != null || fallback == null ? settings : fallback.settings(clock);
+        View owner = ClockProfileOwner.resolve(clock);
+        Bundle settings = configured.get(owner);
+        return settings != null || fallback == null ? settings : fallback.settings(owner);
     }
 
     static String fileId(Bundle profile) {
@@ -423,7 +438,7 @@ public final class VariableFonts {
     static Typeface compactTypeface(View clock, Typeface fallback) {
         if (clock == null) return fallback;
         try {
-            Bundle settings = configured.get(clock);
+            Bundle settings = settings(clock, null);
             String imported = fileId(settings);
             if (imported.isEmpty()) return fallback;
             Source source = imported(clock.getContext(), imported);
@@ -575,6 +590,11 @@ public final class VariableFonts {
 
     static void preview(View clock, Bundle settings) {
         if (clock == null) return;
+        if (ClockProfileOwner.world(clock)) {
+            configure(clock, settings);
+            for (View child : ClockProfileOwner.fontRenderers(clock)) preview(child, settings);
+            return;
+        }
         Object font = font(clock);
         Bundle values = FontAxisSettings.values(settings);
         String imported = fileId(settings);
@@ -764,6 +784,16 @@ public final class VariableFonts {
         return previous == null
                 ? !values.isEmpty() || !fileId(profile).isEmpty()
                 : !previous.equals(profileKey(profile));
+    }
+
+    static void refresh(View clock, Bundle profile) throws ReflectiveOperationException {
+        for (View renderer : ClockProfileOwner.fontRenderers(clock)) {
+            if (!needsRefresh(renderer, profile)) continue;
+            Object font = ClockBinding.of(renderer).font(renderer);
+            if (font == null) continue;
+            ClockBinding.of(renderer).render(renderer, font);
+            renderer.requestLayout();
+        }
     }
 
     private static Object font(View clock) {

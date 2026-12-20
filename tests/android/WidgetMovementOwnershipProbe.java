@@ -3,24 +3,102 @@ package dev.denver.dressroomadvanced;
 import android.content.Context;
 import android.os.Bundle;
 import android.os.Looper;
+import android.view.View;
 import android.widget.FrameLayout;
 
 /** Custom placement must not restore an offset from before a native animation. */
 public final class WidgetMovementOwnershipProbe {
     private static int checks;
 
+    private static class CurrentPage {
+        View current;
+        public View getCurrentClockView() { return current; }
+    }
+    private static class StaticPage {
+        public static View getCurrentClockView() { return null; }
+    }
+    private static class WrongResultPage {
+        public Object getCurrentClockView() { return null; }
+    }
+    private static class WrongArgumentsPage {
+        public View getCurrentClockView(int ignored) { return null; }
+    }
+
+    private static void rejectsPage(Class<?> page) throws Exception {
+        try {
+            WidgetLayoutCompletion.currentClock(page);
+            throw new AssertionError("Accepted incompatible current-clock page: " + page);
+        } catch (NoSuchMethodException expected) { checks++; }
+    }
+
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
         checks++;
     }
 
+    private static void blendOwnership(Context context, FrameLayout screen, View widget) {
+        View first = new View(context), replacement = new View(context);
+        screen.addView(first);
+        check(first.isAttachedToWindow(), "Blend lifecycle fixture is not attached");
+        DepthAodBlend.update(first, .5f);
+        check(Float.valueOf(.5f).equals(DepthAodBlend.amount(widget)), "Shared widget missed native blend");
+        DepthAodBlend.update(first, .8f);
+        check(Float.valueOf(.8f).equals(DepthAodBlend.amount(widget)), "Latest native blend was lost");
+        screen.removeView(first);
+        check(DepthAodBlend.amount(widget) == null, "Detached clock retained the window's AOD blend");
+        screen.addView(first);
+        check(DepthAodBlend.amount(widget) == null, "Reattachment resurrected a stale ambient session");
+        screen.addView(replacement);
+        DepthAodBlend.update(first, 1f);
+        DepthAodBlend.update(replacement, 0f);
+        screen.removeView(first);
+        check(Float.valueOf(0f).equals(DepthAodBlend.amount(widget)),
+                "Outgoing clock detach cleared its replacement's awake blend");
+        screen.removeView(replacement);
+        check(DepthAodBlend.amount(widget) == null, "Replacement cleanup lost native dozing fallback");
+
+        FrameLayout rootA = new FrameLayout(context), rootB = new FrameLayout(context);
+        View a = new View(context), b = new View(context);
+        rootA.addView(a); rootB.addView(b);
+        DepthAodBlend.update(a, 1f); DepthAodBlend.update(b, 0f);
+        check(Float.valueOf(1f).equals(DepthAodBlend.amount(rootA))
+                        && Float.valueOf(0f).equals(DepthAodBlend.amount(rootB)),
+                "Independent window roots shared a doze observation");
+        // Detached trees exercise reparenting without an attachment callback.
+        rootA.removeView(a); rootB.addView(a);
+        check(DepthAodBlend.amount(rootA) == null, "Reparented clock retained its old root's blend");
+        check(Float.valueOf(0f).equals(DepthAodBlend.amount(rootB)),
+                "Reparenting silently replaced another root's current emitter");
+    }
+
     static void run(Context context, AndroidProbeActivity.Scene scene) throws Exception {
         checks=0;
+        // The loaded page contract decides docking ownership independently of host firmware.
+        CurrentPage page = new CurrentPage();
+        var currentClock = WidgetLayoutCompletion.currentClock(CurrentPage.class);
+        View outgoing = new View(context), incoming = new View(context);
+        page.current = outgoing;
+        check(currentClock.invoke(page) == outgoing, "Page current-clock contract lost its owner");
+        page.current = incoming;
+        check(currentClock.invoke(page) == incoming, "Page current-clock getter retained an outgoing clock");
+        rejectsPage(StaticPage.class);
+        rejectsPage(WrongResultPage.class);
+        rejectsPage(WrongArgumentsPage.class);
+        ClassLoader missingPage = new ClassLoader(WidgetMovementOwnershipProbe.class.getClassLoader()) {
+            @Override protected Class<?> loadClass(String name, boolean resolve)
+                    throws ClassNotFoundException {
+                if (name.equals(WidgetLayoutCompletion.CLOCK_PAGE)) throw new ClassNotFoundException(name);
+                return super.loadClass(name, resolve);
+            }
+        };
+        check(!WidgetLayoutCompletion.hasCurrentClockPage(missingPage),
+                "Missing provider page disabled the legacy docking fallback");
         FrameLayout screen = new FrameLayout(context), widgets = new FrameLayout(context);
         screen.addView(widgets);
         scene.attach(screen,1000,1600);
         screen.layout(0, 0, 1000, 1600);
         widgets.layout(50, 100, 250, 200);
+        blendOwnership(context, screen, widgets);
         Bundle settings = new Bundle();
         settings.putInt("anchor", 5);
         settings.putFloat("freeX", .8f);
