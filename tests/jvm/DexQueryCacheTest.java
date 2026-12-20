@@ -53,6 +53,18 @@ public final class DexQueryCacheTest {
             DexSignatures.cached(()->{
                 check(callers(file.toFile()).equals(linear),
                         "Indexed virtual/static/range calls and payload bytes match the original scanner");
+                var bodies = callers(file.toFile());
+                if (!bodies.isEmpty() && bodies.get(0).calls().size() > 1) {
+                    var calls = bodies.get(0).calls();
+                    check(calls.get(0).owner() == calls.get(1).owner(),
+                            "Repeated call metadata was decoded into separate strings");
+                    check(!calls.get(0).isStatic() && calls.get(1).isStatic()
+                                    && calls.get(0).offset() != calls.get(1).offset(),
+                            "Metadata reuse changed invocation kind or instruction coordinates");
+                    check(DexSignatures.sessionStats().metadataBytes() > 0
+                                    && DexSignatures.sessionStats().metadataBytes() <= 1024 * 1024,
+                            "Metadata reuse exceeded its session budget");
+                }
                 check(DexSignatures.sessionStats().callerIndexes()==1,
                         "Caller index is local to the section that references this target owner");
                 int bytesUsed=DexSignatures.sessionStats().indexBytes();
@@ -85,6 +97,8 @@ public final class DexQueryCacheTest {
             Files.setLastModifiedTime(file,FileTime.fromMillis(System.currentTimeMillis()+6000));
             check(callers(file.toFile()).isEmpty(),"Source replacement invalidates positive caller results");
             check(DexSignatures.sessionStats().indexBytes()==12,"Replacing source releases old caller operands from the budget");
+            check(DexSignatures.sessionStats().metadataBytes()==0,
+                    "Replacing a source retained stale member/call metadata");
             return null;
         });
         Files.write(file,withCode(0x106e,0));
@@ -98,6 +112,7 @@ public final class DexQueryCacheTest {
         Path directory=Files.createTempDirectory("dex-query-contract");
         try {
             Path file=directory.resolve("source.dex");Files.write(file,fixture("first_anchor"));
+            verifyPreparation(directory);
             verifyCallers(file);
             Files.write(file,fixture("first_anchor"));
             check(DexSignatures.sessionStats()==null,"No process-wide session retained");
@@ -233,5 +248,59 @@ public final class DexQueryCacheTest {
         }finally {
             try(var paths=Files.walk(directory)){for(Path path:paths.sorted(java.util.Comparator.reverseOrder()).toList())Files.deleteIfExists(path);}
         }
+    }
+
+    private static void verifyPreparation(Path directory) throws Exception {
+        Path ready = directory.resolve("prepared.dex"); Files.write(ready, fixture("prepared_anchor"));
+        DexSignatures.prewarm(ready.toFile(), Runnable::run);
+        DexSignatures.cached(() -> {
+            check(DexSignatures.read(ready.toFile(),Set.of("prepared_anchor")).size()==1,
+                    "Prepared source changed query results");
+            check(DexSignatures.sessionStats().warmSources()==1,
+                    "Prepared readers were not transferred into the install session");
+            return null;
+        });
+        DexSignatures.cached(() -> {
+            DexSignatures.read(ready.toFile(),Set.of("prepared_anchor"));
+            check(DexSignatures.sessionStats().warmSources()==0,
+                    "Prepared readers were shared across independent sessions");
+            return null;
+        });
+        Path race = directory.resolve("foreground-wins.dex"); Files.write(race, fixture("foreground_anchor"));
+        var jobs = new java.util.ArrayDeque<Runnable>();
+        DexSignatures.prewarm(race.toFile(), jobs::add);
+        DexSignatures.cached(() -> {
+            check(DexSignatures.read(race.toFile(),Set.of("foreground_anchor")).size()==1
+                            && DexSignatures.sessionStats().warmSources()==0,
+                    "Foreground resolver waited for unfinished preparation");
+            return null;
+        });
+        jobs.remove().run();
+        DexSignatures.cached(() -> {
+            DexSignatures.read(race.toFile(),Set.of("foreground_anchor"));
+            check(DexSignatures.sessionStats().warmSources()==0,
+                    "Canceled worker published a stale snapshot");
+            return null;
+        });
+        Path replaced = directory.resolve("prepared-replaced.dex"); Files.write(replaced, fixture("old_anchor"));
+        DexSignatures.prewarm(replaced.toFile(), Runnable::run);
+        Files.write(replaced, fixture("new_anchor"));
+        Files.setLastModifiedTime(replaced,FileTime.fromMillis(System.currentTimeMillis()+9000));
+        DexSignatures.cached(() -> {
+            check(DexSignatures.read(replaced.toFile(),Set.of("old_anchor")).isEmpty()
+                            && DexSignatures.read(replaced.toFile(),Set.of("new_anchor")).size()==1,
+                    "Preparation ignored an APK/source replacement");
+            check(DexSignatures.sessionStats().warmSources()==0,"Replaced prepared source was adopted");
+            return null;
+        });
+        Path retry = directory.resolve("prepare-rejected.dex"); Files.write(retry, fixture("retry_anchor"));
+        try {DexSignatures.prewarm(retry.toFile(), task -> {throw new IllegalStateException("queue rejected");});}
+        catch(IllegalStateException expected){checks++;}
+        DexSignatures.prewarm(retry.toFile(), Runnable::run);
+        DexSignatures.cached(() -> {
+            DexSignatures.read(retry.toFile(),Set.of("retry_anchor"));
+            check(DexSignatures.sessionStats().warmSources()==1,"Rejected preparation poisoned later retries");
+            return null;
+        });
     }
 }

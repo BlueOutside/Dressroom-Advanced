@@ -1,5 +1,33 @@
 # One UI 9 Depth & Wallpaper Region Deep Dive vs. Dressroom Advanced
 
+## Editor-to-lockscreen restoration audit (2026-12-16)
+
+Three shared restoration paths were corrected:
+
+- `ModuleClockView.setFontType(ClockFontData)` forwards to its installed inner
+  clock without updating the outer font data. Reading the outer placeholder can
+  select font 0 and miss a saved depth profile. `ClockBinding` now reads the font
+  and requested font ID from the structurally verified, mounted inner renderer.
+  The native font-render override also forwards to that renderer. It is not an
+  empty renderer; the missing state is the outer stored font data.
+- Settings observer registration could fail after a clock had already entered
+  the tracked-view list. A later attachment then skipped registration. The new
+  subscription retries six times with bounded exponential delays, coalesces
+  repeated requests, and refreshes attached clocks after recovery. Later wake or
+  attach work can retry after that window. Wallpaper broadcasts now refresh the
+  saved profile on 8.0/8.5/9.0 as well as 9.5; old masks are not retained across a
+  confirmed wallpaper identity change.
+- Widget drafts copied new mask metadata over old video/Graphic metadata without
+  clearing absent fields. Handoffs now replace source metadata, removing obsolete
+  video tracks, Graphic identities, fingerprints and source references while
+  preserving widget depth/AOD policy and the newly selected mask.
+
+Validation: 55 JVM suites, the 21 supplied APK declaration/call-site checks, and
+131 checks in five on-device isolated suites passed. Device coverage includes
+native 9.0 AOD module font identity, source readiness, delayed post-Apply IDs,
+screen separation and runtime/editor depth reads. No real wallpaper Apply was
+performed, so this is not visual certification for every provider or wallpaper.
+
 **Reference APK:** `com.samsung.android.app.aodservice` `8.9.66.1` (version code `896601000`)  
 **Scope:** Samsung One UI 9's native wallpaper subject/background region, erase-background, expand-offset, and AOD SelfMove pipelines compared against Dressroom Advanced's live subject depth pipeline, `SharedMemory` motion IPC, clock/widget/media occlusion hooks, and concrete improvement opportunities.  
 **Aliases:** Newly renamed `aod.*` symbols referenced here are catalogued in [AOD_9_ALIASES.md](AOD_9_ALIASES.md#wallpaper-region-stretch-geometry-and-depth-adjacent-pass-2026-11-12).  

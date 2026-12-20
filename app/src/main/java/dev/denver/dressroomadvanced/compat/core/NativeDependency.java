@@ -79,9 +79,11 @@ final class NativeDependency {
 
     static Object unwrapSupplier(Object owner, String preferredField, Class<?> expectedValue)
             throws ReflectiveOperationException {
+        Field inspected = null;
         if (preferredField != null) {
             try {
                 java.lang.reflect.Field f = owner.getClass().getDeclaredField(preferredField);
+                inspected = f;
                 if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
                     f.setAccessible(true);
                     Object raw = f.get(owner);
@@ -94,10 +96,13 @@ final class NativeDependency {
                     }
                 }
             } catch (ReflectiveOperationException ignored) {
+                // The preferred name is a hint, not proof of this supplier's role.
             }
         }
         Object matched = null;
         for (java.lang.reflect.Field f : owner.getClass().getDeclaredFields()) {
+            // A replaceable supplier is sampled once per lookup, including null/failure.
+            if (f.equals(inspected)) continue;
             if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive())
                 continue;
             f.setAccessible(true);

@@ -427,6 +427,7 @@ wake/doze transitions on the same reference build (`8.9.66.1`):
 | `C0191c9` / `C0155b9` | `C` (`f4700C`) / `F` (`f3236F`) | field | `mNeedClockContainer` |
 | `C1042z5` (`AODPolicy`) | `a..l` / `f36610a..f36621l` | fields | `mClockInfo`, `mPaletteColorIndex`, `mCustomColor`, `mIsAdaptiveColorMode`, `mIsSeamlessEnabled`, `mIsWonderLandAmbientWallpaperEnabled`, `mIsLiveClockEnabled`, `mIsSelfMoveEnabled`, `mIsDelayLiveClockEnabled`, `mIsTapToShowEnabled`, `mIsShowForNewNotiEnabled`, `mIsSleepStateEnabled` |
 | `jn1` (`BlurBlockDebouncer`) | `a` (`m6660a`) / `b` (`m6661b`) | methods | `cancel` / `schedule` |
+| `jn1` (`BlurBlockDebouncer`) | `a` / `b` / `c` / `d` / `e` / `f` | fields | `handler` / `delayMs` / `blockerName` / `deferredUpdate` / `logger` / `pendingCallback` |
 | `ly0` | `t` / `m7731t` | method | `isDirectBootLocked` |
 | `cj1` | `S` / `m2809S` | method | `isFullScreenAODSupported` |
 | `SettingsHelper` | `j` / `m15229j` | method | `isAODShowLockscreenWallpaper` |
@@ -733,6 +734,7 @@ this reference build and the module keeps signature-based resolution.
 | method | `DigitalDualClockView.m16989W0` / `m16991V0` / `m16992X0` / `m16994Z0` | `setImageViewsColorFilter` / `setTimeAndSpaceVisibility` / `updateAreaVisibility` / `applyDateTimeTexts` | view-binding bodies |
 | method | `DigitalHorizontalClockView.m16996W0` / `m16997X0` | `onFontStyleUpdated` / `showNormalTimeArea` | log label / normal-vs-stretch area switch |
 | method | `AnalogClockView.m16951V0` | `applyScalePivotToView` | `getScalePivot()` |
+| method | `AnalogClockView.m16952W0` | `updateAlternateCalendarVisibility` | `setDateVisibility` caller and native visibility writes |
 | method | `CityClockView.m16953a1` | `setTextSizeScaled` | setTextSize wrapper |
 
 Area notes: `common.grid.rule`, `common.provider.p003DB`, and
@@ -1078,3 +1080,15 @@ sleep/wake. Preserve this build as the working reference. Because r3 adds only
 observation hooks, the report does not establish a causal rendering fix; a
 process reload or timing change remains possible. Do not remove the bounded
 trace or claim a particular occluding native layer was proven responsible.
+
+## Clock-family audit (2026-12-16)
+
+`WorldClockView.W0` is renamed `createCityClock` in JADX. Its two callers are
+`setCities` and the city-rebinding helper. The method inflates the city layout
+and forwards category, burn-in, suspend and size state, but not the parent clock
+type. This is analysis naming only; it adds no obfuscated runtime binding.
+
+`WorldClockView.V0` is renamed `configureCityClock`: it forwards doze, font,
+wallpaper color, shadow and palette state before the city is added to its parent.
+Inheritance therefore resolves from the live hierarchy after mounting; no global
+last-used World or permanently copied child identity is used.

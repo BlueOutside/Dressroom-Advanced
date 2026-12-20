@@ -266,6 +266,16 @@ public final class Matrix {
         }
     }
     private ClockAbi provider() throws Exception {
+        if(classes.containsKey(ModuleClockBinding.MODULE)) {
+            var install=ContractChecks.unique(methods(ModuleClockBinding.MODULE,"setClockType","V",
+                    List.of("I",CLOCK_VIEW),false),"module clock installation");
+            var body=ContractChecks.unique(DexSignatures.read(apk,Set.of("setClockType: "))
+                    .stream().filter(b->b.owner().equals(ModuleClockBinding.MODULE)
+                            && b.name().equals(install.getName())
+                            && b.parameters().equals(List.of("I",CLOCK_VIEW))).toList(),"module clock body");
+            ModuleClockBinding.select(body);
+            details.add("module inner renderer=verified native installation write");
+        }
         var setter=ContractChecks.unique(methods(CLOCK,"setFontType","V",List.of(FONT),false),"font setter");
         var calls=new LinkedHashSet<String>(calls(setter));
         for(var inner:methods(CLOCK,"setFontTypeInternal","V",List.of(FONT),false))
@@ -325,6 +335,24 @@ public final class Matrix {
                     && methods(plugin,"setIsDozing","V",List.of("Z","Z"),false).size()==1
                     && methods(plugin,"onDozeAmountChanged","V",List.of("F","F"),false).size()==1;
             details.add("ambient session="+(ambient?"named plugin ABI":"platform-only fallback (plugin ABI differs)"));
+            if(ambient) {
+                var dreams=DexSignatures.read(apk,Set.of("onDreamingStarted()",AodDreamSessionBinding.ALREADY_STARTED));
+                var start=ContractChecks.unique(dreams.stream().filter(body->body.owner().equals(plugin)
+                        && body.name().equals("onDreamingStarted")).toList(),"Plugin dream entry");
+                var nativeStarts=dreams.stream().filter(body->body.anchors().containsKey(AodDreamSessionBinding.ALREADY_STARTED)
+                        && start.calls().stream().anyMatch(call->!call.isStatic() && call.owner().equals(body.owner())
+                                && call.name().equals(body.name()) && call.parameters().equals(body.parameters())
+                                && call.result().equals(body.result()))).toList();
+                if(nativeStarts.isEmpty())details.add("deferred dream=unavailable (result-only fallback)");
+                else {
+                    var boundary=AodDreamSessionBinding.select(start,ContractChecks.unique(nativeStarts,"Native dream entry"));
+                    for(var member:List.of(boundary.owner(),boundary.started()))
+                        one(java.util.stream.StreamSupport.stream(type(member.owner()).getInstanceFields().spliterator(),false)
+                                .filter(field->field.getName().equals(member.name()) && field.getType().equals(member.type())).count(),
+                                "Native dream-session member");
+                    details.add("deferred dream=native session flag validated");
+                }
+            }
         }else details.add("ambient session=platform-only fallback (no plugin)");
         var positionBodies=DexSignatures.read(apk,AodPositionContract.ANCHORS);
         if(positionBodies.isEmpty())details.add("native AOD positions=unavailable (existing geometry fallback)");

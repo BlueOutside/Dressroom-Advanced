@@ -732,8 +732,10 @@ public final class MediaFullscreenExtras {
                     || !showing || current == null || current.closing || current.small.get() != null
                     || bitmap == null || bitmap.isRecycled() || destination.isEmpty()) return false;
             AodState.Snapshot state = AodCoordinator.snapshot(parent, ScreenIdentity.current());
-            // LTPO/black AOD retain their existing policy. This is an ordinary screen-off gap.
-            if (state.aodEnabledOr(true)) return false;
+            // Both native AOD variants own a physically dozing display. A saved AOD
+            // setting alone cannot distinguish them from an ordinary screen-off gap.
+            if (state.physicalDoze()
+                    || state.displayState() == 0 && state.aodEnabledOr(true)) return false;
             if (state.sleepRequested() || state.displayOff()) return true;
             View card = wakeCard(parent);
             if (card == null || !card.getGlobalVisibleRect(current.expandedControlsBounds)

@@ -3,6 +3,7 @@ package dev.denver.dressroomadvanced;
 import android.view.View;
 
 import java.lang.reflect.Method;
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -29,6 +30,14 @@ final class AodStretchExtras {
             float dozeAmount,
             boolean returning) {
         return enabled && !mediaExpanded && (dozing || dozeAmount > 0f || !returning);
+    }
+
+    static boolean restoreAxes(Field field, Object controller, Object temporary, Object original)
+            throws IllegalAccessException {
+        // Native cancellation/render callbacks can select axes for a newer font.
+        if (field.get(controller) != temporary) return false;
+        field.set(controller, original);
+        return true;
     }
 
     static synchronized void install(DressroomModule module, Class<?> base)
@@ -87,15 +96,16 @@ final class AodStretchExtras {
                                                     return chain.proceed();
                                                 }
                                                 Object result;
+                                                boolean restored = false;
                                                 try {
                                                     result = chain.proceed();
                                                 } finally {
                                                     try {
-                                                        binding.axes.set(controller, axis);
+                                                        restored = restoreAxes(binding.axes, controller, remaining, axis);
                                                     } catch (Exception ignored) {
                                                     }
                                                 }
-                                                if (returning && remaining.isEmpty()) {
+                                                if (restored && returning && remaining.isEmpty()) {
                                                     try {
                                                         ClockBinding clockBinding =
                                                                 ClockBinding.of(clock);

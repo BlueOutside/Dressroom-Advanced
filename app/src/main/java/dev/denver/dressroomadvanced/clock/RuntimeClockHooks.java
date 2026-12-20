@@ -47,15 +47,18 @@ final class RuntimeClockHooks {
             Collections.synchronizedMap(new WeakHashMap<>());
     private final java.util.Map<View, Integer> fontRetries =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private XposedInterface.HookHandle bootstrap;
-    private final Object bootstrapLock = new Object();
+    private final DiscoveryBootstrap bootstrap = new DiscoveryBootstrap();
+    private final java.util.Map<ClassLoader, Integer> discoveryRetries = new WeakHashMap<>();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final DeferredDiscovery<ClassLoader> discovery;
-    private static final java.util.concurrent.atomic.AtomicBoolean observing =
-            new java.util.concurrent.atomic.AtomicBoolean();
+    private final RuntimeSettingsSubscription settingsSubscription;
 
     RuntimeClockHooks(DressroomModule module) {
         this.module = module;
+        settingsSubscription = new RuntimeSettingsSubscription(
+                (task, delay) -> main.postDelayed(task, delay),
+                () -> main.post(this::refreshAttached),
+                error -> module.report("Runtime settings observer deferred", error));
         widgets = new RuntimeWidgetHooks(module);
         ScreenIdentity.observe(() -> main.post(() -> {
             MediaDepthTransition.screenChanged();
@@ -71,6 +74,7 @@ final class RuntimeClockHooks {
                         task -> main.post(DexSignatures.cachedContinuation(task)),
                         loader -> {
                             try {
+                                stopBootstrap();
                                 android.util.Log.i(
                                         DressroomModule.TAG,
                                         "Deferred provider installation starting");
@@ -79,15 +83,17 @@ final class RuntimeClockHooks {
                                                 "com.samsung.android.uniform.widget.clock.AbsClockView",
                                                 false,
                                                 loader));
-                                synchronized (bootstrapLock) {
-                                    if (bootstrap != null) {
-                                        bootstrap.unhook();
-                                        bootstrap = null;
-                                    }
-                                }
+                                discoveryRetries.remove(loader);
                                 return true;
                             } catch (Exception | LinkageError error) {
                                 module.report("Deferred provider discovery failed", error);
+                                if (retryableDiscovery(error)) {
+                                    int retry = discoveryRetries.getOrDefault(loader, 0);
+                                    if (retry < 2) {
+                                        discoveryRetries.put(loader, retry + 1);
+                                        main.postDelayed(() -> retryDiscovery(loader), 500L << retry);
+                                    }
+                                }
                                 return false;
                             }
                         });
@@ -96,20 +102,20 @@ final class RuntimeClockHooks {
     void install(ClassLoader loader) {
         try {
             try {
-                discovery.offer(
+                ClassLoader provider =
                         Class.forName(
                                         "com.samsung.android.uniform.widget.clock.AbsClockView",
                                         false,
                                         loader)
-                                .getClassLoader());
+                                .getClassLoader();
+                providerFound(provider);
                 return;
             } catch (ClassNotFoundException ignored) {
             }
-            synchronized (bootstrapLock) {
-                if (bootstrap != null) return;
+            if (bootstrap.begin()) {
                 Method load =
                         ClassLoader.class.getDeclaredMethod("loadClass", String.class, boolean.class);
-                bootstrap =
+                XposedInterface.HookHandle discoveryHook =
                         module.hook(load)
                                 .setId("dressroom-advanced.provider-discovery")
                                 .intercept(
@@ -121,15 +127,42 @@ final class RuntimeClockHooks {
                                                                     .equals(name)
                                                             || "com.samsung.android.uniform.plugins.UfClockProvider"
                                                                     .equals(name))) {
-                                                discovery.offer(loaded.getClassLoader());
+                                                providerFound(loaded.getClassLoader());
                                             }
                                             return result;
                                         });
+                bootstrap.installed(discoveryHook::unhook);
                 android.util.Log.i(DressroomModule.TAG, "Waiting for runtime clock provider");
             }
         } catch (Exception | LinkageError e) {
+            bootstrap.failed();
             module.report("Runtime clock hooks unavailable", e);
         }
+    }
+
+    private void stopBootstrap() {
+        try { bootstrap.discovered(); }
+        catch (RuntimeException | LinkageError error) {
+            module.report("Provider discovery hook cleanup deferred", error);
+        }
+    }
+
+    private void retryDiscovery(ClassLoader loader) { discovery.offer(loader); }
+
+    private void providerFound(ClassLoader loader) {
+        stopBootstrap();
+        try { DexSignatures.prewarm(loader); }
+        catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            module.report("Optional provider DEX preparation unavailable", error);
+        }
+        discovery.offer(loader);
+    }
+
+    private static boolean retryableDiscovery(Throwable error) {
+        for (int i = 0; i < 8 && error != null; i++, error = error.getCause())
+            if (error instanceof ClassNotFoundException || error instanceof java.io.IOException)
+                return true;
+        return false;
     }
 
     private synchronized void installProvider(Class<?> base) throws ReflectiveOperationException {
@@ -216,7 +249,7 @@ final class RuntimeClockHooks {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 module.report("Clock sizing binding unavailable", error);
             }
-            VariableFonts.install(module, base, view -> profiles.get(view));
+            VariableFonts.install(module, base, view -> profiles.get(ClockProfileOwner.resolve(view)));
             Class<?> font =
                     Class.forName(
                             "com.samsung.android.clockpack.plugins.clock.ClockFontData",
@@ -242,16 +275,18 @@ final class RuntimeClockHooks {
                                         boolean previous = manual.get();
                                         try {
                                             View view = (View) chain.getThisObject();
+                                            View profileOwner = ClockProfileOwner.resolve(view);
+                                            if (profileOwner != view) profiles.remove(view);
                                             Object requestedFont = chain.getArg(0);
                                             ProfileRead loaded = null;
                                             try {
                                                 loaded = read(view, identity(view, requestedFont));
                                                 Bundle settings = loaded.settings();
-                                                if (settings != null) {
+                                                if (settings != null && profileOwner == view) {
                                                     profiles.put(
                                                             (View) chain.getThisObject(), settings);
-                                                    BlurEffects.bindSettings(
-                                                            (View) chain.getThisObject(), settings);
+                                                    if (ClockProfileOwner.resolve(view) == view)
+                                                        BlurEffects.bindSettings(view, settings);
                                                 }
                                                 boolean held =
                                                         settings != null
@@ -276,11 +311,12 @@ final class RuntimeClockHooks {
                                             VariableFonts.configure(
                                                     module,
                                                     (View) chain.getThisObject(),
-                                                    profiles.get((View) chain.getThisObject()));
+                                                    profiles.get(profileOwner));
                                             VariableFonts.forget((View) chain.getThisObject());
                                             Bundle fontProfile =
-                                                    profiles.get((View) chain.getThisObject());
+                                                    profiles.get(profileOwner);
                                             if (fontProfile != null
+                                                    && ClockProfileOwner.resolve(view) == view
                                                     && DepthBinding.provider(
                                                             (View) chain.getThisObject())) {
                                                 View clock = (View) chain.getThisObject();
@@ -314,7 +350,8 @@ final class RuntimeClockHooks {
                             .setId("dressroom-advanced.runtime-manual-validation")
                             .intercept(
                                     chain -> {
-                                        Bundle profile = profiles.get((View) chain.getThisObject());
+                                        Bundle profile = profiles.get(ClockProfileOwner.resolve(
+                                                (View) chain.getThisObject()));
                                         if (!manual.get()
                                                 && (profile == null
                                                         || (!profile.getBoolean("manual")
@@ -613,6 +650,7 @@ final class RuntimeClockHooks {
     }
 
     private void applyBlur(View view) {
+        if (ClockProfileOwner.resolve(view) != view) return;
         BlurAppearance.trackClock(view);
         if (!ClockBinding.of(view).legacy) {
             BlurEffects.apply(view);
@@ -623,6 +661,7 @@ final class RuntimeClockHooks {
     private record ProfileRead(ProfileIdentity identity, Bundle settings) {}
 
     private ProfileIdentity identity(View view, Object font) throws ReflectiveOperationException {
+        view = ClockProfileOwner.resolve(view);
         String category = String.valueOf(Reflect.call(view, "getCategory"));
         if (!category.equals("LOCK_SCREEN") && !category.equals("AOD")) return null;
         if (!ScreenIdentity.supported() && view.getDisplay() != null && view.getDisplay().getDisplayId() != 0) return null;
@@ -943,6 +982,7 @@ final class RuntimeClockHooks {
     }
 
     private void apply(View view, ProfileRead loaded) {
+        observeSettings(view.getContext());
         boolean providerReady = false;
         try {
             Object clockFont = ClockBinding.of(view).font(view);
@@ -952,6 +992,23 @@ final class RuntimeClockHooks {
             providerReady = true;
             RuntimeDiagnostics.clock(view);
             VariableFonts.configure(module, view, settings);
+            if (ClockProfileOwner.resolve(view) != view) {
+                // Root composition belongs to World; children only refresh native glyphs/date.
+                profiles.remove(view);
+                missingProfiles.remove(view);
+                settingsRetries.remove(view);
+                BlurEffects.bindSettings(view, null);
+                if (effects.remove(view)) {
+                    ShadowEffects.apply(view, false, 0, 0, 0, 0);
+                    // Clear only the former root entry. World owns the shared digit masks now.
+                    DepthEffects.apply(view, false, null);
+                    DepthEffects.bindVideoTrack(view, null);
+                    GraphicalDepthClient.bind(view, null, false);
+                }
+                VariableFonts.refresh(view, settings);
+                DateEffects.apply(view);
+                return;
+            }
             boolean waitingForFont = identity != null && identity.font() == 0;
             if (settings != null || !waitingForFont) settingsRetries.remove(view);
             if (settings == null && waitingForFont) {
@@ -1038,13 +1095,7 @@ final class RuntimeClockHooks {
             if (DepthBinding.provider(view)) applyDepth(view, settings);
             effects.add(view);
             ClockBinding.of(view).refreshAppearance(view);
-            if (VariableFonts.needsRefresh(view, settings)) {
-                Object font = ClockBinding.of(view).font(view);
-                if (font != null) {
-                    ClockBinding.of(view).render(view, font);
-                    view.requestLayout();
-                }
-            }
+            VariableFonts.refresh(view, settings);
             view.invalidate();
         } catch (Exception e) {
             module.report("Runtime settings apply deferred", e);
@@ -1063,6 +1114,7 @@ final class RuntimeClockHooks {
     }
 
     private void track(View view) {
+        observeSettings(view.getContext());
         MediaClockContrast.track(view);
         MediaClockVisibility.attach(view);
         clocks.removeIf(reference -> reference.get() == null);
@@ -1070,6 +1122,10 @@ final class RuntimeClockHooks {
         clocks.add(new WeakReference<>(view));
         view.addOnLayoutChangeListener(
                 (clock, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+                    if (ClockProfileOwner.resolve(clock) != clock) {
+                        DateEffects.apply(clock);
+                        return;
+                    }
                     int orientation = LayoutOrientation.current(clock.getContext());
                     int screen = ScreenIdentity.current();
                     Bundle profile = profiles.get(clock);
@@ -1097,9 +1153,16 @@ final class RuntimeClockHooks {
                                     || DepthEffects.hasSubject(clock)))
                         applyDepth(clock, profile);
                 });
-        if (!observing.compareAndSet(false, true)) return;
-        try {
-            view.getContext()
+    }
+
+    private void observeSettings(android.content.Context context) {
+        if (settingsSubscription.registered()) return;
+        android.content.Context app = context.getApplicationContext();
+        WeakReference<android.content.Context> reference = new WeakReference<>(app == null ? context : app);
+        settingsSubscription.ensure(() -> {
+            android.content.Context current = reference.get();
+            if (current == null) throw new IllegalStateException("Clock context is no longer available");
+            current
                     .getContentResolver()
                     .registerContentObserver(
                             SettingsProvider.URI,
@@ -1113,11 +1176,8 @@ final class RuntimeClockHooks {
                                     refreshAttached();
                                 }
                             });
-        } catch (RuntimeException error) {
-            observing.set(false);
-            throw error;
-        }
-        if (PlatformGate.oneUiVersion() >= 90500) observeWallpaper(view.getContext());
+            observeWallpaper(current);
+        });
     }
 
     // WallpaperManagerService still broadcasts ACTION_WALLPAPER_CHANGED on every wallpaper change.
@@ -1168,6 +1228,7 @@ final class RuntimeClockHooks {
     }
 
     private static void applyDepth(View view, Bundle profile) {
+        if (ClockProfileOwner.resolve(view) != view) return;
         boolean enabled = profile != null && profile.getBoolean("depthEnabled");
         byte[] mask = profile == null ? null : profile.getByteArray("depthMask");
         boolean hideOnAod = profile != null && profile.getBoolean("depthOffAod");

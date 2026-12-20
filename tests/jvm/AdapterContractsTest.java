@@ -426,6 +426,8 @@ public final class AdapterContractsTest {
                         && !AodStretchExtras.preserveHeight(true, false, false, 0f, true)
                         && AodStretchExtras.preserveHeight(true, false, false, 0.25f, true),
                 "AOD height transition preservation contract changed");
+        verifyAxisRestoreOwnership();
+        verifyModuleClockOwnership();
         check(
                 SavedStretch.heights(new float[] {1.5f, 2.0f}).equals(List.of(1.5f, 2.0f))
                         && SavedStretch.heights(new float[0]) == null
@@ -433,5 +435,67 @@ public final class AdapterContractsTest {
                         && SavedStretch.heights(new float[] {Float.NaN, 1.5f}) == null,
                 "Saved stretch heights contract changed");
         System.out.println("Adapter contracts: " + checks + " checks passed");
+    }
+
+    private static void verifyAxisRestoreOwnership() throws Exception {
+        class Controller {Object axes;}
+        var controller = new Controller();
+        var field = Controller.class.getDeclaredField("axes");
+        Object original = new ArrayList<>(List.of("HEGT", "wght"));
+        Object temporary = new ArrayList<>(List.of("wght"));
+        controller.axes = temporary;
+        check(AodStretchExtras.restoreAxes(field, controller, temporary, original)
+                        && controller.axes == original, "Unchanged temporary axes did not restore");
+        controller.axes = new ArrayList<>(List.of("wght"));
+        Object nativeAxes = controller.axes;
+        check(!AodStretchExtras.restoreAxes(field, controller, temporary, original)
+                        && controller.axes == nativeAxes, "Equal native replacement lost axis ownership");
+        controller.axes = null;
+        check(!AodStretchExtras.restoreAxes(field, controller, temporary, original)
+                        && controller.axes == null, "Native disabled axes were resurrected");
+        Object nested = new ArrayList<>();
+        controller.axes = nested;
+        check(AodStretchExtras.restoreAxes(field, controller, nested, temporary)
+                        && AodStretchExtras.restoreAxes(field, controller, temporary, original)
+                        && controller.axes == original, "Nested scopes lost their parent axis ownership");
+        controller.axes = temporary;
+        try { throw new IllegalStateException("native render failed"); }
+        catch (IllegalStateException expected) {
+            check(AodStretchExtras.restoreAxes(field, controller, temporary, original)
+                            && controller.axes == original, "Exceptional native render retained temporary axes");
+        }
+        controller.axes = nativeAxes;
+        check(!AodStretchExtras.restoreAxes(field, controller, temporary, original),
+                "Repeated cleanup overrode newer native axes");
+    }
+
+    private static DexSignatures.Body moduleBody(String owner, String name, List<String> parameters,
+            String result, int access, List<DexSignatures.Write> writes) {
+        return new DexSignatures.Body(owner, name, parameters, result, access,
+                java.util.Map.of(), List.of(), writes, List.of());
+    }
+
+    private static void verifyModuleClockOwnership() throws Exception {
+        String owner = ModuleClockBinding.MODULE, base = ModuleClockBinding.BASE;
+        List<String> args = List.of("I", ModuleClockBinding.CLOCK);
+        var first = new DexSignatures.Member(owner, "innerBuildA", base);
+        var second = new DexSignatures.Member(owner, "innerBuildB", base);
+        for (var field : List.of(first, second)) {
+            var body = moduleBody(owner, "setClockType", args, "V", 1,
+                    List.of(new DexSignatures.Write(1, field), new DexSignatures.Write(2, field)));
+            check(ModuleClockBinding.select(body).equals(field),
+                    "Module renderer depended on a renamed field or rejected repeated writes");
+        }
+        missing(() -> ModuleClockBinding.select(moduleBody(owner, "setClockType", args, "V", 1,
+                List.of(new DexSignatures.Write(1, first), new DexSignatures.Write(2, second)))),
+                "Ambiguous module renderers were accepted");
+        missing(() -> ModuleClockBinding.select(moduleBody(owner, "setClockType", args, "V", 1, List.of())),
+                "Missing module renderer was accepted");
+        missing(() -> ModuleClockBinding.select(moduleBody(owner, "setClockType", args, "V", 9,
+                List.of(new DexSignatures.Write(1, first)))), "Static module installation was accepted");
+        missing(() -> ModuleClockBinding.select(moduleBody(owner, "setClockType", List.of("I"), "V", 1,
+                List.of(new DexSignatures.Write(1, first)))), "Wrong module installation ABI was accepted");
+        missing(() -> ModuleClockBinding.select(moduleBody("Lother/Wrapper;", "setClockType", args, "V", 1,
+                List.of(new DexSignatures.Write(1, first)))), "Another wrapper's field was accepted");
     }
 }

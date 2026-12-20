@@ -164,7 +164,8 @@ final class WidgetPlacement {
         state.settings = new Bundle(settings);
         state.legacyHostBounds = legacyHostBounds;
         state.settings.putInt("anchor", anchor);
-        state.useNativePage = provider != null && PlatformGate.oneUiVersion() >= 90500;
+        state.useNativePage = provider != null
+                && WidgetLayoutCompletion.hasCurrentClockPage(provider.getClass().getClassLoader());
         if (state.useNativePage) state.clock.clear();
         if (provider != null && !state.useNativePage)
             try {

@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "scope": "Source and declaration audit, not device rendering certification. ClockType constants are aliases and range-independent IDs, not a selectable-style catalog.",
+  "legacyCoverage": "All supplied 8.0/8.5 providers compared by DEX declarations. Legacy-only Friends/theme-dual classes were read in 8.0; legacy-only motion subclasses and shared time/date/font/doze lifecycles were read in 8.0 and 8.5. This is not exhaustive legacy body or device parity certification.",
+  "referenceConcreteClasses": 43,
+  "families": [
+    {
+      "id": "digital",
+      "classes": [
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalSmallClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalSubClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalTypoClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalHmsClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalDexClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalRotationClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalHorizontalAREmojiClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalVerticalClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalDualClockView",
+        "com.samsung.android.uniform.widget.clock.CalendarClockView",
+        "com.samsung.android.uniform.widget.clock.TodaysEventClockView",
+        "com.samsung.android.uniform.widget.clock.CityClockView",
+        "com.samsung.android.uniform.widget.clock.WorldClockView",
+        "com.samsung.android.uniform.widget.clock.SideClockView",
+        "com.samsung.android.uniform.widget.clock.SideRoamingClockView",
+        "com.samsung.android.uniform.widget.clock.EdgeClockView",
+        "com.samsung.android.uniform.widget.clock.AdditionalClockView"
+      ],
+      "reviewedSourceVersions": [
+        "9.0 reference AOD 8.9.66.1",
+        "9.5 AOD beta"
+      ],
+      "evidence": "Native fixed/file/variable font dispatch, per-digit height requests, native label and container fitting.",
+      "limits": "Native HMS seconds, rotated/cover/dual-zone roles remain native. World/City font and date profiles now follow hierarchy ownership; full visual parity remains unverified."
+    },
+    {
+      "id": "analog-image-theme-watchface",
+      "classes": [
+        "com.samsung.android.uniform.widget.clock.AnalogClockView",
+        "com.samsung.android.uniform.widget.clock.AnalogWatchfaceEndangeredAnimalsClockView",
+        "com.samsung.android.uniform.widget.clock.AnalogWatchfaceGradientFontClockView",
+        "com.samsung.android.uniform.widget.clock.AnalogWatchfaceJSONAnimationClockView",
+        "com.samsung.android.uniform.widget.clock.ImageClockView",
+        "com.samsung.android.uniform.widget.clock.ThemeClockView",
+        "com.samsung.android.uniform.widget.clock.KeyguardThemeImageClockView",
+        "com.samsung.android.uniform.widget.clock.KeyguardThemeDigitalClockView",
+        "com.samsung.android.uniform.widget.clock.CoverThemeImageClockView",
+        "com.samsung.android.uniform.widget.clock.CoverThemeDigitalClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalWatchfaceActiveImageClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalWatchfaceCircleAnimationClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalWatchfaceEffectAnimationClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalWatchfaceFacesClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalWatchfaceJSONAnimationClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalWatchfaceFlowerGardenClockView",
+        "com.samsung.android.uniform.widget.clock.LiveWallpaperClockView",
+        "com.samsung.android.uniform.widget.clock.SpriteWallpaperFlowerGardenClockView"
+      ],
+      "reviewedSourceVersions": [
+        "9.0 reference AOD 8.9.66.1",
+        "9.5 AOD beta"
+      ],
+      "evidence": "Canvas hands, text/image digits, Lottie, GIF, MP4 textures, Nexus custom drawing and theme/cover labels.",
+      "limits": "Hardware-offloaded analog AOD and texture/shader pixels are not certified. Graphical endangered-animal date now participates in Hide date without text sizing."
+    },
+    {
+      "id": "composite-sdk-motion",
+      "classes": [
+        "com.samsung.android.uniform.widget.clock.ModuleClockView",
+        "com.samsung.android.uniform.widget.clock.InformativePresetClockView",
+        "com.samsung.android.uniform.widget.clock.InformativeCustomClockView",
+        "com.samsung.android.uniform.widget.clock.ClockFaceView",
+        "com.samsung.android.uniform.widget.clock.ClockFaceCustomView",
+        "com.samsung.android.uniform.widget.motionclock.view.MotionHorizontalClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.MotionVerticalClockView"
+      ],
+      "reviewedSourceVersions": [
+        "9.0 reference AOD 8.9.66.1",
+        "9.5 AOD beta"
+      ],
+      "evidence": "Nested AbsClockView forwarding, awake/doze informative roots, ClockFace SDK actions/surfaces and GL motion-clock rendering.",
+      "limits": "Module wrappers now resolve their native installed inner renderer for inline seconds. Only the existing eligible digital inner styles are allowed. Informative, custom ClockFace and GL motion clocks retain native dashboard fallback; surface composition is not certified."
+    },
+    {
+      "id": "legacy-friends",
+      "classes": [
+        "com.samsung.android.uniform.widget.clock.DigitalFriendsHorizontalSplitClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalFriendsSingleLineClockView",
+        "com.samsung.android.uniform.widget.clock.DigitalFriendsVerticalItalicClockView"
+      ],
+      "reviewedSourceVersions": [
+        "8.0 AOD 8.9.15.39"
+      ],
+      "evidence": "Horizontal subclasses: split adds colored divider image; single-line clears native shadow; italic owns four extra digit TextViews and refreshes each digit before super time update.",
+      "limits": "Excluded from ordinary inline-seconds eligibility. 8.5 declarations match these names; body and visible parity not certified."
+    },
+    {
+      "id": "legacy-theme-dual",
+      "classes": [
+        "com.samsung.android.uniform.widget.clock.KeyguardThemeDigitalDualClockView",
+        "com.samsung.android.uniform.widget.clock.KeyguardThemeImageDualClockView"
+      ],
+      "reviewedSourceVersions": [
+        "8.0 AOD 8.9.15.39"
+      ],
+      "evidence": "DigitalDual theme text/date colors and shadow override; theme controls file-font rendering. ImageDual adds two image-digit groups, explicit time visibility and date text visibility forwarding.",
+      "limits": "Native theme asset/color lifecycle retained. Custom fonts cannot be assumed to replace image digits; rendering not certified."
+    },
+    {
+      "id": "legacy-motion",
+      "classes": [
+        "com.samsung.android.uniform.widget.motionclock.view.BigMotionClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.LayerCompositionMotionClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.StretchMotionClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.BigMotionHorizontalClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.BigMotionVerticalClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.LayeredMotionHorizontalClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.LayeredMotionVerticalClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.ModernLineMotionHorizontalClockView",
+        "com.samsung.android.uniform.widget.motionclock.view.ModernLineMotionVerticalClockView"
+      ],
+      "reviewedSourceVersions": [
+        "8.0 AOD 8.9.15.39",
+        "8.5 AOD 8.9.32.95"
+      ],
+      "evidence": "Thin lazy-renderer subclasses. Shared GLTextureSurfaceView base sends formatted HHMM to GL; date remains TextView; bitmap snapshot, pause/resume and detach own the GL lifecycle. 8.5 font renderer forwards native weight into GL work.",
+      "limits": "Excluded from TextView inline-seconds assumptions. GL glyph assets, thread scheduling, compositor effects and visual parity are not certified."
+    },
+    {
+      "id": "roaming-capsule",
+      "classes": [
+        "com.samsung.android.uniform.widget.clock.RoamingCapsuleClockView"
+      ],
+      "reviewedSourceVersions": [
+        "9.5 AOD beta"
+      ],
+      "evidence": "DigitalDual subclass with dedicated background controller. Local color, accessibility reduce-transparency, doze, media expansion, preview and profile alpha each feed capsule-specific composition; font renderer and palette setters are intentionally empty.",
+      "limits": "Keep native roaming role and fixed typography; do not infer ordinary font/stretch/glass control support from DigitalDual inheritance. Capsule rendering needs a device check."
+    }
+  ],
+  "confirmedFixes": [
+    "Image-based endangered-animal watchface date omitted from Hide date; preserve native visibility and avoid text sizing.",
+    "Inline seconds normal tap could select a page owned by another provider; require invoking binding ownership.",
+    "World/City font-file, font-axis and Hide date settings now follow the World owner without duplicating root composition or retaining detached-child profile snapshots.",
+    "Module-wrapped eligible digital clocks resolve the native inner renderer using a verified installation-field write, retaining native fallback for unsupported renderers."
+  ],
+  "openFindings": [
+    "Wrapped inline-seconds animation and composite glyph appearance still need style-by-style visual testing; native field ownership is validated in every supplied provider and on the connected 9.0 AOD.",
+    "Custom ClockFace surfaces, analog hardware AOD and texture-backed watchfaces require compositor/device checks."
+  ],
+  "reviewedConcreteClassNames": 58
+}

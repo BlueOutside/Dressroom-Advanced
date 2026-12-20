@@ -158,6 +158,7 @@ final class ClockBinding {
     }
 
     int fontId(Object clock) throws IllegalAccessException {
+        clock = fontOwner(clock);
         if (nativeFontId != null) return nativeFontId.getInt(clock);
         Object value = font(clock);
         if (value == null) return 0;
@@ -169,7 +170,11 @@ final class ClockBinding {
     }
 
     Object font(Object clock) throws IllegalAccessException {
-        return font.get(clock);
+        return font.get(fontOwner(clock));
+    }
+
+    private static Object fontOwner(Object clock) {
+        return clock instanceof android.view.View view ? ModuleClockBinding.renderer(view) : clock;
     }
 
     void render(Object clock, Object value) throws ReflectiveOperationException {

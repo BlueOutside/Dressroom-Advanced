@@ -55,10 +55,30 @@ public final class ScreenDepthIsolationProbe {
         equal(inner.imageKey(), mainLandscape.getString("depthImageKey"), "Inner landscape source was overwritten");
         equal(cover.imageKey(), sub.getString("depthImageKey"), "Cover source not stamped");
         equal(false, inner.imageKey().equals(cover.imageKey()), "Test uses identical source identities");
+        String frozenInner = mainPortrait.getString("depthImageKey");
+        inner.source.observe("replacement-during-save");
+        sources.stamp(batch);
+        equal(frozenInner, mainPortrait.getString("depthImageKey"), "Late acknowledgement rebound an old mask to a new source");
+        equal(true, DepthSourcePolicy.invalidProfile(true, true, false, inner.imageKey(),
+                        mainPortrait.getString("depthImageKey")),
+                "A frozen mask must remain invalid for a replacement wallpaper");
+        equal(true, mainPortrait.containsKey("depthMask"), "Identity stamping changed the frozen mask");
+        var aliasState = sources.screen(0);
+        aliasState.known = aliasState.image = true;
+        String copy = "file:///working-copy", gallery = "content://gallery/original";
+        aliasState.observe(new WallpaperSourceBinding.Source(null, copy, true, false, gallery));
+        Bundle alias = profile(0, 1);
+        alias.putString("depthImageKey", DepthStorage.hash(copy.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        sources.stamp(alias);
+        equal(aliasState.imageKey(), alias.getString("depthImageKey"), "Proven native working-copy alias was not normalized");
+        alias.putString("depthImageKey", "");
+        sources.stamp(alias);
+        equal(aliasState.imageKey(), alias.getString("depthImageKey"), "Unstamped profile did not acquire its source identity");
         cover.known = false;
         sub.putString("depthImageKey", "frozen-cover-source");
         sources.stamp(batch);
         equal("frozen-cover-source", sub.getString("depthImageKey"), "Temporary source failure overwrote frozen identity");
+        aliasState.known = false;
         Bundle unknown = profile(0, 1); unknown.putString("depthImageKey", "legacy-source");
         sources.stamp(unknown);
         equal("legacy-source", unknown.getString("depthImageKey"), "Missing source replaced legacy profile identity");

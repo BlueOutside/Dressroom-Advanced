@@ -75,6 +75,7 @@ public final class ShimCoreTest {
         check(NativeDependency.member(new Inherited(),"context","contextProvider").equals("direct"),"Inherited direct dependency");
         fails(NoSuchFieldException.class,()->NativeDependency.member(new StaticCollision(),"context","contextProvider"));
         fails(NoSuchFieldException.class,()->NativeDependency.unwrapSupplier(new Ambiguous(),null,String.class));
+        verifySupplierProbes();
         check(!WidgetLayoutCompletion.present(NoLayout.class),"A same-name, wrong-signature method is not the suspend ABI");
         for(EditorAbi abi:EditorAbi.values())check(RuntimeDiagnostics.abiLabel(abi.label).equals(abi.label),"Editor ABI report");
         check(RuntimeDiagnostics.abiLabel("aod.obfuscated").equals("Not observed"),"Raw implementation names are not reported");
@@ -85,6 +86,37 @@ public final class ShimCoreTest {
         check(editing.changing,"Renamed editing operation; same-name wrong-return decoy is ignored");
         fails(NoSuchMethodException.class,()->OneUi95Editor.editing(new AmbiguousEditing(),true));
         System.out.println("Shared shim selection, dependencies and ambiguity: "+checks+" checks passed");
+    }
+
+    private static void verifySupplierProbes() throws Exception {
+        class Failing {
+            int reads;
+            Lazy preferred=()->{reads++;throw new IllegalStateException("native supplier failed");};
+            String fallback="correct role";
+        }
+        var preferred=new Failing();
+        check(NativeDependency.unwrapSupplier(preferred,"preferred",String.class).equals("correct role"),
+                "An unrelated preferred supplier failure cannot hide a valid role");
+        check(preferred.reads==1,"A failing heuristic preferred getter is not retried");
+        var scanned=new Failing();
+        check(NativeDependency.unwrapSupplier(scanned,null,String.class).equals("correct role"),
+                "An unrelated scanned supplier failure cannot hide a valid role");
+        check(scanned.reads==1,"A scanned supplier is inspected once");
+        class NotReady {
+            int reads;
+            Lazy preferred=()->{reads++;return null;};
+            String replacement="renamed role";
+        }
+        var pending=new NotReady();
+        check(NativeDependency.unwrapSupplier(pending,"preferred",String.class).equals("renamed role"),
+                "A heuristic preferred supplier with an unknown role retains fallback");
+        check(pending.reads==1,"A null preferred supplier is inspected only once");
+        pending.replacement="replacement";
+        check(NativeDependency.unwrapSupplier(pending,"preferred",String.class).equals("replacement"),
+                "Supplier resolution must not cache live values");
+        class WrongRole {Lazy preferred=()->42;String renamed="correct role";}
+        check(NativeDependency.unwrapSupplier(new WrongRole(),"preferred",String.class).equals("correct role"),
+                "A preferred name alone cannot establish supplier ownership");
     }
 
     private static void verifyObservableRepositories() throws Exception {

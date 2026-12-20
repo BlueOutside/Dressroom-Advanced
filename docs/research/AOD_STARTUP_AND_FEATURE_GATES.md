@@ -1,5 +1,43 @@
 # Cold lockscreen startup and feature gates, 2026-12-14
 
+## Startup follow-up: early release and background preparation
+
+The provider-discovery hook on `ClassLoader.loadClass(String, boolean)` used to
+remain installed until the whole provider installation finished. It now releases
+as soon as the provider is known, including when discovery races with returning
+the hook handle. Cleanup happens outside the state monitor. Transient missing-
+class/DEX-I/O failures can retry the known loader twice without reinstating the
+global class-loading hook; unsupported member contracts are not retried blindly.
+
+Provider discovery also starts optional, low-priority DEX preparation. The worker
+reads APK code and builds operand indexes, but installs no hooks and touches no
+views. A completed snapshot transfers exclusively into the foreground install
+session after file size/time validation. The installer never waits: it cancels
+unfinished preparation and uses its normal resolver. Source replacement and
+insufficient remaining index budget retain the normal safe fallback.
+
+Preparation is limited to two pending sources, a 64 MiB input/DEX eligibility
+limit, one attempt per source stamp, and ten seconds of unclaimed retention.
+Only lightweight source stamps survive; DEX data is not a permanent global cache.
+The existing 16 MiB operand-index budget remains. An additional 1 MiB estimated
+metadata budget reuses immutable field/callee descriptions within an installation,
+preserving each invocation's offset and static/virtual identity. Indexed candidate
+bodies collect anchors and references in one pass; unindexed APK scans still
+filter before allocating a body.
+
+Validation: 56 JVM suites and 21 supplied APK declaration/call-site checks passed.
+The new tests cover bootstrap install/discovery races, failed cleanup, same-source
+reuse, foreground/worker races, source replacement, rejected scheduling, immutable
+metadata reuse and invocation identity. The installed reference phone's fresh
+SystemUI process reported `elapsedMs=245`, `warmSources=1` for provider installation
+and remained alive without module startup exceptions. This measures that phase,
+not the complete reboot-to-lockscreen time or a universal speedup percentage.
+The user subsequently confirmed that lockscreen startup feels faster.
+
+The package update initially left SystemUI using the preceding module snapshot,
+although AOD loaded the new code. One subsequent SystemUI-only reload activated
+the current code; no wallpaper or saved profile was changed for this check.
+
 ## Scope and evidence
 
 The reported delay follows reboot or SystemUI restart, rather than ordinary wake.

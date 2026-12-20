@@ -284,7 +284,8 @@ final class EditorWidgets {
                 && clock.getByteArray("depthMask") != null
                 && draft.getInt("depth") == 1) {
             draft.putByteArray("depthMask", clock.getByteArray("depthMask").clone());
-            DepthMetadata.copy(clock, draft);
+            draft.remove("depthMaskRef");
+            DepthMetadata.replace(clock, draft);
         }
         applyPolicy();
         applyEffects();
@@ -466,7 +467,8 @@ final class EditorWidgets {
                 throw new IllegalStateException(
                         "Detect a wallpaper subject in Clock → Advanced → Depth effect first.");
             next.putByteArray("depthMask", mask.clone());
-            if (clock != null) DepthMetadata.copy(clock, next);
+            next.remove("depthMaskRef");
+            if (clock != null) DepthMetadata.replace(clock, next);
         }
         if (legacy()) {
             boolean early = earlyClockEditor();

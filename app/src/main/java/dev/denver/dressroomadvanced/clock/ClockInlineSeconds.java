@@ -88,8 +88,11 @@ final class ClockInlineSeconds {
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Session> sessions =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Set<View> pendingTransfers =
-            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Map<View, Object> pendingTransfers =
+            Collections.synchronizedMap(new WeakHashMap<>());
+    private record WakeMethods(Method gravity, Method dateFirst) {}
+    private static final Map<ClockSecondsBinding, WakeMethods> wakeMethods =
+            Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Set<String>> clockBlockers =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<Boolean> updatingClockBlur = new ThreadLocal<>();
@@ -102,8 +105,6 @@ final class ClockInlineSeconds {
     private static volatile float lastDarkAmount;
     private static volatile boolean keyguardVisible = true;
     private static volatile int wakeRestoreGeneration;
-    private static volatile Method cachedGetClockGravity;
-    private static volatile Method cachedIsShowDateFirst;
     private static boolean extrasObserved;
 
     private ClockInlineSeconds() {}
@@ -176,8 +177,6 @@ final class ClockInlineSeconds {
         Method getClockGravity = clockBinding.early ? null
                 : binding.absClockBase.getMethod("getClockGravity");
         Method isShowDateFirst = binding.absClockBase.getMethod("isShowDateInfoFirst");
-        cachedGetClockGravity = getClockGravity;
-        cachedIsShowDateFirst = isShowDateFirst;
         Method startedWaking = null;
         Method finishedWaking = null;
         try {
@@ -944,6 +943,8 @@ final class ClockInlineSeconds {
             hooks.commit();
         }
 
+        wakeMethods.put(binding, new WakeMethods(getClockGravity, isShowDateFirst));
+        ModuleClockBinding.prepare(loader);
         installed.add(loader);
         observeExtras();
         android.util.Log.i(DressroomModule.TAG, "Inline clock seconds installed");
@@ -1020,10 +1021,6 @@ final class ClockInlineSeconds {
                                 || lastDarkAmount > 0.01f) {
                             return;
                         }
-                        Method gravityMethod = cachedGetClockGravity;
-                        Method dateFirstMethod = cachedIsShowDateFirst;
-                        if (dateFirstMethod == null) return;
-
                         View activePage = null;
                         ClockSecondsBinding binding = null;
                         View activeClock = null;
@@ -1050,6 +1047,8 @@ final class ClockInlineSeconds {
                             if (++tries < 18) main.postDelayed(this, 35L);
                             return;
                         }
+                        WakeMethods methods = wakeMethods.get(binding);
+                        if (methods == null) return;
                         Context ctx = activeClock.getContext();
                         if (!enabled(ctx) || !keepOpen(ctx)) {
                             pinnedByUser = false;
@@ -1069,13 +1068,13 @@ final class ClockInlineSeconds {
                         }
                         Session existing = sessions.get(activeClock);
                         if (existing != null && existing.isOpenOrOpening()) return;
-                        if (pendingTransfers.contains(activeClock)) return;
+                        if (pendingTransfers.containsKey(activeClock)) return;
                         scheduleTransferredOpen(
                                 activePage,
                                 activeClock,
                                 binding,
-                                gravityMethod,
-                                dateFirstMethod,
+                                methods.gravity(),
+                                methods.dateFirst(),
                                 AUTO_CLOSE_MS);
                     }
                 };
@@ -1089,35 +1088,36 @@ final class ClockInlineSeconds {
             Method getClockGravity,
             Method isShowDateFirst,
             long remainingMs) {
-        pendingTransfers.add(nextClock);
+        Object transfer = new Object();
+        pendingTransfers.put(nextClock, transfer);
         Runnable attempt =
                 new Runnable() {
                     int tries;
 
                     @Override
                     public void run() {
-                        if (!pendingTransfers.contains(nextClock)) return;
+                        if (pendingTransfers.get(nextClock) != transfer) return;
                         if (readClock(page, binding) != nextClock) {
-                            pendingTransfers.remove(nextClock);
+                            pendingTransfers.remove(nextClock, transfer);
                             return;
                         }
                         String state = readPageState(page, binding);
                         if (!"SMALL".equals(state) && !"EXPAND".equals(state)) {
-                            pendingTransfers.remove(nextClock);
+                            pendingTransfers.remove(nextClock, transfer);
                             return;
                         }
                         if (!nextClock.isAttachedToWindow() || !nextClock.isShown()) {
                             if (++tries < 20) main.postDelayed(this, 25L);
-                            else pendingTransfers.remove(nextClock);
+                            else pendingTransfers.remove(nextClock, transfer);
                             return;
                         }
                         ClockSecondsTarget target = ClockSecondsTarget.resolve(nextClock, binding);
                         if (target == null) {
                             if (++tries < 20) main.postDelayed(this, 25L);
-                            else pendingTransfers.remove(nextClock);
+                            else pendingTransfers.remove(nextClock, transfer);
                             return;
                         }
-                        pendingTransfers.remove(nextClock);
+                        pendingTransfers.remove(nextClock, transfer);
                         try {
                             Session existing = sessions.get(nextClock);
                             if (existing == null
@@ -1187,6 +1187,7 @@ final class ClockInlineSeconds {
             for (Map.Entry<View, ClockSecondsBinding> entry : pages.entrySet()) {
                 View page = entry.getKey();
                 ClockSecondsBinding b = entry.getValue();
+                if (b != fallbackBinding) continue;
                 if (nativePage != null && page != nativePage) continue;
                 if (page == null || !page.isAttachedToWindow() || !page.isShown()) continue;
                 String state = readPageState(page, b);
@@ -1267,7 +1268,7 @@ final class ClockInlineSeconds {
     private static View readClock(View page, ClockSecondsBinding binding) {
         try {
             Object v = binding.clockView.get(page);
-            return v instanceof View view ? view : null;
+            return v instanceof View view ? ModuleClockBinding.renderer(view) : null;
         } catch (IllegalAccessException | RuntimeException ignored) {
             return null;
         }

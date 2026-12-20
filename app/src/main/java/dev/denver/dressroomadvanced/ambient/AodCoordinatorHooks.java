@@ -12,7 +12,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 
-/** Optional named plugin ABI only. No private state fields, enum ordinals or empty display callback. */
+/** Named plugin callbacks with optional anchored dream ownership, separate from visible AOD. */
 final class AodCoordinatorHooks {
     private static final Set<ClassLoader> installed = Collections.newSetFromMap(new WeakHashMap<>());
     private static final Map<Object, Session> sessions = new WeakHashMap<>();
@@ -52,6 +52,17 @@ final class AodCoordinatorHooks {
             Session previous = sessions.remove(plugin);
             if (previous != null) AodCoordinator.stopSession(previous.display, previous.token);
         }
+    }
+
+    static void observeStart(Object plugin, View root, boolean result, Boolean before, Boolean after) {
+        if (root != null && AodDreamSessionBinding.shouldObserveStart(result, before, after))
+            started(plugin, root);
+    }
+
+    private static Boolean nativeSession(AodDreamSessionBinding binding, Object plugin) {
+        if (binding == null) return null;
+        try { return binding.started(plugin); }
+        catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) { return null; }
     }
 
     static final class PositionTarget {
@@ -108,12 +119,22 @@ final class AodCoordinatorHooks {
             Method dozing = NativeContract.method(plugin, "setIsDozing", void.class, boolean.class, boolean.class);
             Method amount = NativeContract.method(plugin, "onDozeAmountChanged", void.class, float.class, float.class);
             Method destroy = NativeContract.method(plugin, "onDestroy", void.class);
+            AodDreamSessionBinding resolvedSession = null;
+            try { resolvedSession = AodDreamSessionBinding.resolve(start); }
+            catch (Exception | LinkageError unavailable) {
+                DressroomModule.note("Optional deferred ambient session observation", unavailable);
+            }
+            final AodDreamSessionBinding sessionBinding = resolvedSession;
             try (HookTransaction transaction = new HookTransaction()) {
                 var handle = module.hook(start).setId("dressroom-advanced.ambient-session-start").intercept(chain -> {
+                    Boolean before = nativeSession(sessionBinding, chain.getThisObject());
                     Object result = chain.proceed();
-                    if (Boolean.TRUE.equals(result) && chain.getArg(0) instanceof View root) {
+                    if (chain.getArg(0) instanceof View root) {
                         try {
-                            started(chain.getThisObject(), root);
+                            // The result reports starting AOD presentation, not binding
+                            // the dream. Tap-to-show may bind now and show pixels later.
+                            observeStart(chain.getThisObject(), root, Boolean.TRUE.equals(result),
+                                    before, nativeSession(sessionBinding, chain.getThisObject()));
                         } catch (RuntimeException | LinkageError error) {
                             DressroomModule.note("Ambient session observation", error);
                         }

@@ -121,6 +121,7 @@ public final class AndroidProbeActivity extends Activity {
                 case "WidgetMovementOwnershipProbe" -> WidgetMovementOwnershipProbe.run(this,scene);
                 case "DepthViewMotionProbe" -> DepthViewMotionProbe.run(this,scene);
                 case "ClockLabelLayoutProbe" -> ClockLabelLayoutProbe.run(this,scene);
+                case "ClockNestedProfileProbe" -> ClockNestedProfileProbe.run(this,scene);
                 default -> throw new IllegalArgumentException("Unknown window probe");
             }
             complete.accept(null);

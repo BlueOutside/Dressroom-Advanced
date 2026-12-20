@@ -57,6 +57,12 @@ final class EditorDepthSources {
             return;
         }
         State state = screens.get(ScreenIdentity.value(snapshot));
-        if (state != null && state.known) snapshot.putString("depthImageKey", state.imageKey());
+        if (state != null && state.known) {
+            String captured = snapshot.getString("depthImageKey", "");
+            // A late save acknowledgement can observe another source. Keep the
+            // frozen mask's identity; only normalize a proven working-copy alias.
+            snapshot.putString("depthImageKey",
+                    captured.isEmpty() ? state.imageKey() : state.profileKey(captured));
+        }
     }
 }

@@ -296,8 +296,18 @@ public final class MediaCompactArtworkProbe {
             owner.setVisibility(View.VISIBLE);card.set(host,new java.lang.ref.WeakReference<>(new View(scene.root.getContext())));
             check(!(Boolean)hold.invoke(host,scene.root),"Detached player card retained an awake fullscreen cover");
             card.set(host,new java.lang.ref.WeakReference<>(owner));
-            model.policy(before.wallpaper(),null,1);
-            check(!(Boolean)hold.invoke(host,scene.root),"Ordinary wake retention overrode the native AOD policy");
+            for (Integer setting : new Integer[] {0, 1, null}) {
+                model.policy(before.wallpaper(),null,setting);
+                for (int physical : new int[] {0, 1, 2, 3, 4}) {
+                    model.display(display,physical);
+                    model.power(physical == 2,physical != 2);
+                    boolean expected = physical == 1 || physical == 2
+                            || physical == 0 && Integer.valueOf(0).equals(setting);
+                    check((Boolean)hold.invoke(host,scene.root) == expected,
+                            "Wake retention used setting=" + setting + " over display=" + physical);
+                }
+            }
+            model.power(true,false);model.display(display,2);
             model.policy(before.wallpaper(),null,0);bitmap.set(host,null);
             check(!(Boolean)hold.invoke(host,scene.root),"Retention accepted a missing cached frame");
             bitmap.set(host,holder.artwork);expansion.invoke(host,false);

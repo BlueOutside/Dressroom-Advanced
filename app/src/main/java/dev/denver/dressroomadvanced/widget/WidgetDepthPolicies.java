@@ -42,7 +42,7 @@ final class WidgetDepthPolicies {
                 if (mask != null && mask.length > 0) profile.putByteArray("depthMask", mask.clone());
                 String ref = policy.depthData.getString("depthMaskRef");
                 if (ref != null && !ref.isEmpty()) profile.putString("depthMaskRef", ref);
-                DepthMetadata.copy(policy.depthData, profile);
+                DepthMetadata.replace(policy.depthData, profile);
             }
         }
     }
