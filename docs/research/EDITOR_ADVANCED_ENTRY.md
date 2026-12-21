@@ -110,3 +110,35 @@ Regression checks: open Filters or clock/widget editing with Samsung's toolbar
 hidden; fallback must remain hidden. Closing the panel on a wallpaper which
 omits the toolbar should restore Advanced. A normal populated toolbar must keep
 only its native Advanced item. No wallpaper/profile is applied by the probes.
+
+## Advanced clock panel touch targets
+
+A One UI 9.5 Beta 1 report described having to tap above Advanced controls;
+disabling the module removed the issue. The precise affected panel is still
+unconfirmed. Source inspection found a reproducible defect in `EditorScrollView`:
+its ACTION_DOWN handler recalculated the clipped viewport's bottom padding and
+called `scrollTo` before dispatching that same event to its children.
+
+In the regression fixture, moving a clipped sheet upward exposes another 80px
+of its content. A subsequent tap clamped scrollY from 640 to 560 before hit
+testing, moving the controls beneath the finger. This establishes a module bug,
+but does not by itself prove it accounts for every instance of the beta report.
+
+Viewport changes now reconcile before drawing. A padding change cancels that
+draw so the requested layout can settle first; active gestures defer this
+adjustment until completion or cancellation. Touch dispatch never recalculates
+the viewport. The listener observes sheet translations as well as layouts and
+is removed on detach. No fixed status-bar offset or native touch hook is used.
+
+`EditorScrollProbe` now runs in the isolated Activity harness. It retains the
+clipped-range checks and exercises an attached translated sheet, taps before
+and after viewport reconciliation, and a pre-draw during an active gesture.
+Reporter verification on the affected 9.5 phone remains required.
+
+Validation: the original implementation failed the isolated fixture with
+`Tap moved content before hit testing: 640 -> 560`. The revised attached-window
+probe passes 18 checks, including DOWN and UP recipients before and after the
+viewport update. Existing Advanced entry visibility checks pass (31 checks).
+The signed `3.0.0+editor-touch-preview` build and repository/layout/shim/inventory
+checks pass. No production module was installed or saved profile changed during
+these isolated tests.

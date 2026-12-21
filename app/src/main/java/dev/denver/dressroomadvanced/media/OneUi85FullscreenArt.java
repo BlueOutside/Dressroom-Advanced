@@ -71,6 +71,19 @@ public final class OneUi85FullscreenArt {
         return false;
     }
 
+    static View auxiliaryAnchor(View request) {
+        View found = null;
+        for (WeakReference<Layer> ref : layers.values()) {
+            Layer layer = ref.get();
+            if (layer == null || !layer.isAttachedToWindow() || !layer.isShown() || !layer.nativeExpanded
+                    || layer.coverAlpha <= .01f || layer.bitmap == null || layer.bitmap.isRecycled()
+                    || !MediaAuxiliaryPage.sameDisplay(layer, request)) continue;
+            if (found != null) return null;
+            found = layer;
+        }
+        return found;
+    }
+
     private static void traceLog(String message) {
         if (traceModule != null)
             traceModule.log(android.util.Log.WARN, DressroomModule.TAG, TRACE + " " + message);
@@ -81,6 +94,7 @@ public final class OneUi85FullscreenArt {
         ClassLoader loader = base.getClassLoader();
         if (installed.contains(loader)) return;
         traceModule = module;
+        MediaAuxiliaryPage.install(module, loader);
         OneUi85ArtworkBinding binding = new OneUi85ArtworkBinding(base);
         OneUi85WallpaperFadeBinding wallpaper = new OneUi85WallpaperFadeBinding(base);
         MediaBlurHost.install(module);
@@ -264,9 +278,11 @@ public final class OneUi85FullscreenArt {
 
     static float opacity(View view, View root) {
         float alpha = 1;
+        boolean auxiliary = MediaAuxiliaryPage.isActive(root);
         for (View current = view; current != root; ) {
             if (current == null || current.getVisibility() != View.VISIBLE) return 0;
-            alpha *= Math.max(0, Math.min(1, MediaBlurHost.requestedAlpha(current)));
+            if (!auxiliary || !MediaAuxiliaryPage.isMusicPage(current))
+                alpha *= Math.max(0, Math.min(1, MediaBlurHost.requestedAlpha(current)));
             current = current.getParent() instanceof View parent ? parent : null;
         }
         return Float.isFinite(alpha) ? alpha : 0;

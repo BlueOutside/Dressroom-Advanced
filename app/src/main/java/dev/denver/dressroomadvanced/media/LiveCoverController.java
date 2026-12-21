@@ -1243,26 +1243,12 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
             }
             if (appliedLyricsBlurBucket == bucket) return;
             if (lyricsBlurEffects[bucket] == null)
-                lyricsBlurEffects[bucket] = createRealtimeBlur(120f * bucket / 16f, w, h);
+                lyricsBlurEffects[bucket] = LyricsBackdropBlur.create(LyricsBackdropBlur.RADIUS_PX * bucket / 16f, w, h);
             surfaceHost.setRenderEffect(lyricsBlurEffects[bucket]);
         } else if (appliedLyricsBlurBucket != 0) {
             surfaceHost.setRenderEffect(null);
         }
         appliedLyricsBlurBucket = bucket;
-    }
-
-    private static RenderEffect createRealtimeBlur(float radius, int width, int height) {
-        if (Build.VERSION.SDK_INT < 31) return null;
-        try {
-            Class<?> type = Class.forName("com.samsung.android.graphics.RenderEffectImageFilter");
-            Object samsung = type.getConstructor().newInstance();
-            Method setRadius = type.getMethod("setBlurRadius", float.class);
-            setRadius.invoke(samsung, radius);
-            Method build = type.getMethod("build", int.class, int.class);
-            RenderEffect effect = (RenderEffect) build.invoke(samsung, Math.max(1, width), Math.max(1, height));
-            if (effect != null) return effect;
-        } catch (Throwable ignored) {}
-        return RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP);
     }
 
     private void applyGeometry(int l, int t, int w, int h, float cornerRadius) {

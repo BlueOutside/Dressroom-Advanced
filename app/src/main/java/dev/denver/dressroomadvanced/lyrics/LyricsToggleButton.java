@@ -10,20 +10,19 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffXfermode;
 import android.util.TypedValue;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.OvershootInterpolator;
 
 /**
- * Apple Music style lyrics button: a circular frosted glass icon with
- * Apple's quotation speech bubble icon, dynamically toggling between
- * inactive (translucent/white) and active (bright disc/dark bubble) states
- * with smooth animated color crossfade and tactile press bounce.
+ * Quotation icon with an active-only disc and native media-output presentation.
  */
 public final class LyricsToggleButton extends View {
     private boolean isActive = false;
     private float progress = 0f;
     private ValueAnimator colorAnimator;
 
+    private final LyricsButtonPresentation presentation = new LyricsButtonPresentation(this);
     private final Paint bgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bubblePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint clearPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -32,6 +31,10 @@ public final class LyricsToggleButton extends View {
         super(context);
         clearPaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.CLEAR));
     }
+
+    public void setMediaOutputHost(ViewGroup host) { presentation.bind(host); }
+
+    public void setAvailable(boolean available) { presentation.available(available); }
 
     public void setActive(boolean active) {
         setActive(active, true);
@@ -78,14 +81,11 @@ public final class LyricsToggleButton extends View {
 
         float cx = w / 2f;
         float cy = h / 2f;
-        float radius = Math.min(w, h) / 2f - dpToPx(1.5f);
-
-        // 1. Circular disc: smooth blend from inactive translucent (55) to active luminous (240)
-        int bgAlpha = (int) (55 + (240 - 55) * progress);
-        bgPaint.setColor(Color.argb(bgAlpha, 255, 255, 255));
-        canvas.drawCircle(cx, cy, radius, bgPaint);
-
-        // 2. Bubble in a layer so CLEAR mode punches cleanly through the bubble to the disc
+        if (progress > 0f) {
+            bgPaint.setColor(Color.argb(Math.round(240 * progress), 255, 255, 255));
+            canvas.drawCircle(cx, cy, Math.min(w, h) / 2f - dpToPx(1.5f), bgPaint);
+        }
+        // Isolate the cutout quotation marks from the media content underneath.
         int saveCount = canvas.saveLayer(0, 0, w, h, null);
 
         float bw = dpToPx(16f);
@@ -113,12 +113,9 @@ public final class LyricsToggleButton extends View {
         tailPath.close();
         bubblePath.op(tailPath, Path.Op.UNION);
 
-        // Bubble color: smooth blend from white (242) to charcoal (20)
-        int bubbleR = (int) (242 + (20 - 242) * progress);
-        int bubbleG = (int) (242 + (20 - 242) * progress);
-        int bubbleB = (int) (242 + (20 - 242) * progress);
-        int bubbleA = (int) (242 + (230 - 242) * progress);
-        bubblePaint.setColor(Color.argb(bubbleA, bubbleR, bubbleG, bubbleB));
+        int bubbleA = Math.round(210 + 20 * progress);
+        int ink = Math.round(255 + (20 - 255) * progress);
+        bubblePaint.setColor(Color.argb(bubbleA, ink, ink, ink));
         canvas.drawPath(bubblePath, bubblePaint);
 
         // 3. Cutout quotation marks inside speech bubble

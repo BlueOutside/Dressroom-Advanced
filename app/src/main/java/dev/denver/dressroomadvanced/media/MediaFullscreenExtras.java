@@ -149,6 +149,20 @@ public final class MediaFullscreenExtras {
         return false;
     }
 
+    static View auxiliaryAnchor(View request) {
+        View found = null;
+        for (WeakReference<Backdrop> ref : hosts.values()) {
+            Backdrop host = ref.get();
+            if (host == null || !host.isAttachedToWindow() || !host.isShown() || !host.showing
+                    || host.current == null || host.current.closing || host.current.small.get() != null
+                    || host.coverProgress < .98f || host.bitmap == null || host.bitmap.isRecycled()
+                    || !MediaAuxiliaryPage.sameDisplay(host, request)) continue;
+            if (found != null) return null;
+            found = host;
+        }
+        return found;
+    }
+
     public static void invalidateAllHosts() {
         Main.HANDLER.post(() -> {
             for (WeakReference<Backdrop> ref : hosts.values()) {
@@ -717,10 +731,12 @@ public final class MediaFullscreenExtras {
         private float artworkAlpha(View page, ViewGroup parent) {
             View owner = wakeCard(parent);
             float alpha = 1f;
+            boolean auxiliary = MediaAuxiliaryPage.isActive(parent);
             // A recycled/fading music-page child is not the expanded card's visibility.
             for (View view = owner != null ? owner : page;
                     view != null && view != parent;
                     view = view.getParent() instanceof View v ? v : null) {
+                if (auxiliary && MediaAuxiliaryPage.isMusicPage(view)) continue;
                 MediaViewSuppression saved = hidden.get(view);
                 alpha *= saved != null && saved.hideView ? saved.alpha : view.getAlpha();
             }
@@ -1524,11 +1540,19 @@ public final class MediaFullscreenExtras {
         }
 
         private void collectAmbientArtwork(View view) {
-            if (view instanceof ImageView && isArtworkImage(name(view))) {
+            String id = name(view);
+            boolean pixels = view instanceof ImageView && isArtworkImage(id);
+            boolean effect = isArtworkEffect(id);
+            if (pixels || effect) {
                 MediaViewSuppression saved = hidden.computeIfAbsent(view, v -> new MediaViewSuppression(v, root.get()));
-                saved.hidePixels = true;
+                saved.hidePixels = pixels;
+                // A dark/pocket AOD cycle can release the awake suppression. The
+                // native reveal/ripple shaders paint without their image children.
+                saved.hideView = effect;
+                saved.clearBackground = pixels;
                 saved.apply();
-            } else if (view instanceof ViewGroup group) {
+            }
+            if (view instanceof ViewGroup group) {
                 for (int i = 0; i < group.getChildCount(); i++)
                     collectAmbientArtwork(group.getChildAt(i));
             }
@@ -1624,9 +1648,7 @@ public final class MediaFullscreenExtras {
                     || n.equals("lockscreen_shortcut_blur_panel"))
                 shortcuts.put(view, true);
             boolean pixels = isArtworkImage(n);
-            boolean whole =
-                    n.equals("now_bar_media_album_art_circle_reveal")
-                            || n.equals("now_bar_media_album_art_circle_ripple_parent");
+            boolean whole = isArtworkEffect(n);
             boolean liveBlur =
                     n.equals("lock_clock_blur")
                             || ClockInlineSeconds.BLUR_TAG.equals(view.getTag());
@@ -1639,7 +1661,7 @@ public final class MediaFullscreenExtras {
                 MediaViewSuppression saved = new MediaViewSuppression(view, root.get());
                 saved.hidePixels = pixels;
                 saved.hideView = whole;
-                saved.clearBackground = bg;
+                saved.clearBackground = bg || pixels;
                 saved.muteBlurHost = liveBlur;
                 hidden.put(view, saved);
             }
@@ -1652,6 +1674,11 @@ public final class MediaFullscreenExtras {
             return id.equals("facewidget_album_art_background")
                     || id.equals("now_bar_media_prev_album_art")
                     || id.equals("now_bar_media_expand_album_art_aod_mask");
+        }
+
+        private static boolean isArtworkEffect(String id) {
+            return id.equals("now_bar_media_album_art_circle_reveal")
+                    || id.equals("now_bar_media_album_art_circle_ripple_parent");
         }
 
         private void detachReturnLayer() {
@@ -1980,6 +2007,7 @@ public final class MediaFullscreenExtras {
     static void install(DressroomModule owner, ClassLoader loader)
             throws ReflectiveOperationException {
         module = owner;
+        MediaAuxiliaryPage.install(owner, loader);
         OneUi9MediaBinding.HolderContract contract = OneUi9MediaBinding.holderContract(loader);
         installNativeDoze(owner, contract);
         installNativeMediaState(owner, loader);

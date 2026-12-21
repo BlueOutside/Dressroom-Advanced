@@ -25,6 +25,8 @@ public final class LyricsPresentationProbe {
         if (!value) throw new AssertionError(message); checks++;
     }
     static void run(Context context, AndroidProbeActivity.Scene scene, Consumer<Throwable> complete) {
+        try { verifyTogglePresentation(context, scene); }
+        catch (Throwable failure) { complete.accept(failure); return; }
         LyricsView lyrics = new LyricsView(context);
         scene.attach(lyrics, Math.min(700, scene.root.getWidth()), Math.min(1200, scene.root.getHeight()));
         lyrics.prepareForOpen(); lyrics.setAlpha(1f);
@@ -77,5 +79,81 @@ public final class LyricsPresentationProbe {
             } catch (Throwable failure) { complete.accept(failure); }
             finally { lyrics.releaseScreenPin(); scene.root.removeView(lyrics); }
         }));
+    }
+
+    private static void verifyTogglePresentation(Context context, AndroidProbeActivity.Scene scene) {
+        android.content.res.Resources base = context.getResources();
+        @SuppressWarnings("deprecation")
+        var resources = new android.content.res.Resources(base.getAssets(), base.getDisplayMetrics(), base.getConfiguration()) {
+            @Override public String getResourceEntryName(int id) {
+                return id == 11001 ? "now_bar_media_output_background"
+                        : id == 11002 ? "facewidget_music_page_media_output_btn"
+                        : id == 11003 ? "now_bar_media_output" : super.getResourceEntryName(id);
+            }
+        };
+        Context nativeContext = new android.content.ContextWrapper(context) {
+            @Override public android.content.res.Resources getResources() { return resources; }
+        };
+        var host = new android.widget.FrameLayout(nativeContext);
+        var branch = new android.widget.FrameLayout(nativeContext);
+        var output = new android.widget.FrameLayout(nativeContext); output.setId(11001); output.setAlpha(.4f);
+        View outputIcon = new View(nativeContext); outputIcon.setId(11003);
+        output.addView(outputIcon, new android.widget.FrameLayout.LayoutParams(100, 40));
+        branch.setAlpha(.5f); branch.addView(output, new android.widget.FrameLayout.LayoutParams(100, 40));
+        host.addView(branch, new android.widget.FrameLayout.LayoutParams(200, 80));
+        var button = new dev.denver.dressroomadvanced.lyrics.LyricsToggleButton(context);
+        int size = Math.round(36 * context.getResources().getDisplayMetrics().density);
+        host.addView(button, new android.widget.FrameLayout.LayoutParams(size, size));
+        button.setMediaOutputHost(host); scene.attach(host, 400, 240);
+        View window = host.getRootView();
+        Runnable draw = () -> window.getViewTreeObserver().dispatchOnPreDraw();
+        try {
+            host.setAlpha(.6f); draw.run();
+            check(Math.abs(button.getAlpha() - .2f) < .001f,
+                    "Lyrics button did not follow output's branch fade, or doubled the common parent fade");
+            outputIcon.setVisibility(View.GONE); draw.run();
+            check(button.getVisibility() == View.GONE, "Hidden output icon left lyrics visible inside its shown background");
+            outputIcon.setVisibility(View.VISIBLE);
+            output.setVisibility(View.GONE); draw.run();
+            check(button.getVisibility() == View.GONE, "Hidden output left a lyrics button behind");
+            output.setVisibility(View.VISIBLE); output.setAlpha(0f); draw.run();
+            check(button.getVisibility() == View.INVISIBLE, "Fully faded lyrics button retained a touch target");
+            output.setAlpha(1f); branch.setAlpha(1f); button.setAvailable(false); draw.run();
+            check(button.getVisibility() == View.GONE, "Native output refresh overrode disabled lyrics");
+            button.setAvailable(true); draw.run();
+            check(button.getVisibility() == View.VISIBLE && button.getAlpha() == 1f,
+                    "Lyrics button did not return with native output");
+            branch.removeView(output);
+            View legacy = new View(nativeContext); legacy.setId(11002); legacy.setAlpha(.7f);
+            branch.addView(legacy, new android.widget.FrameLayout.LayoutParams(100, 40));
+            window.getViewTreeObserver().dispatchOnGlobalLayout(); draw.run();
+            check(Math.abs(button.getAlpha() - .7f) < .001f, "Legacy output replacement did not rebind");
+            scene.root.removeView(host); legacy.setAlpha(.3f); draw.run();
+            check(Math.abs(button.getAlpha() - .7f) < .001f, "Detached button kept its window observer");
+            scene.attach(host, 400, 240); draw.run();
+            check(Math.abs(button.getAlpha() - .3f) < .001f, "Reattached button lost native output updates");
+            var pixels = android.graphics.Bitmap.createBitmap(size, size, android.graphics.Bitmap.Config.ARGB_8888);
+            try {
+                for (boolean active : new boolean[] {false, true}) {
+                    button.setActive(active, false); pixels.eraseColor(android.graphics.Color.TRANSPARENT);
+                    button.draw(new android.graphics.Canvas(pixels));
+                    int discAlpha = android.graphics.Color.alpha(pixels.getPixel(size / 2, size / 6));
+                    check(active ? discAlpha > 0 : discAlpha == 0,
+                            "Lyrics button backdrop does not match the page-open state");
+                    boolean ink = false, white = true, dark = false;
+                    for (int y = 0; y < size; y++) for (int x = 0; x < size; x++) {
+                        int color = pixels.getPixel(x, y);
+                        if (android.graphics.Color.alpha(color) > 0) {
+                            ink = true;
+                            white &= android.graphics.Color.red(color) == 255
+                                    && android.graphics.Color.green(color) == 255 && android.graphics.Color.blue(color) == 255;
+                            dark |= android.graphics.Color.red(color) < 64
+                                    && android.graphics.Color.green(color) < 64 && android.graphics.Color.blue(color) < 64;
+                        }
+                    }
+                    check(ink && (active ? dark : white), "Lyrics icon is not readable in its current selection state");
+                }
+            } finally { pixels.recycle(); }
+        } finally { scene.root.removeView(host); }
     }
 }

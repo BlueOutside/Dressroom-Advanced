@@ -95,6 +95,16 @@ public final class SettingsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String argument, Bundle extras) {
+        if (NowBarBlurPreviewState.READ.equals(method)) {
+            checkCaller(false);
+            return NowBarBlurPreviewState.read(getContext(), extras == null ? new Bundle() : extras);
+        }
+        if (NowBarBlurPreviewState.WRITE.equals(method)) {
+            String[] packages = getContext().getPackageManager().getPackagesForUid(Binder.getCallingUid());
+            if (packages == null || !RuntimeDiagnostics.allowed("runtime", new java.util.HashSet<>(Arrays.asList(packages))))
+                throw new SecurityException("Unsupported native pill reporter");
+            return NowBarBlurPreviewState.store(getContext(), extras);
+        }
         if (AppLanguage.READ.equals(method)) {
             checkCaller(false);
             return AppLanguage.preferences(getContext());

@@ -361,6 +361,12 @@ public final class Matrix {
             details.add("native AOD positions=validated batch/component callbacks");
         }
         String mediaCard="Lcom/samsung/android/app/facewidget/presentation/NowBarMediaCardView;";
+        String auxiliary="Lcom/samsung/android/app/facewidget/FaceWidgetNotificationController;";
+        if(classes.containsKey(auxiliary)) {
+            one(methods(auxiliary,"createFullScreenView","V",List.of("Landroid/view/View;"),false).size(),
+                    "native media auxiliary page entry");
+            details.add("Buds/output page=named fullscreen entry validated");
+        }else details.add("Buds/output page=unavailable (native fallback)");
         var thumbnails=DexSignatures.read(apk,Set.of("card icon is null")).stream()
                 .filter(body->body.owner().equals(mediaCard)).toList();
         if(!thumbnails.isEmpty()) {
