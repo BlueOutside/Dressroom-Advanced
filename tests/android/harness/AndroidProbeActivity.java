@@ -112,6 +112,8 @@ public final class AndroidProbeActivity extends Activity {
                 EditorAdvancedFallbackProbe.run(this,scene,complete);return;
             }
             switch(name==null?"":name) {
+                case "MediaAuxiliaryPageProbe" -> MediaAuxiliaryPageProbe.run(this,scene);
+                case "EditorScrollProbe" -> EditorScrollProbe.run(this,scene);
                 case "DiyNotificationPrivacyProbe" -> DiyNotificationPrivacyProbe.run(this,scene);
                 case "DiyColorInputProbe" -> DiyColorInputProbe.run(this,scene);
                 case "LocalizationResourcesProbe" -> LocalizationResourcesProbe.run(this,scene);

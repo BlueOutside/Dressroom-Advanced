@@ -1092,3 +1092,23 @@ type. This is analysis naming only; it adds no obfuscated runtime binding.
 wallpaper color, shadow and palette state before the city is added to its parent.
 Inheritance therefore resolves from the live hierarchy after mounting; no global
 last-used World or permanently copied child identity is used.
+
+## Native Buds and Audio output pages
+
+Verified in the live 8.9.66.1 project using JADX's local MCP backend after the
+desktop connector reported a closed transport. Xrefs from
+`FaceWidgetNotificationController.createFullScreenView(View)` lead to
+`PluginKeyguardStatusViewImpl.createFullNowBar(View)`.
+
+Semantic names applied in that project:
+
+- `NowBarCardViewModel.h(boolean)` -> `hideMediaOutputView`.
+- `NowBarCardViewModel.G` -> `auxiliaryPageContainer`.
+- `NowBarCardViewModel.e0` -> `auxiliaryPageShowing`.
+- `NowBarCardViewModel.f0` -> `auxiliaryPageAnimator`.
+- `aod.ay4` -> `MediaAuxiliaryPageFadeListener`.
+
+The listener inversely fades FaceWidgetMusicPage while fading the auxiliary
+host. These names document the reference only. Runtime uses the named
+`createFullScreenView(View)` ABI, stable native page classes and typed public
+Feature fields; it does not bind those obfuscated members.

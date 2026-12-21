@@ -79,3 +79,72 @@ ClockBlurManager.startBlurAnimation reveal is 300 ms. A roughly one-second
 settling appearance therefore matches an existing native animation; this is not
 a measured explanation of every millisecond before first visible blur. No native
 animator duration or completion behavior was changed in this preview.
+
+## Native artwork frame after dark/pocket AOD return
+
+Report: with fullscreen media left expanded, ambient display turns physically
+off in low light or a pocket. When it returns to AOD, a black shape matching
+Samsung's framed cover persists through song changes and disappears on wake.
+
+Source inspection found incomplete ambient suppression. Normal fullscreen
+collection holds `now_bar_media_album_art_circle_reveal` and
+`now_bar_media_album_art_circle_ripple_parent` as complete views. Ambient
+collection only hid image pixels. An off-state cleanup can release the normal
+holds, and the ambient path failed to acquire them again. Reference 9.0
+`MediaMaskingFrameLayout` inherits a dispatchDraw implementation which draws its
+own shader before its children, so transparent child ImageViews do not suppress
+that native output. The native AOD appearance method also re-enables/tints
+`now_bar_media_expand_album_art_aod_mask` during ambient presentation.
+
+Both paths now share the same named artwork-effect classification. Ambient
+collection holds the shader containers, still traverses their children, and
+suppresses artwork image backgrounds as well as pixels. Existing restoration
+releases the holds and returns the native background when fullscreen ownership
+ends. Resource names are stable identifiers; no obfuscated class or field name,
+new native hook, sleep-policy override, or artificial collapse is introduced.
+
+The original code failed an attached isolated fixture because ambient restart
+left the native effect containers visible. `MediaCompactArtworkProbe` now passes
+115 checks, including three suppression/cleanup cycles, native rebinds while
+ambient, transparent rendered artwork pixels, unaffected controls, and restored
+native alpha/backgrounds. This reproduces the ownership defect; confirmation of
+the physical low-light sensor sequence still requires the user's device.
+
+## Fullscreen Buds and Audio output presentation
+
+Both native actions pass a SystemUI-owned view through
+`PluginKeyguardStatusViewImpl.createFullNowBar` to
+`FaceWidgetNotificationController.createFullScreenView(View)`. The shared AOD
+overlay animates FaceWidgetMusicPage alpha to zero, which previously faded our
+artwork too. Audio output's native Feature also anchors its geometry to the
+regular cover tag, producing the framed width/top offset seen in the captured
+page. Buds has no equivalent cover anchor but shares the music-page fade.
+
+`MediaAuxiliaryPage` acquires presentation ownership only from an already
+expanded, attached fullscreen artwork layer on the matching display. It ignores
+only the native music-page alpha while the detail page owns that window;
+unrelated ancestor fades still apply. The native Feature receives an unresolved
+module tag and a null source rectangle before attachment. Samsung's anchor
+callback cannot bind the regular cover again, so its native centered card sizing
+and position apply. The first preview used the fullscreen artwork rectangle;
+that incorrectly made the output card edge-to-edge because LayoutSpec uses its
+source rectangle as the card width. No view is retagged or reparented. Its lockscreen origin,
+audio routing, Buds controls, callbacks and native dismissal remain unchanged.
+Modern and legacy artwork paths share this handling.
+
+The lease ends on native detach or a declined/failed attachment. Its previous
+tag/rectangle are restored only while it still owns the native anchor setting.
+Feature/view/window references are weak, and an existing detail page cannot be
+replaced by another pending request. Unsupported Feature fields fall back to
+retaining artwork with native geometry. The hook is optional and checks the
+named entry's exact void(View) signature.
+
+Validation: the new attached window probe passes 17 ownership, alpha, anchor and
+cleanup checks; existing media artwork and lyrics presentation probes pass 115
+and 126 checks. The saved APK matrix passes all 21 supplied entries (six optional
+inputs absent), including the new named entry check. Signed
+`3.0.0+media-pages-preview` retained the cover correctly and the user confirmed
+Buds looks correct. Audio output was too wide. Signed
+`3.0.0+media-pages-preview2` uses the native unanchored layout; all three attached
+probes still pass (258 checks). Its final native Audio output appearance remains
+subject to the real-device visual check.

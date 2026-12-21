@@ -87,6 +87,7 @@ public final class MediaCompactArtworkProbe {
             MediaCompactArtwork.retainStatic(card, high); MediaCompactArtwork.clear(card);
             check(shown(image) == low, "Cleanup did not restore its owned native image");
             verifyFullscreenWake(context, scene);
+            verifyAmbientArtworkRestart(context, scene);
             System.out.println("Compact artwork identity, resolution and frame ownership: " + checks + " checks passed");
         } finally {
             MediaCompactArtwork.clear(card); latest.set(null, previous); scene.root.removeView(card);
@@ -96,6 +97,82 @@ public final class MediaCompactArtworkProbe {
     public static final class Holder {
         public Bitmap artwork;
         public View controls, controlHost, optional;
+    }
+
+    private static void verifyAmbientArtworkRestart(Context context, AndroidProbeActivity.Scene scene) throws Exception {
+        Resources base = context.getResources();
+        @SuppressWarnings("deprecation")
+        Resources names = new Resources(base.getAssets(), base.getDisplayMetrics(), base.getConfiguration()) {
+            @Override public String getResourceEntryName(int id) {
+                return switch (id) {
+                    case 10001 -> "now_bar_media_album_art_circle_reveal";
+                    case 10002 -> "now_bar_media_album_art_circle_ripple_parent";
+                    case 10003 -> "facewidget_album_art_background";
+                    case 10004 -> "now_bar_media_expand_album_art_aod_mask";
+                    default -> super.getResourceEntryName(id);
+                };
+            }
+        };
+        Context nativeContext = new android.content.ContextWrapper(context) {
+            @Override public Resources getResources() { return names; }
+        };
+        FrameLayout page = new FrameLayout(nativeContext), carrier = new FrameLayout(nativeContext);
+        FrameLayout reveal = new FrameLayout(nativeContext), ripple = new FrameLayout(nativeContext);
+        reveal.setId(10001); ripple.setId(10002);
+        // The native shader paints independently of its ImageView child.
+        reveal.setBackgroundColor(Color.BLACK); ripple.setBackgroundColor(Color.BLACK);
+        reveal.setAlpha(.8f); ripple.setAlpha(.6f);
+        ImageView image = new ImageView(nativeContext), mask = new ImageView(nativeContext);
+        image.setId(10003); mask.setId(10004);
+        image.setImageDrawable(new android.graphics.drawable.ColorDrawable(Color.RED));
+        mask.setImageDrawable(new android.graphics.drawable.ColorDrawable(Color.BLACK));
+        image.setBackgroundColor(Color.BLACK); image.setImageAlpha(173); mask.setImageAlpha(211);
+        reveal.addView(image, new FrameLayout.LayoutParams(100, 100));
+        carrier.addView(reveal, new FrameLayout.LayoutParams(100, 100));
+        carrier.addView(ripple, new FrameLayout.LayoutParams(100, 100));
+        carrier.addView(mask, new FrameLayout.LayoutParams(100, 100));
+        page.addView(carrier, new FrameLayout.LayoutParams(120, 120));
+        View controls = new View(nativeContext); controls.setBackgroundColor(Color.WHITE);
+        FrameLayout.LayoutParams controlsLayout = new FrameLayout.LayoutParams(80, 30);
+        controlsLayout.topMargin = 200; page.addView(controls, controlsLayout);
+        scene.attach(page, 180, 260);
+        Class<?> type = Class.forName(MediaFullscreenExtras.class.getName() + "$Backdrop");
+        var constructor = type.getDeclaredConstructor(ViewGroup.class); constructor.setAccessible(true);
+        Object host = constructor.newInstance(scene.root); // Detached: no player or media session.
+        var ambient = type.getDeclaredMethod("collectAmbientArtwork", View.class); ambient.setAccessible(true);
+        var restore = type.getDeclaredMethod("restore"); restore.setAccessible(true);
+        Bitmap pixels = Bitmap.createBitmap(180, 260, Bitmap.Config.ARGB_8888);
+        try {
+            for (int cycle = 0; cycle < 3; cycle++) {
+                ambient.invoke(host, carrier);
+                check(reveal.getAlpha() == 0f && ripple.getAlpha() == 0f,
+                        "Ambient restart left native artwork shader containers visible");
+                check(image.getImageAlpha() == 0 && mask.getImageAlpha() == 0,
+                        "Ambient restart left native artwork pixels/mask visible");
+                check(image.getBackground() instanceof MediaViewSuppression.EmptyBackground,
+                        "Native artwork background can leave a black frame");
+                pixels.eraseColor(Color.TRANSPARENT); page.draw(new android.graphics.Canvas(pixels));
+                check(Color.alpha(pixels.getPixel(40, 40)) == 0, "Black native artwork frame was painted");
+                check(pixels.getPixel(40, 210) == Color.WHITE, "Artwork suppression hid media controls");
+                // Native rebinds and song changes can rewrite these while the player stays in AOD.
+                reveal.setAlpha(MediaBlurHost.nativeAlpha(reveal, .8f));
+                ripple.setAlpha(MediaBlurHost.nativeAlpha(ripple, .6f));
+                mask.setImageAlpha(255); image.setBackgroundColor(Color.BLACK);
+                ambient.invoke(host, carrier);
+                check(reveal.getAlpha() == 0f && mask.getImageAlpha() == 0,
+                        "Native rebind/song change exposed the AOD artwork again");
+                restore.invoke(host); // OFF cleanup or normal player return.
+                check(Math.abs(reveal.getAlpha() - .8f) < .001f
+                                && Math.abs(ripple.getAlpha() - .6f) < .001f,
+                        "Native shader alpha did not restore after fullscreen ownership ended");
+                check(image.getImageAlpha() == 173 && mask.getImageAlpha() == 211,
+                        "Native image alpha did not restore after ambient cleanup");
+                check(!(image.getBackground() instanceof MediaViewSuppression.EmptyBackground),
+                        "Native artwork background stayed suppressed after cleanup");
+            }
+        } finally {
+            restore.invoke(host); pixels.recycle(); scene.root.removeView(page);
+        }
     }
 
     private static void verifyFullscreenWake(Context context, AndroidProbeActivity.Scene scene) throws Exception {

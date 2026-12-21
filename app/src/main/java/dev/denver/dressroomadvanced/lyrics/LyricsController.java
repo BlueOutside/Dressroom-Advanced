@@ -340,6 +340,7 @@ public final class LyricsController {
 
     private void attachToggleButton(ViewGroup controlHost) {
         if (controlHost == null) return;
+        toggleButton.setMediaOutputHost(controlHost);
         if (toggleButton.getParent() == controlHost) return;
         if (toggleButton.getParent() instanceof ViewGroup oldParent) {
             oldParent.removeView(toggleButton);
@@ -1167,11 +1168,9 @@ public final class LyricsController {
     }
 
     public void setPreferences(boolean enabled, boolean autoScroll, int textSizeSp) {
+        toggleButton.setAvailable(enabled);
         if (!enabled) {
-            toggleButton.setVisibility(View.GONE);
             hideLyrics();
-        } else {
-            toggleButton.setVisibility(View.VISIBLE);
         }
         lyricsView.setAutoScrollEnabled(autoScroll);
         lyricsView.setTextSizeSp(textSizeSp);

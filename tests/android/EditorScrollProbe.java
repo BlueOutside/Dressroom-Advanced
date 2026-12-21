@@ -2,7 +2,9 @@ package dev.denver.dressroomadvanced;
 
 import android.content.Context;
 import android.graphics.Rect;
-import android.os.Looper;
+import android.graphics.Matrix;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
@@ -24,24 +26,8 @@ public final class EditorScrollProbe {
         }
     }
 
-    public static void main(String[] args) {
-        try {
-            run();
-            System.exit(0);
-        } catch (Throwable error) {
-            error.printStackTrace(System.out);
-            System.exit(1);
-        }
-    }
-
-    private static void run() throws Exception {
-        Looper.prepareMainLooper();
-        Class<?> memory = Class.forName("com.android.internal.os.ApplicationSharedMemory");
-        memory.getMethod("setInstance", memory)
-                .invoke(null, memory.getMethod("create").invoke(null));
-        Class<?> at = Class.forName("android.app.ActivityThread");
-        Object thread = at.getMethod("systemMain").invoke(null);
-        Context context = (Context) at.getMethod("getSystemContext").invoke(thread);
+    static void run(Context context, AndroidProbeActivity.Scene scene) {
+        checks = 0;
         FrameLayout root = new FrameLayout(context);
         LinearLayout sheet = new LinearLayout(context);
         sheet.setOrientation(LinearLayout.VERTICAL);
@@ -92,6 +78,96 @@ public final class EditorScrollProbe {
         scroll.requestLayout();
         layout(root, 200);
         check(scroll.getPaddingBottom() == 100, "Repeated sheet resizing accumulated padding");
+        touchAfterSheetMoves(context, scene);
         System.out.println("Editor clipped viewport: " + checks + " checks passed");
+    }
+
+    private static void touchAfterSheetMoves(Context context, AndroidProbeActivity.Scene scene) {
+        FrameLayout root = new FrameLayout(context);
+        LinearLayout sheet = new LinearLayout(context);
+        sheet.setOrientation(LinearLayout.VERTICAL);
+        root.addView(sheet, new FrameLayout.LayoutParams(400, 300));
+        sheet.addView(new View(context), new LinearLayout.LayoutParams(-1, 40));
+        EditorScrollView scroll = new EditorScrollView(context);
+        scroll.setSmoothScrollingEnabled(false);
+        sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 260));
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content);
+        int[] touched = {-1, -1};
+        View last = null;
+        for (int i = 0; i < 20; i++) {
+            int row = i;
+            View button = new View(context) {
+                @Override public boolean onTouchEvent(MotionEvent event) {
+                    if (event.getActionMasked() == MotionEvent.ACTION_DOWN) touched[0] = row;
+                    if (event.getActionMasked() == MotionEvent.ACTION_UP) touched[1] = row;
+                    return super.onTouchEvent(event);
+                }
+            };
+            button.setClickable(true);
+            content.addView(button, new LinearLayout.LayoutParams(-1, 40));
+            last = button;
+        }
+        scene.attach(root, 400, 200);
+        layout(root, 200);
+        scroll.fullScroll(View.FOCUS_DOWN);
+        // Native sheets can translate without laying out their children again.
+        sheet.setTranslationY(-80);
+        Rect drawn = new Rect();
+        check(last.getGlobalVisibleRect(drawn) && drawn.height() == 40,
+                "Translated sheet must expose the last button");
+        float[] point = centerInRoot(root, last);
+        int before = scroll.getScrollY();
+        long now = SystemClock.uptimeMillis();
+        MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN,
+                point[0], point[1], 0);
+        MotionEvent up = MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP,
+                point[0], point[1], 0);
+        try {
+            root.dispatchTouchEvent(down);
+            check(scroll.getScrollY() == before,
+                    "Tap moved content before hit testing: " + before + " -> " + scroll.getScrollY());
+            root.getViewTreeObserver().dispatchOnPreDraw();
+            check(scroll.getScrollY() == before, "Viewport adjustment moved the target during a tap");
+            root.dispatchTouchEvent(up);
+            check(touched[0] == 19 && touched[1] == 19,
+                    "Tap reached another row instead of the drawn button: " + touched[0] + "/" + touched[1]);
+        } finally {
+            down.recycle();
+            up.recycle();
+        }
+        check(root.getViewTreeObserver().dispatchOnPreDraw(),
+                "Changed clipping should defer painting until its layout is updated");
+        check(scroll.getPaddingBottom() == 20 && scroll.getScrollY() == before - 80,
+                "Translated sheet clipping was not reconciled before drawing");
+        layout(root, 200);
+        check(!root.getViewTreeObserver().dispatchOnPreDraw(),
+                "Settled sheet kept cancelling drawing");
+        point = centerInRoot(root, last);
+        down = MotionEvent.obtain(now, now + 40, MotionEvent.ACTION_DOWN, point[0], point[1], 0);
+        up = MotionEvent.obtain(now, now + 60, MotionEvent.ACTION_UP, point[0], point[1], 0);
+        touched[0] = touched[1] = -1;
+        try {
+            root.dispatchTouchEvent(down);
+            root.dispatchTouchEvent(up);
+            check(touched[0] == 19 && touched[1] == 19,
+                    "Settled button and touch target disagree: " + touched[0] + "/" + touched[1]);
+        } finally {
+            down.recycle();
+            up.recycle();
+            scene.root.removeView(root);
+        }
+    }
+
+    private static float[] centerInRoot(View root, View child) {
+        Matrix childToGlobal = new Matrix(), globalToRoot = new Matrix();
+        child.transformMatrixToGlobal(childToGlobal);
+        root.transformMatrixToGlobal(globalToRoot);
+        check(globalToRoot.invert(globalToRoot), "Root matrix must be invertible");
+        float[] point = {child.getWidth() / 2f, child.getHeight() / 2f};
+        childToGlobal.mapPoints(point);
+        globalToRoot.mapPoints(point);
+        return point;
     }
 }

@@ -247,3 +247,28 @@ Signed `3.0.1-lyrics-motion-preview1` (30001037) was installed and only SystemUI
 was explicitly reloaded. The live-wallpaper process remained unchanged. No
 wallpaper/profile was applied. Actual song playback, scroll feel and compositor
 flicker still need the user's visual check.
+
+## Native media-output button presentation
+
+The lyrics toggle is a sibling of Samsung's Media output branch, so it did not
+inherit that branch's ambient fade or visibility. `LyricsButtonPresentation`
+resolves the named modern output icon (or the legacy output button/container),
+observes native layout and pre-draw while attached, and applies visibility plus
+the alpha of that branch up to the shared controls host. Common parent alpha is
+inherited normally rather than multiplied twice. Fully faded toggles are also
+non-visible for touch/accessibility, and a disabled lyrics preference cannot be
+overridden by native view refreshes. Rebinding and detach release the old owner.
+
+The closed lyrics page leaves a bare white quotation icon. Opening lyrics fades
+in the circular disc and dark selection ink; closing reverses that treatment.
+No native fade duration or media output visibility is modified.
+
+The attached lyrics presentation probe passes 126 checks, including modern icon
+visibility inside a shown container, branch and common-parent alpha, zero-alpha
+hit-target removal, preference gating, legacy replacement, detach/reattach, and
+bare closed-state/active disc pixels and readable ink in both states. The media
+artwork probe passes 115 checks and the editor touch probe passes 18 checks.
+Four related JVM suites pass 1,081 checks. The signed
+`3.0.0+ambient-artwork-preview2` build includes these changes and the editor touch
+fix. No native signatures were changed; interactive low-light AOD and lyrics
+button fade verification remains necessary on the real player.
