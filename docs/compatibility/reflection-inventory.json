@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 359,
+  "sourceFiles": 363,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -2356,7 +2356,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorBlurCapture.java",
-      "line": 477,
+      "line": 481,
       "kind": "public-method",
       "target": "getDrawableBounds"
     },
@@ -2823,20 +2823,20 @@
       "target": "drawTextureLayer"
     },
     {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/LiveCoverController.java",
-      "line": 1257,
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/LyricsBackdropBlur.java",
+      "line": 14,
       "kind": "class",
       "target": "com.samsung.android.graphics.RenderEffectImageFilter"
     },
     {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/LiveCoverController.java",
-      "line": 1259,
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/LyricsBackdropBlur.java",
+      "line": 16,
       "kind": "public-method",
       "target": "setBlurRadius"
     },
     {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/LiveCoverController.java",
-      "line": 1261,
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/LyricsBackdropBlur.java",
+      "line": 17,
       "kind": "public-method",
       "target": "build"
     },
@@ -4324,19 +4324,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1518,
+      "line": 1521,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1587,
+      "line": 1590,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1636,
+      "line": 1639,
       "kind": "resource",
       "target": "clock_panel_layout"
     },

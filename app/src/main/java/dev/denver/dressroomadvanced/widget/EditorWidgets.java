@@ -2525,6 +2525,16 @@ final class EditorWidgets {
         return owner.get() != null && ui.get() != null;
     }
 
+    View blurPreviewScene() {
+        try {
+            Object item = owner.get();
+            View preview = item == null ? null : previewRoot(item);
+            if (preview != null) return preview.getRootView();
+        } catch (ReflectiveOperationException | RuntimeException ignored) {}
+        View toolbar = nativeToolbar.get();
+        return toolbar == null ? null : toolbar.getRootView();
+    }
+
     View nativeToolbarView(View root) {
         View toolbar = nativeToolbar.get();
         return toolbar != null && toolbar.getRootView() == root.getRootView() ? toolbar : null;

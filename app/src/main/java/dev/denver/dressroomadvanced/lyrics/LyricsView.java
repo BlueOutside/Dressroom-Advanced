@@ -103,7 +103,7 @@ public final class LyricsView extends FrameLayout {
     private static final int MAX_BLUR_BUCKET =
             Math.round(LyricsTiming.MAX_DISTANCE_BLUR_DP / BLUR_STEP_DP);
 
-    private final RenderEffect backdropBlur;
+    private int backdropBlurWidth, backdropBlurHeight;
     private final RenderEffect[] lineBlurEffects = new RenderEffect[MAX_BLUR_BUCKET + 1];
 
     private final ImageView localBackdropImage;
@@ -151,6 +151,8 @@ public final class LyricsView extends FrameLayout {
     private boolean scrollInitialized = false;
     private int lastScrolledAnchorIndex = -1;
     private boolean layoutCompensationArmed = false;
+    private android.view.ViewTreeObserver layoutObserver;
+    private final android.view.ViewTreeObserver.OnPreDrawListener layoutHandoff = this::beforeLyricsDraw;
     private boolean pendingPostLayoutScroll = false;
     private boolean pendingScrollSnap;
     private int lastViewportHeight = 0;
@@ -250,13 +252,6 @@ public final class LyricsView extends FrameLayout {
     public LyricsView(Context context) {
         super(context);
 
-        if (Build.VERSION.SDK_INT >= 31) {
-            float d = context.getResources().getDisplayMetrics().density;
-            backdropBlur = RenderEffect.createBlurEffect(34f * d, 34f * d, Shader.TileMode.CLAMP);
-        } else {
-            backdropBlur = null;
-        }
-
         setBackgroundColor(Color.TRANSPARENT);
 
         // Optional local blurred cover backdrop used when Fullscreen Album Cover is disabled
@@ -274,9 +269,13 @@ public final class LyricsView extends FrameLayout {
         localBackdropImage.setVisibility(GONE);
         localBackdropImage.setOutlineProvider(cardOutline);
         localBackdropImage.setClipToOutline(true);
-        if (backdropBlur != null) {
-            localBackdropImage.setRenderEffect(backdropBlur);
-        }
+        localBackdropImage.addOnLayoutChangeListener((view, left, top, right, bottom, ol, ot, or, ob) -> {
+            int width = right - left, height = bottom - top;
+            if (width <= 0 || height <= 0 || width == backdropBlurWidth && height == backdropBlurHeight) return;
+            backdropBlurWidth = width; backdropBlurHeight = height;
+            view.setRenderEffect(dev.denver.dressroomadvanced.LyricsBackdropBlur.create(
+                    dev.denver.dressroomadvanced.LyricsBackdropBlur.RADIUS_PX, width, height));
+        });
         LayoutParams bgLp = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
         bgLp.setMargins(cardMargin, dpToPx(4), cardMargin, dpToPx(8));
         addView(localBackdropImage, bgLp);
@@ -448,21 +447,7 @@ public final class LyricsView extends FrameLayout {
         linesContainer.setClipToPadding(false);
         int horizMargin = dpToPx(20); // Apple Music lyrics_line_margin_horiz
         linesContainer.setPadding(horizMargin, dpToPx(36), horizMargin, dpToPx(360));
-        linesContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> {
-            if (layoutCompensationArmed && scrollInitialized) {
-                layoutCompensationArmed = false;
-                applyInterludeLayoutCompensation();
-            } else {
-                snapshotLaidOutTops();
-            }
-            if (isSynced && primaryAnchorIndex >= 0
-                    && (pendingPostLayoutScroll || !scrollInitialized)) {
-                pendingPostLayoutScroll = false;
-                scrollToAnchorWithCascade(primaryAnchorIndex,
-                        !scrollInitialized || pendingScrollSnap || !motionEnabled);
-                pendingScrollSnap = false;
-            }
-        });
+        linesContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> finishLyricsLayout());
 
         plainLyricsView = new TextView(context);
         plainLyricsView.setTextColor(Color.WHITE);
@@ -561,10 +546,14 @@ public final class LyricsView extends FrameLayout {
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
+        layoutObserver = getViewTreeObserver();
+        layoutObserver.addOnPreDrawListener(layoutHandoff);
         updateScreenPin();
     }
 
     @Override protected void onDetachedFromWindow() {
+        if (layoutObserver != null && layoutObserver.isAlive()) layoutObserver.removeOnPreDrawListener(layoutHandoff);
+        layoutObserver = null;
         setKeepScreenOn(false);
         super.onDetachedFromWindow();
     }
@@ -1045,7 +1034,7 @@ public final class LyricsView extends FrameLayout {
             long collapseAtMs = nextVocal - 260L;
             boolean isIntroInterlude = (i == 0);
             boolean withinWindow = autoScrollEnabled
-                    && (isIntroInterlude ? positionMs >= 0L : positionMs >= line.timestampMs() - 120L)
+                    && (isIntroInterlude ? positionMs >= 0L : positionMs >= line.timestampMs())
                     && positionMs < collapseAtMs;
 
             activeScratch[i] = withinWindow;
@@ -1062,7 +1051,7 @@ public final class LyricsView extends FrameLayout {
                     holder.interludeView.resetForEntry();
                 }
             }
-            if (withinWindow) {
+            if (withinWindow && !pendingPostLayoutScroll && !holder.view.isLayoutRequested()) {
                 holder.interludeView.updateAppleInterlude(
                         positionMs,
                         isIntroInterlude ? 0L : line.timestampMs(),
@@ -1111,7 +1100,7 @@ public final class LyricsView extends FrameLayout {
         primaryAnchorIndex = anchorIndex;
 
         if (autoScrollEnabled && !userBrowsing && anchorIndex >= 0 && anchorIndex < count) {
-            if (anyVisibilityChanged && scrollInitialized) {
+            if ((anyVisibilityChanged || pendingPostLayoutScroll) && scrollInitialized) {
                 // Defer scroll adjustment until linesContainer finishes its post-visibility layout pass
                 pendingPostLayoutScroll = true;
                 pendingScrollSnap |= discontinuity || !motionEnabled;
@@ -1120,7 +1109,7 @@ public final class LyricsView extends FrameLayout {
             }
         }
 
-        advanceViewportScroll(nowUptimeMs);
+        if (!pendingPostLayoutScroll) advanceViewportScroll(nowUptimeMs);
 
         // 6. Per-row Apple Music animation updates (scale 0.98<->1.00, alpha, spring lift, karaoke sweep, glow)
         float liftMaxPx = dpToPxFloat(2.0f); // Apple Music lyrics_karaoke_syllable_lift = -2dp
@@ -1331,6 +1320,25 @@ public final class LyricsView extends FrameLayout {
             lineBlurEffects[bucket] = RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL);
         }
         row.setRenderEffect(lineBlurEffects[bucket]);
+    }
+
+    private boolean beforeLyricsDraw() {
+        if (pendingPostLayoutScroll && !linesContainer.isLayoutRequested()) finishLyricsLayout();
+        return true;
+    }
+
+    private void finishLyricsLayout() {
+        if (layoutCompensationArmed && scrollInitialized) {
+            layoutCompensationArmed = false;
+            applyInterludeLayoutCompensation();
+        } else snapshotLaidOutTops();
+        if (isSynced && primaryAnchorIndex >= 0 && (pendingPostLayoutScroll || !scrollInitialized)) {
+            pendingPostLayoutScroll = false;
+            if (autoScrollEnabled && !userInteracting && !manualBrowseLocked)
+                scrollToAnchorWithCascade(primaryAnchorIndex,
+                        !scrollInitialized || pendingScrollSnap || !motionEnabled);
+            pendingScrollSnap = false;
+        }
     }
 
     private void scrollToAnchorWithCascade(int anchorIndex, boolean snapImmediate) {
@@ -1627,8 +1635,8 @@ public final class LyricsView extends FrameLayout {
 
     /**
      * Three pause-aware instrumental dots, aligned with the lyric text.
-     * Entry fades/rises in 320ms with 35ms stagger. The fill follows media time;
-     * a gentle 6% breath and a short exit fade keep short gaps from popping.
+     * Entry is a 750ms accelerating fade with 50ms stagger and no vertical jump.
+     * Complete source-traced breath cycles run only when the instrumental gap fits.
      */
     public static final class InterludeDotsView extends View {
         private static final int ALPHA_DOT_DIM = 82;    // ~32% translucent white
@@ -1691,8 +1699,11 @@ public final class LyricsView extends FrameLayout {
                 entryElapsedMs = 1000f;
             }
 
-            float swellDurMs = Math.min(420f, Math.max(180f, (exitLeadMs - 260f) * 0.65f));
-            float shrinkDurMs = Math.min(250f, Math.max(120f, (exitLeadMs - 260f) * 0.25f));
+            // Apple inserts this choreography for >=7s gaps. Retain our shorter-gap
+            // support with a fade, rather than cramming a full swell into that space.
+            boolean fullExit = totalSpanMs >= 7000L;
+            float swellDurMs = fullExit ? 750f : 0f;
+            float shrinkDurMs = 250f;
             float exitTotalMs = swellDurMs + shrinkDurMs;
             float exitStartRemainingMs = 260f + exitTotalMs;
             // Finish all three dots before the group fades; source timing owns the gap.
@@ -1701,7 +1712,6 @@ public final class LyricsView extends FrameLayout {
             dotFill0 = evalDotFill(elapsedMs, 0f, segmentMs);
             dotFill1 = evalDotFill(elapsedMs, segmentMs, segmentMs);
             dotFill2 = evalDotFill(elapsedMs, segmentMs * 2f, segmentMs);
-            float activeWindowMs = Math.max(600f, totalSpanMs - exitStartRemainingMs);
 
             if (remainingMs <= exitStartRemainingMs) {
                 if (!inExitPhase) {
@@ -1709,25 +1719,20 @@ public final class LyricsView extends FrameLayout {
                     exitStartScale = groupScale;
                 }
                 float exitElapsed = exitStartRemainingMs - remainingMs;
-                if (exitElapsed <= swellDurMs) {
+                if (fullExit && exitElapsed <= swellDurMs) {
                     float t = clamp01(exitElapsed / swellDurMs);
                     float e = EASE_INTERPOLATOR.getInterpolation(t);
-                    groupScale = exitStartScale + (1.06f - exitStartScale) * e;
+                    groupScale = exitStartScale + (1.2f - exitStartScale) * e;
                     groupAlpha = 1f;
                 } else {
                     float t = clamp01((exitElapsed - swellDurMs) / shrinkDurMs);
                     float e = DOT_EXIT_SHRINK_INTERPOLATOR.getInterpolation(t);
-                    groupScale = 1.06f + (0.90f - 1.06f) * e;
+                    groupScale = fullExit ? 1.2f + (0.5f - 1.2f) * e : exitStartScale;
                     groupAlpha = 1f - e;
                 }
             } else {
                 inExitPhase = false;
-                int cycles = Math.max(1, (int) (activeWindowMs / 4000f));
-                float periodMs = Math.max(1600f, activeWindowMs / cycles);
-                float phase = (breathClockMs % periodMs) / periodMs;
-                // A small analytical breath pauses without restarting its phase.
-                float breath = 0.5f - 0.5f * (float) Math.cos(2.0 * Math.PI * phase);
-                groupScale = 1.0f + 0.06f * breath;
+                groupScale = InterludeMotion.breathScale(breathClockMs, totalSpanMs - 800L);
                 groupAlpha = 1f;
             }
 
@@ -1758,8 +1763,7 @@ public final class LyricsView extends FrameLayout {
 
             for (int i = 0; i < 3; i++) {
                 float fill = (i == 0) ? dotFill0 : (i == 1 ? dotFill1 : dotFill2);
-                float entryT = clamp01((entryElapsedMs - i * 35f) / 320f);
-                float entryAlpha = EASE_INTERPOLATOR.getInterpolation(entryT);
+                float entryAlpha = InterludeMotion.entryAlpha(entryElapsedMs, i);
                 int baseAlpha = Math.round(ALPHA_DOT_DIM + (ALPHA_DOT_LIT - ALPHA_DOT_DIM) * fill);
                 int finalAlpha = Math.max(0, Math.min(255, Math.round(baseAlpha * entryAlpha * groupAlpha)));
 
@@ -1767,7 +1771,7 @@ public final class LyricsView extends FrameLayout {
                         ? (w - insetX - radius - i * step)
                         : (insetX + radius + i * step);
                 dotPaint.setColor(Color.argb(finalAlpha, 255, 255, 255));
-                canvas.drawCircle(cx, cy + dpToPx(3f) * (1f - entryAlpha), radius, dotPaint);
+                canvas.drawCircle(cx, cy, radius, dotPaint);
             }
 
             canvas.restore();

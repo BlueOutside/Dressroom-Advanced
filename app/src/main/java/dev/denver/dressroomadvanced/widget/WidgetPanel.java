@@ -1281,6 +1281,8 @@ final class WidgetPanel {
             note(str(R.string.extras_blur_unavailable));
             return;
         }
+        if (key.equals("nowBarBlur") && BlurAppearance.windowBlur(context))
+            group.addView(new EditorNowBarPreview(context, editor::blurPreviewScene, b));
         if (key.equals("clockBlur")) {
             extraToggle(b, str(R.string.extras_blur_neutral_colors), BlurAppearanceSettings.NEUTRAL_CLOCK);
             if (android.os.Build.VERSION.SDK_INT >= 37) {
@@ -1390,6 +1392,7 @@ final class WidgetPanel {
             edit.change(next);
             if (extrasSelected) {
                 editor.extras().update(context, next);
+                EditorNowBarPreview.refresh(content, next);
             } else editor.update(next, structural);
             if (rebuild)
                 content.post(

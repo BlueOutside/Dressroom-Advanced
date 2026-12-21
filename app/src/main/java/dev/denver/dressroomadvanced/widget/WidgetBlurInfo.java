@@ -79,6 +79,10 @@ final class WidgetBlurInfo {
         return copy;
     }
 
+    Object window(int radius, int color, float corner) throws ReflectiveOperationException {
+        return constructor.newInstance(0, null, radius, color, corner, corner, corner, corner, 0);
+    }
+
     Object clipped(Object original, Path path) throws ReflectiveOperationException {
         Object copy = copy(original);
         clip.set(copy, new Path(path));

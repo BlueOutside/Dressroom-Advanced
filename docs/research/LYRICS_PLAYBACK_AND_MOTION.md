@@ -272,3 +272,71 @@ Four related JVM suites pass 1,081 checks. The signed
 `3.0.0+ambient-artwork-preview2` build includes these changes and the editor touch
 fix. No native signatures were changed; interactive low-light AOD and lyrics
 button fade verification remains necessary on the real player.
+
+## Shared static and live cover blur
+
+Live covers used a neutral Samsung image-filter blur at 120 physical pixels.
+Static fullscreen covers instead reused the much stronger, saturation-boosted
+controls tier. Static lyrics now have their own lazy neutral tier at the same
+120-pixel radius, scaled into the existing small GPU cache. Both modern and
+legacy fullscreen hosts use that tier. Controls/top blur presets remain separate.
+
+`LyricsBackdropBlur` centralizes the live/local-image effect factory and radius.
+The regular-player lyrics backdrop also uses that factory when its dimensions
+change. Live animation buckets, lyrics opening/closing fades, scrims and cover
+ownership remain in their existing owners. The static lyrics cache is reused
+between draws and discarded/detached with the other artwork tiers.
+
+Validation: media, live-cover and lyrics JVM suites pass 1,069 checks; attached
+lyrics presentation and compact artwork probes pass 126 and 115 checks. Signed
+`3.0.0+lyrics-backdrop-preview` also includes the user-confirmed live Now Bar
+blur preview. Final appearance is checked on a static cover in the real player.
+
+## Interlude entry handoff
+
+Dots used to insert their layout 120 ms before the timeline selected the dots
+as the scroll anchor. Entry animation could advance while that layout was still
+pending; another media/VSYNC callback could also start scrolling against retained
+row measurements before the layout callback retargeted it again.
+
+Dots now enter at their timeline boundary. Pending layout gates both entry-fade
+progress and viewport retargeting/advancement. The measured layout completes the
+handoff once, with a pre-draw fallback for reflows whose total height does not
+change. Existing sibling compensation, dot fill/breath/exit and lyric timestamps
+remain in their existing owners.
+
+The attached interlude probe passes seven checks, including early insertion,
+unmeasured fade progress, repeated callbacks with retained row measurements and
+the measured anchor handoff. Lyrics presentation and vocal raster probes pass
+126 and 132 checks, and lyrics JVM contracts pass 689 checks. Signed
+`3.0.0+lyrics-dots-preview` awaits the real-song motion check.
+
+## Source-traced instrumental motion follow-up
+
+The handoff-only preview was still rejected as unnatural. Apple Music 7.0.1 was
+then inspected through live JADX MCP. Both line-synced and karaoke adapters use
+750 ms AccelerateInterpolator dot entry, 50 ms stagger, and no vertical rise.
+Their breathing animator uses a sampled interpolation curve with three scale
+keyframes (current, 1.2, 1.0), whole cycles of roughly four seconds fitted into
+the available interval. It is not started when no full cycle fits. Exit uses a
+750 ms swell to 1.2 followed by 250 ms shrink to .5 and fade, with separate cubic
+curves. Native insertion requires a seven-second gap and reserves 800 ms.
+
+InterludeMotion now supplies the traced entry and sampled breath math. The
+canvas renderer no longer adds the invented upward entry slide or forces short
+gaps into a rapid cosine breath. Long gaps use the traced exit durations/scale;
+our existing shorter-gap support uses a fade without the full exit swell. Source
+lyric timestamps, existing dot-fill timing and the measured-layout handoff stay
+unchanged. This adapts the inspected visual rules to our LRC/Lyricsfile timeline;
+it is not a port of Apple's native TTML event processor.
+
+JADX aliases retained: KaraokeLyricsAdapter.animateInstrumentalEntry (G),
+animateInstrumentalFillAndBreath (Y), animateInstrumentalExit (N),
+LyricsInstrumentalBinding, and InstrumentalBreathInterpolator. Xrefs from the
+fill method lead to adapter binding and focus entry. No runtime Apple bindings
+or obfuscated identifiers are introduced.
+
+Validation: 52 source-traced motion checks, 689 lyrics contracts, seven attached
+handoff checks, 126 presentation checks and 132 vocal/raster checks pass. Signed
+`3.0.0+lyrics-native-dots-preview` is installed for visual review.
+The user subsequently confirmed the interlude now feels natural.

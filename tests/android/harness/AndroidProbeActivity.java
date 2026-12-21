@@ -99,6 +99,9 @@ public final class AndroidProbeActivity extends Activity {
             if("LyricsPresentationProbe".equals(name)) {
                 LyricsPresentationProbe.run(this,scene,complete);return;
             }
+            if("LyricsInterludeProbe".equals(name)) {
+                LyricsInterludeProbe.run(this,scene,complete);return;
+            }
             if("MediaStatusBarToneProbe".equals(name)) {
                 MediaStatusBarToneProbe.run(this,scene,complete);return;
             }
@@ -112,6 +115,8 @@ public final class AndroidProbeActivity extends Activity {
                 EditorAdvancedFallbackProbe.run(this,scene,complete);return;
             }
             switch(name==null?"":name) {
+                case "EditorLiveBlurProbe" -> EditorLiveBlurProbe.run(this);
+                case "NowBarBlurPreviewProbe" -> NowBarBlurPreviewProbe.run(this,scene);
                 case "MediaAuxiliaryPageProbe" -> MediaAuxiliaryPageProbe.run(this,scene);
                 case "EditorScrollProbe" -> EditorScrollProbe.run(this,scene);
                 case "DiyNotificationPrivacyProbe" -> DiyNotificationPrivacyProbe.run(this,scene);

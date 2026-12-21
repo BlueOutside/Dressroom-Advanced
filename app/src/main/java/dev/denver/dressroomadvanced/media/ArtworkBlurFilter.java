@@ -219,6 +219,7 @@ final class ArtworkBlurFilter {
         private final Tier controlsTier;
         private Tier topSoftTier;
         private Tier topMediumTier;
+        private Tier lyricsTier;
         private final RenderNode fadedBand = new RenderNode("Fullscreen media controls fade");
         private final RenderNode lyricsBackdropFade = new RenderNode("Lyrics backdrop fade");
         private final RenderNode topBand = new RenderNode("Fullscreen media top progressive fade");
@@ -399,7 +400,11 @@ final class ArtworkBlurFilter {
 
         void drawLyricsBackdrop(Canvas canvas, RectF destination, float opacity) {
             if (opacity <= 0f || destination.isEmpty()) return;
-            RenderNode node = blurred();
+            if (lyricsTier == null) {
+                lyricsTier = new Tier("Lyrics neutral artwork blur", "Lyrics neutral artwork cache",
+                        new ArtworkBlurFilter(owner, LyricsBackdropBlur.RADIUS_PX, null), true);
+            }
+            RenderNode node = lyricsTier.ensure(source, viewportWidth, viewportHeight, revision);
             int w = node.getWidth(), h = node.getHeight();
             if (w <= 0 || h <= 0 || !node.hasDisplayList()) return;
             if (!lyricsBackdropFade.hasDisplayList() || lyricsBackdropFade.getWidth() != w
@@ -618,6 +623,7 @@ final class ArtworkBlurFilter {
             controlsTier.discard();
             if (topSoftTier != null) topSoftTier.discard();
             if (topMediumTier != null) topMediumTier.discard();
+            if (lyricsTier != null) lyricsTier.discard();
             fadedBand.discardDisplayList();
             lyricsBackdropFade.discardDisplayList();
             topBand.discardDisplayList();
@@ -631,6 +637,7 @@ final class ArtworkBlurFilter {
             controlsTier.detach();
             if (topSoftTier != null) topSoftTier.detach();
             if (topMediumTier != null) topMediumTier.detach();
+            if (lyricsTier != null) lyricsTier.detach();
             discardDisplayLists();
         }
     }

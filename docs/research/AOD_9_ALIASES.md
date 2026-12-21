@@ -1112,3 +1112,21 @@ The listener inversely fades FaceWidgetMusicPage while fading the auxiliary
 host. These names document the reference only. Runtime uses the named
 `createFullScreenView(View)` ABI, stable native page classes and typed public
 Feature fields; it does not bind those obfuscated members.
+
+## Native pill placement for the Blur editor preview
+
+Live MCP xrefs from `NowBarUtils.y(Context,int,int,boolean)` identify the native
+bottom-margin animator and placement refresh as its owners. Semantic renames:
+
+- `NowBarUtils.y` -> `collapsedBottomMargin`.
+- `NowBarUtils.A` -> `defaultBottomMargin`.
+- `NowBarCardViewModel.k` -> `refreshNativeNowBarPlacement`.
+- `aod.br1.c(Context)` -> `isUnderDisplayFingerprint`.
+- `aod.br1.e(Context)` -> `isFingerprintAreaUnusuallyHigh`.
+
+The reference uses the sensor's physical clearance plus 7.81% of screen height
+when portrait fingerprint clearance applies, with device/display-specific
+fallbacks. The preview does not copy those ratios or bind these reference names.
+It observes the settled native blur rectangle and unmodified preset, partitions
+that small observation by screen/orientation, and samples the corresponding
+wallpaper band in Dressroom. No text, media or notification content is stored.

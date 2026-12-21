@@ -392,6 +392,9 @@
     <string name="extras_blur_customize_clock">Customize clock blur</string>
     <string name="extras_blur_customize_widgets">Customize widgets blur</string>
     <string name="extras_blur_customize_now_bar">Customize Now Bar blur</string>
+    <string name="extras_blur_now_bar_preview">Now Bar preview</string>
+    <string name="extras_blur_now_bar_preview_wait">Open the lockscreen with a Now Bar pill once to load its position and appearance.</string>
+    <string name="extras_blur_now_bar_preview_unavailable">This wallpaper preview cannot be sampled here.</string>
     <string name="extras_blur_unavailable">Blur is unavailable or disabled by the system.</string>
     <string name="extras_blur_neutral_colors">Neutral blur colors</string>
     <string name="extras_blur_shorter_return_delay">Shorter blur return delay</string>

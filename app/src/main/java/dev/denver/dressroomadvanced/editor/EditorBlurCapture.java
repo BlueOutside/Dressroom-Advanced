@@ -236,6 +236,10 @@ final class EditorBlurCapture {
             hooks.add(module.hook(blur)
                     .setId("dressroom-advanced.editor-canvas-blur-capture")
                     .intercept(chain -> {
+                        if (chain.getThisObject() instanceof EditorNowBarPreview.Pill pill) {
+                            pill.drawWallpaperBlur((Canvas) chain.getArg(0));
+                            return null;
+                        }
                         if (targets.isEmpty()) return chain.proceed();
                         View view = (View) chain.getThisObject();
                         Capture capture = targets.get(view);

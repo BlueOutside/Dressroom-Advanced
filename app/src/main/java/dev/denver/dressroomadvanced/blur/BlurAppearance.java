@@ -339,6 +339,7 @@ final class BlurAppearance {
             boolean custom = b.getBoolean(profile + "Custom");
             Object input = submitted;
             if (backend == 0 && surface.equals("nowBarBlur")) {
+                NowBarBlurPreviewState.observe(view);
                 Object preset = NowBarGlass.glassPreset(view, submitted);
                 if (preset != null && radius.getInt(preset) > 0) {
                     input = copies.copy(input);
@@ -378,6 +379,53 @@ final class BlurAppearance {
     static Object styled(Object original, Bundle b, String surface)
             throws ReflectiveOperationException {
         return styled(original, b, surface, true);
+    }
+
+    static Bundle nativeNowBarPreview(View view) {
+        Submission source = submissions.get(view);
+        if (source == null || !source.surface.equals("nowBarBlur")) return null;
+        try {
+            Bundle value = new Bundle();
+            value.putInt("radius", source.nativeRadius);
+            value.putInt("color", color.getInt(source.nativeInfo));
+            Object nativeCurve = curve.get(source.nativeInfo);
+            if (nativeCurve != null) {
+                float[] values = new float[6];
+                values[0] = curveSaturation == null ? 0 : curveSaturation.getFloat(nativeCurve);
+                for (int i = 0; i < curveFields.length; i++) values[i + 1] = curveFields[i].getFloat(nativeCurve);
+                value.putFloatArray("curve", values);
+            }
+            return value;
+        } catch (ReflectiveOperationException | RuntimeException unavailable) { return null; }
+    }
+
+    static Object nowBarPreviewInfo(Bundle source, Bundle settings, float corner, float scale)
+            throws ReflectiveOperationException {
+        ensureInstalled();
+        if (setter == null) return null;
+        Object info = copies.window(source.getInt("radius"), source.getInt("color"), corner);
+        float[] values = source.getFloatArray("curve");
+        if (values != null && values.length == 6)
+            curve.set(info, curveConstructor.newInstance(values[0], values[1], values[2], values[3], values[4], values[5]));
+        Object result = settings.getBoolean("nowBarBlurCustom") ? styled(info, settings, "nowBarBlur") : info;
+        radius.setInt(result, Math.max(1, Math.round(radius.getInt(result) * scale)));
+        return result;
+    }
+
+    static void submitNowBarPreview(View view, Object info) throws ReflectiveOperationException {
+        ensureInstalled();
+        if (setter != null) setter.invoke(view, info);
+    }
+
+    static int nowBarPreviewTint(Object info) throws ReflectiveOperationException {
+        return color.getInt(info);
+    }
+
+    static Object nowBarPreviewCanvas(Object info) throws ReflectiveOperationException {
+        Object result = copies.copy(info);
+        mode.setInt(result, 2); color.setInt(result, 0);
+        EditorWidgetBlur.canvasRequest(result);
+        return result;
     }
 
     private static boolean neutral(Bundle b, String surface) {

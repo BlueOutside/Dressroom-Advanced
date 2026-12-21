@@ -51,6 +51,10 @@ final class EditorLiveBlur {
 
     boolean ready() { return ready; }
 
+    static RenderNode displayList(View view) throws ReflectiveOperationException {
+        return available() ? (RenderNode) contract.displayList.invoke(view) : null;
+    }
+
     boolean draw(View target, View wallpaper, View preview, Canvas destination)
             throws ReflectiveOperationException {
         if (!destination.isHardwareAccelerated() || !available()
@@ -87,6 +91,31 @@ final class EditorLiveBlur {
         transform.reset();
         wallpaperParent.transformMatrixToGlobal(transform);
         transform.postConcat(inverse);
+        return recordMapped(target, source, transform, scale, padding);
+    }
+
+    boolean drawMapped(View target, View wallpaper, Canvas destination, Matrix mapping)
+            throws ReflectiveOperationException {
+        if (!destination.isHardwareAccelerated() || !available()
+                || target.getWidth() <= 0 || target.getHeight() <= 0) return false;
+        Contract api = contract;
+        Object filter = api.filter.get(target);
+        int radius = api.radius.getInt(target);
+        if (filter == null || radius <= 0) return false;
+        RenderNode source = displayList(wallpaper);
+        if (source == null || !source.hasDisplayList()) return false;
+        double nativeScale = api.scale.getDouble(target);
+        float scale = Double.isFinite(nativeScale) && nativeScale > 0 && nativeScale <= 1
+                ? (float) nativeScale : 1f;
+        int padding = (int) Math.ceil(radius / scale);
+        if (!recordMapped(target, source, mapping, scale, padding)) return false;
+        api.size.invoke(filter, 0, 0, node.getWidth(), node.getHeight());
+        composite(target, null, destination, scale, padding, null,
+                (RenderEffect) api.effect.invoke(filter));
+        return true;
+    }
+
+    boolean recordMapped(View target, RenderNode source, Matrix mapping, float scale, int padding) {
         int width = Math.max(1, (int) Math.ceil((target.getWidth() + 2f * padding) * scale));
         int height = Math.max(1, (int) Math.ceil((target.getHeight() + 2f * padding) * scale));
         node.setPosition(0, 0, width, height);
@@ -94,7 +123,7 @@ final class EditorLiveBlur {
         try {
             recording.scale(scale, scale);
             recording.translate(padding, padding);
-            recording.concat(transform);
+            recording.concat(mapping);
             recording.drawRenderNode(source);
         } finally {
             node.endRecording();

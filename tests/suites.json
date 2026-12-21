@@ -1,5 +1,6 @@
 {
   "Jvm": [
+    "InterludeMotionTest",
     "ManualClockStretchTest",
     "RuntimeSettingsSubscriptionTest",
     "DiscoveryBootstrapTest",
@@ -18,6 +19,9 @@
     "VideoDepthQualityTest", "GraphicalDepthPacketTest", "GraphicalDepthBoundsTest", "GraphicalDepthRunsTest", "LatestDepthWorkTest", "LifecycleContractTest", "ReflectContractTest", "WidgetLayoutTest", "AdapterContractsTest", "NowBarStackContractsTest", "MediaContractsTest", "LiveCoverContractsTest", "DepthContractsTest", "DeferredRefreshTest", "DepthSourcePolicyTest", "WallpaperMotionTest", "CaptureInstanceStateTest", "ReleaseVersionTest", "BlurRetryStateTest", "MediaWallpaperBlurTest", "Mod9ExtrasContractsTest", "ClockInlineSecondsGeometryTest", "OneUi95ContractsTest", "DiyNowBarLogicTest", "DiyNotificationPrivacyPolicyTest", "NotificationCollectionTest", "NativeNowBarCapabilitiesTest", "NativeBatteryCardBindingTest", "LyricsContractsTest", "ClockLabelScaleTest", "AodTweaksTest", "ModuleStringsTest", "DevBuildNoticeTest", "ShortcutMonochromeTest"
   ],
   "AndroidActivity": [
+    "LyricsInterludeProbe",
+    "EditorLiveBlurProbe",
+    "NowBarBlurPreviewProbe",
     "MediaAuxiliaryPageProbe",
     "EditorScrollProbe",
     "DiyColorInputProbe", "LocalizationResourcesProbe",
@@ -32,6 +36,10 @@
     "DepthViewMotionProbe", "ClockLabelLayoutProbe", "ClockNestedProfileProbe"
   ],
   "Android": [
+    "LyricsInterludeProbe",
+    "EditorLiveBlurProbe",
+    "NowBarBlurAppearanceProbe",
+    "NowBarBlurPreviewProbe",
     "MediaAuxiliaryPageProbe",
     "NativeBatteryCardProbe", "DiyColorInputProbe", "LocalizationResourcesProbe",
     "ManualClockStretchProbe",
