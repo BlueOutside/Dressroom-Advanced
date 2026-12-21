@@ -2,45 +2,352 @@
 <resources>
     <string name="nowbar_labs_capabilities_pending">Apri una volta la schermata di blocco con questa build caricata, quindi riapri Labs per verificare quali schede native sono disponibili. I controlli non supportati rimangono nascosti.</string>
     <string name="nowbar_labs_capabilities_unavailable">Non sono stati trovati controlli supportati per le schede native nella Samsung Now Bar caricata.</string>
+    <string name="nowbar_labs_native_waiting">Vengono mostrati solo i controlli nativi disponibili. La batteria viene visualizzata durante la ricarica a meno che non sia bloccata. Le informazioni di contatto richiedono il testo del proprietario nelle impostazioni della schermata di blocco. Le schede Google, Naver, Gemini e Buds necessitano ancora di dati dell\'app compatibili o dispositivi connessi.</string>
     <string name="app_language">Lingua dell\'applicazione</string>
     <string name="app_language_system">Predefinita di sistema</string>
+    <string name="app_language_summary">Scegli una lingua inclusa in questa versione. Le traduzioni mancanti utilizzano l\'inglese. Riapri Avanzate per aggiornare la lingua dell\'editor.</string>
     <string name="app_language_translate">Aiuta a tradurre</string>
     <string name="credits_title">Crediti</string>
+    <string name="credits_entry_summary">Incontra i contributori, i tester e i traduttori dietro alla mod.</string>
+    <string name="credits_subtitle">La tua schermata di blocco, a modo tuo. Resa possibile insieme.</string>
+    <string name="credits_hint">Tocca per esplorare · Trascina per spostare · Pizzica per ingrandire</string>
+    <string name="credits_zoom_in">Ingrandisci</string>
+    <string name="credits_zoom_out">Riduci</string>
+    <string name="credits_reset_view">Reimposta la visualizzazione a costellazione</string>
+    <string name="credits_contributor_body">Grazie per aver contribuito a Dressroom Advanced. Le dimensioni delle bolle riflettono il numero di commit; anche i test, le traduzioni e gli altri contributi sono importanti.</string>
+    <string name="credits_wolly_body">Ha introdotto il lettore di testi sincronizzato nella schermata di blocco, poi ha contribuito con correzioni all\'orologio per l\'allineamento meteo e il ripristino dell\'allungamento manuale dopo la chiusura dei contenuti multimediali su One UI 9.5.</string>
+    <string name="credits_josh_body">Ha contribuito alla versione per i dispositivi pieghevoli con One UI 9: profili indipendenti per orologio, widget ed extra per la cover e gli schermi interni, con identità dello sfondo consapevole dello schermo e adattatori di compatibilità.</string>
+    <string name="credits_raman_body">Ha contribuito ai controlli indipendenti per le dimensioni di data e meteo, inclusa la possibilità di far crescere etichette più grandi nella casella dell\'orologio.</string>
+    <string name="credits_profile_link">Profilo del contributore</string>
+    <string name="credits_pr_link">Visualizza il contributo #%1$d</string>
+    <string name="credits_source_link">Codice sorgente</string>
+    <string name="credits_releases_link">Versioni</string>
+    <string name="credits_report_link">Segnala un problema</string>
+    <string name="credits_license_link">Licenza del progetto</string>
+    <string name="credits_dependencies_title">Librerie e servizi</string>
+    <string name="credits_dependencies_body">libxposed fornisce l\'API di hooking. SnakeYAML legge i dati di Lyricsfile. LRCLIB fornisce testi sincronizzati e semplici, con lyrics.ovh come fallback per i testi semplici. I loro progetti e collaboratori rendono possibili queste funzionalità.</string>
+    <string name="credits_research_title">Progettazione e ricerca</string>
+    <string name="credits_research_body">Questa costellazione trae ispirazione visiva da Samsung Dispositivi Vicini. Samsung fornisce l\'orologio, i widget e le interfacce SemBlur personalizzate dal modulo. JADX ci aiuta a ispezionare e denominare i percorsi del codice nativo tra le diverse versioni dell\'app.</string>
+    <string name="credits_translation_link">Traduci su Crowdin</string>
+    <string name="credits_translation_guide_link">Guida per la traduzione</string>
+    <string name="credits_community_link">Unisciti alla community di Telegram</string>
+    <string name="credits_testing_guide_link">Guida ai test e ai contributi</string>
+    <plurals name="credits_commit_count">
+        <item quantity="one">%d commit nella cronologia del progetto</item>
+        <item quantity="other">%d commit nella cronologia del progetto </item>
+    </plurals>
+    <string name="credits_project">Dressroom Advanced</string>
+    <string name="credits_project_body">Un nuovo mondo di possibilità per la schermata di blocco del tuo Samsung. Scopri le persone che ci sono dietro e visita il progetto per il codice sorgente, le release e i termini di licenza</string>
+    <string name="credits_author">BlueOutside</string>
+    <string name="credits_author_body">Creatore e manutentore di Dressroom Advanced. Guida il lavoro di personalizzazione, la ricerca di compatibilità, i test e le release su tutte le versioni di One UI e integra i contributi della community nella mod.</string>
+    <string name="credits_contributors">Contributori</string>
+    <string name="credits_contributors_body">Grazie a tutti coloro che hanno contribuito con codice, ricerca e correzioni. Un ringraziamento speciale a thatjoshguy67 per il porting per i dispositivi pieghevoli con One UI 9. Vedi l\'elenco completo dei collaboratori su GitHub.</string>
+    <string name="credits_testers">La nostra community</string>
+    <string name="credits_testers_body">I nostri tester di Telegram aiutano a scoprire problemi che un singolo dispositivo non può mostrare: differenze tra le versioni delle app, layout pieghevoli, comportamento della sfocatura, rilevamento della profondità, transizioni multimediali e AOD. Grazie per le segnalazioni, gli screenshot, i log e i test pazienti che rendono possibili le correzioni</string>
+    <string name="credits_translations">Traduttori</string>
+    <string name="credits_translations_body">I traduttori rendono la mod più facile da usare in più lingue. Crowdin ospita il progetto di traduzione condiviso e i suggerimenti e le recensioni della community aiutano le etichette a rimanere chiare e adatte all\'interfaccia. Puoi aiutare senza creare il modulo.</string>
+    <string name="credits_open_link">Visita la pagina</string>
+    <string name="credits_no_browser">Nessuna applicazione disponibile per aprire questo collegamento.</string>
+    <string name="status_title">Stato</string>
+    <string name="status_loading">Controllo versioni e funzionalità registrate…</string>
+    <string name="status_unavailable">Lo stato non è disponibile. Tocca Aggiorna per riprovare.</string>
+    <string name="status_copy">Copia rapporto diagnostico.</string>
+    <string name="status_copy_summary">Osservazioni su versioni e funzionalità. Nulla è stato caricato.</string>
     <string name="status_refresh">Aggiorna</string>
+    <string name="status_footer">Apri l\'editor e la schermata di blocco per raccogliere osservazioni. La presenza della libreria non garantisce l\'inizializzazione corretta. I rapporti escludono il percorso di sfondi, immagini, numeri di serie e log.</string>
     <!-- Module metadata shown in LSPosed and Samsung Now Bar Settings -->
+    <string name="module_description">La tua schermata di blocco, a modo tuo!</string>
+    <string name="diy_nowbar_setting_title">DIY Now Bar</string>
     <!-- Shared labels and buttons used across multiple panels -->
     <!-- Tab / toolbar button that opens Dressroom Advanced controls inside Samsung's lockscreen editor -->
+    <string name="common_advanced">Avanzate</string>
     <string name="common_cancel">Annulla</string>
     <string name="common_ok">Ok</string>
+    <string name="common_done">Fatto</string>
+    <string name="common_save">Salva</string>
+    <string name="common_apply">Applica</string>
+    <string name="common_close">Chiudi</string>
+    <string name="common_reset">Azzera</string>
+    <string name="common_delete">Elimina</string>
+    <string name="common_edit">Modifica</string>
+    <string name="common_clear">Cancella</string>
+    <string name="common_start">Avvia</string>
+    <string name="common_pause">Pausa</string>
+    <string name="common_restart">Ricomincia</string>
+    <string name="common_open">Apri</string>
+    <string name="common_none">Nessuno</string>
+    <string name="common_on">Acceso</string>
+    <string name="common_off">Spento</string>
+    <string name="common_samsung_default">Predefinito di Samsung</string>
+    <string name="common_custom_font">Carattere personalizzato</string>
+    <string name="common_font_file_types">TTF, OTF o TTC</string>
+    <string name="common_widgets">Widgets</string>
+    <string name="common_extras">Extra</string>
+    <string name="common_widgets_and_extras">Widgets ed Extra</string>
+    <string name="common_clock">Orologio</string>
+    <string name="common_now_bar">Now Bar</string>
+    <string name="common_appearance">Aspetto</string>
+    <string name="common_layout">Disposizione</string>
+    <string name="common_effects">Effetti</string>
+    <string name="common_depth">Profondità</string>
+    <string name="common_date">Data</string>
+    <string name="common_disable_depth_on_aod">Disabilita effetto profondità nell\'AOD</string>
+    <string name="common_font_no_adjustable_axes">Questo tipo di carattere non possiede assi regolabili.</string>
+    <string name="common_depth_requires_still_wallpaper">L\'effetto profondità richiede uno sfondo con immagine fissa. Gli sfondi live, video e giroscopici non sono supportati.</string>
+    <string name="common_depth_libraries_missing">L\'effetto profondità non è disponibile: le librerie Samsung per il rilevamento del soggetto sono mancanti.</string>
     <!-- Short badge on live Now Bar pills and cards -->
+    <string name="common_badge_live">LIVE</string>
     <!-- Clock Advanced Panel (inside Samsung Dressroom clock editor) -->
+    <string name="clock_section_size_position">Dimensioni &amp; posizione</string>
+    <string name="clock_size">Dimensioni orologio</string>
+    <string name="clock_move_horizontal">Muovi a sinistra / destra</string>
+    <string name="clock_move_vertical">Muovi su / giù</string>
+    <string name="clock_adaptive_color">Colore adattivo</string>
+    <string name="clock_color">Colore orologio</string>
+    <string name="clock_custom_shadow">Ombra personalizzata</string>
+    <string name="clock_shadow_softness">Morbidezza dell\'ombra</string>
+    <string name="clock_shadow_offset_x">Offset orizzontale dell\'ombra</string>
+    <string name="clock_shadow_offset_y">Offset verticale dell\'ombra</string>
+    <string name="clock_shadow_color">Colore dell\'ombra</string>
+    <string name="clock_blur">Sfocatura orologio </string>
+    <string name="clock_blur_unavailable">La sfocatura non è disponibile con questo tipo di orologio.</string>
+    <string name="clock_blur_radius_in_extras">Il raggio è impostato in Avanzate -&gt; Extra -&gt; Sfocatura.</string>
+    <string name="clock_blur_strength">Intensità sfocatura</string>
+    <string name="clock_custom_text_visibility">Visibilità del testo personalizzata</string>
+    <string name="clock_text_visibility_over_blur">Visibilità del testo sopra la sfocatura</string>
+    <string name="clock_section_depth">Effetto di profondità</string>
+    <string name="clock_behind_subject">Orologio dietro il soggetto</string>
+    <string name="clock_detect_subject_again">Rileva di nuovo il soggetto dello sfondo</string>
+    <string name="clock_status_detecting_subject">Rilevamento del soggetto...</string>
+    <string name="clock_depth_source_not_loaded">La sorgente dello sfondo non è stata caricata. Riapri il pannello dell\'orologio una volta che l\'anteprima dello sfondo è visibile.</string>
+    <string name="clock_depth_not_available">L\'effetto profondità non è disponibile con questo tipo di orologio</string>
+    <string name="clock_depth_provider_binding_failed">Associazione del provider dell\'orologio non riuscita: %1$s</string>
+    <string name="clock_depth_editor_binding_failed">Associazione dell\'editor di profondità non riuscita: %1$s</string>
+    <string name="clock_section_typography">Tipografia</string>
+    <string name="clock_choose_font_file">Scegli il file del carattere</string>
+    <string name="clock_use_samsung_font">Usa il carattere Samsung</string>
+    <string name="clock_corner_rounding">Arrotondamento degli angoli</string>
+    <string name="clock_section_date_weather">Data &amp; meteo</string>
+    <string name="clock_show_date">Mostra data</string>
+    <string name="clock_date_above_time">Mostra la data sopra l\'ora</string>
+    <string name="clock_weather_unavailable">I controlli meteo non sono disponibili con questo tipo di orologio.</string>
+    <string name="clock_date_size">Dimensione della data</string>
+    <string name="clock_weather_size">Dimensione del meteo</string>
+    <string name="clock_weather_info">Informazioni sul meteo</string>
+    <string name="clock_weather_add_city">Aggiungi una città in Meteo Samsung per mostrare informazioni sul meteo.</string>
+    <string name="clock_section_dynamic_stretch">Allungamento dinamico</string>
+    <string name="clock_stretch_requires_height_axis">L\'allungamento dinamico Samsung richiede un carattere con un asse di altezza HEGT o HGHT.</string>
     <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <string name="clock_stretch_pick_samsung_font">Scegli un carattere orologio Samsung allungabile (i primi due) per pilotare l\'asse %1$s di questo font con l\'allungamento dinamico.</string>
+    <string name="clock_stretch_choose_dynamic_clock">Scegli un orologio dinamico con un carattere allungabile per regolarne la forma.</string>
+    <string name="clock_stretch_waiting_measure">I controlli per l\'allungamento appariranno dopo che l\'orologio ha terminato la misurazione.</string>
+    <string name="clock_stretch_incompatible_measurements">Questo orologio non espone misurazioni di allungamento compatibili.</string>
     <!-- %1$s is the OpenType axis tag such as HGHT or HEGT -->
+    <string name="clock_stretch_using_axis">Utilizzo dell\'asse %1$s di questo carattere per l\'allungamento dinamico nativo.</string>
+    <string name="clock_stretch_manual">Allungamento manuale</string>
     <!-- Slider that stretches every digit segment of the clock equally -->
+    <string name="clock_stretch_all_segments">Tutti i segmenti</string>
     <!-- %1$d is the 1-based digit segment index -->
+    <string name="clock_stretch_segment">Segmento %1$d</string>
+    <string name="clock_stretch_rejected">Questo orologio ha rifiutato tale allungamento.</string>
+    <string name="clock_restore_session">Ripristina questa sessione di modifica</string>
+    <string name="clock_restore_session_summary">Annulla le modifiche apportate dall\'apertura di Avanzate </string>
+    <string name="clock_error_changed">Orologio modificato. Seleziona nuovamente Avanzate.</string>
+    <string name="clock_error_select_again">seleziona nuovamente Avanzate</string>
     <!-- %1$s is the error detail -->
+    <string name="clock_error_update_failed">Impossibile aggiornare:%1$s</string>
+    <string name="editor_error_prepare_settings">Impossibile preparare le impostazioni. Prova Applica di nuovo.</string>
+    <string name="editor_error_reopen_after_screen_switch">Riapri Avanzate dopo aver cambiato schermo.</string>
+    <string name="editor_error_open_widgets_first">Apri prima l\'editor della schermata di blocco con i widget disponibili.</string>
+    <string name="editor_error_open_extras_failed">Impossibile aprire gli Extra.</string>
     <!-- OpenType variable font axis labels -->
+    <string name="font_axis_weight">Spessore</string>
+    <string name="font_axis_width">Larghezza</string>
+    <string name="font_axis_optical_size">Dimensione ottica</string>
+    <string name="font_axis_slant">Inclinazione</string>
+    <string name="font_axis_italic">Italic</string>
     <!-- Typography axis controlling weight without changing width -->
+    <string name="font_axis_grade">Grade</string>
+    <string name="font_axis_height_hegt">Altezza (HEGT)</string>
+    <string name="font_axis_height_hght">Altezza (HGHT)</string>
+    <string name="font_axis_roundness_rndn">Arrotondamento (RNDN)</string>
+    <string name="font_axis_lowercase_height_ytlc">Altezza minuscole (YTLC)</string>
     <!-- Typography axis controlling ink bleed -->
+    <string name="font_axis_bleed">Bleed</string>
     <!-- %1$s is the font's axis display name, %2$s is the 4-character OpenType tag -->
+    <string name="font_axis_custom_named">%1$s (%2$s)</string>
     <!-- Font import errors -->
+    <string name="font_import_interrupted">L\'importazione del carattere è stata interrotta. Seleziona nuovamente il file.</string>
+    <string name="font_import_no_picker">Nessun selettore di file disponibile</string>
+    <string name="font_import_load_failed">Impossibile caricare questo carattere</string>
+    <string name="font_import_open_picker_failed">Impossibile aprire il selettore del carattere</string>
+    <string name="font_import_store_failed">Impossibile memorizzare questo carattere</string>
+    <string name="font_import_read_failed">Impossibile leggere questo carattere</string>
+    <string name="font_import_too_large">Il carattere supera i 32 MB</string>
+    <string name="font_import_not_font">Non è un file di carattere</string>
+    <string name="font_import_unsupported_format">Scegli un carattere di tipo TTF, OTF o TTC</string>
+    <string name="font_import_android_load_failed">Android non è riuscito s caricare questo carattere</string>
+    <string name="font_import_failed">Impossibile importare il carattere</string>
     <!-- Wallpaper subject depth status messages -->
+    <string name="depth_status_preview_unavailable">L\'anteprima dello sfondo non è disponibile. Tocca \"Rileva soggetto dello sfondo\" quando è visibile.</string>
+    <string name="depth_status_reused">Soggetto riutilizzato per questo stile orologio</string>
+    <string name="depth_status_preview_not_ready">L\'anteprima dell\'orologio non era pronta a ricevere il soggetto</string>
+    <string name="depth_status_restored">Soggetto ripristinato &#183; segue il movimento dello sfondo</string>
+    <string name="depth_status_detecting_full">Rilevamento dell\'intero soggetto dello sfondo...</string>
     <!-- %1$s is the error detail -->
+    <string name="depth_status_failed">Rilevamento della profondità fallito: %1$s</string>
+    <string name="depth_status_superseded">La scansione del soggetto è stata sostituita prima che il risultato venisse applicato</string>
+    <string name="depth_status_detector_timeout">Il rilevatore di soggetti di Samsung non ha terminato. Se rimane qui, riavvia Dressroom.</string>
+    <string name="depth_status_waiting_preview">In attesa dell\'anteprima dello sfondo...</string>
     <!-- %1$s is the failure reason -->
+    <string name="depth_status_retry_hint">%1$s. Tocca Rileva soggetto sfondo per riprovare </string>
     <!-- %1$s is the error detail -->
+    <string name="depth_status_apply_failed">Impossibile applicare il soggetto: %1$s</string>
+    <string name="depth_toast_not_ready">Il rilevamento del soggetto non è ancora pronto. Riprovare al termine</string>
     <!-- Widgets Panel (inside Advanced bottom-bar sheet) -->
+    <string name="widget_tab_position">Posizione</string>
+    <string name="widget_section_layout_size">Layout &amp; dimensioni</string>
+    <string name="widget_custom_grid">Griglia personalizzata </string>
+    <string name="widget_rotate_arrangement">Ruota disposizione</string>
+    <string name="widget_orientation_vertical">Verticale</string>
+    <string name="widget_orientation_horizontal">Orizzontale</string>
+    <string name="widget_rotate_native_note">Ruota utilizzando il controllo di layout di Samsung.</string>
+    <string name="widget_columns">Colonne</string>
+    <string name="widget_rows">Righe</string>
     <!-- %1$d is columns, %2$d is rows -->
+    <string name="widget_grid_capacity">Capacità griglia:%1$d &#215; %2$d.</string>
+    <string name="widget_custom_grid_unavailable">Griglia personalizzata non disponibile per questa combinazione editor/provider.</string>
+    <string name="widget_scale">Scala widget</string>
+    <string name="widget_section_placement">Posizionamento</string>
+    <string name="widget_attach_to_clock">Collega all\'orologio</string>
+    <string name="widget_attach_below">Sotto</string>
+    <string name="widget_attach_above">Sopra</string>
+    <string name="widget_attach_left">Sinistra</string>
+    <string name="widget_attach_right">Destra</string>
+    <string name="widget_attach_free">Posizione libera</string>
+    <string name="widget_placement_drag_note">Trascina nell\'anteprima. I gruppi collegati si spostano lungo il bordo dell\'orologio.</string>
+    <string name="widget_gap_from_clock">Spazio dall\'orologio</string>
+    <string name="widget_along_clock_edge">Lungo il bordo dell\'orologio</string>
+    <string name="widget_horizontal_position">Posizione orizzontale </string>
+    <string name="widget_vertical_position">Posizione verticale</string>
+    <string name="widget_subject_depth">Profondità del soggetto</string>
+    <string name="widget_depth_follow_clock">Segue l\'orologio</string>
+    <string name="widget_depth_applies_to">La profondità si applica a</string>
+    <string name="widget_depth_separate_orientation">Separa per orientamento</string>
+    <string name="widget_depth_portrait_only">Solo verticale</string>
+    <string name="widget_depth_landscape_only">Solo orizzontale</string>
+    <string name="widget_depth_both_orientations">Entrambi gli orientamenti</string>
+    <string name="widget_live_background_blur">Sfocatura sfondo live</string>
+    <string name="widget_reset_adjustments">Reimposta le regolazioni del widget</string>
+    <string name="widget_wipe_all">Cancella tutti i widget</string>
+    <string name="widget_wipe_all_summary">Rimuovi tutti i widget della schermata di blocco e ripristina il layout</string>
+    <string name="widget_wipe_dialog_title">Cancellare tutti i widget?</string>
+    <string name="widget_wipe_dialog_message">Rimuove tutti i widget della schermata di blocco, cancella gli host dei widget orfani e ripristina le impostazioni del layout dei widget.</string>
+    <string name="widget_wipe_confirm">Cancella</string>
+    <string name="widget_wiped_status">Widget cancellati.</string>
+    <string name="widget_wiped_toast">Tutti i widget della schermata di blocco sono stati cancellati.</string>
+    <string name="widget_grid_too_small_toast">Questi widget necessitano di una griglia più grande per questa disposizione.</string>
     <!-- Extras Panel (Now Bar, Media, Lock, AOD, Blur, More) -->
+    <string name="extras_tab_media">Media</string>
+    <string name="extras_tab_lock">Blocco</string>
+    <string name="extras_tab_aod">AOD</string>
+    <string name="extras_tab_blur">Sfocatura</string>
+    <string name="extras_tab_more">Altro</string>
+    <string name="extras_fold_cover_screen">Impostazioni per lo schermo esterno</string>
+    <string name="extras_fold_inner_screen">Impostazioni per lo schermo interno</string>
     <!-- Extras: Now Bar -->
+    <string name="extras_section_diy_nowbar_labs">DIY Now Bar &amp; Labs</string>
+    <string name="extras_manage_diy_cards_labs">Gestisci schede DIY &amp; Labs</string>
+    <string name="extras_diy_nowbar_empty_summary">Tocca per creare schede Now Bar personalizzate</string>
     <!-- %1$d is active count, %2$d is saved count -->
+    <string name="extras_diy_nowbar_active_summary">%1$d attive / %2$d salvate</string>
+    <string name="extras_diy_nowbar_note">Crea carte personalizzate, shader e sblocca Now Bar Labs (Sport, Finanza, Tragitto, Buds).</string>
+    <string name="extras_section_nowbar_stack">Stack Now Bar</string>
+    <string name="extras_keep_charging_card">Mantieni la scheda di ricarica</string>
+    <string name="extras_show_nowbar_on_aod">Mostra Now Bar su AOD</string>
+    <string name="extras_visible_cards">Schede visibili</string>
     <!-- Extras: Media & Lyrics -->
+    <string name="extras_section_album_artwork">Copertina dell\'album</string>
+    <string name="extras_fullscreen_album_art">Copertina dell\'album a schermo intero</string>
+    <string name="extras_live_animated_art">Copertina dell\'album animata</string>
+    <string name="extras_live_animated_art_note">Utilizza le copertine animate di Spotify Canvas e Apple Music per ogni traccia, quando disponibili.</string>
+    <string name="extras_artwork_source">Origine della grafica </string>
+    <string name="extras_artwork_source_spotify_first">Spotify Canvas, poi Apple Music</string>
+    <string name="extras_artwork_source_apple_first">Apple Music, poi Spotify Canvas</string>
+    <string name="extras_artwork_source_spotify_only">Solo Spotify Canvas</string>
+    <string name="extras_artwork_source_apple_only">Solo Apple Music</string>
+    <string name="extras_spotify_cookie">Accesso a Spotify Canvas </string>
+    <string name="extras_spotify_cookie_missing">Spotify restituisce i metadati di Canvas solo a una sessione con accesso effettuato. Incolla il tuo cookie sp_dc solo una volta qui sotto.</string>
+    <string name="extras_spotify_cookie_connected">I metadati di Canvas provengono dalla tua sessione Spotify con accesso effettuato.</string>
+    <string name="extras_spotify_cookie_connected_summary">Accesso effettuato</string>
+    <string name="extras_spotify_cookie_hint">Valore del cookie sp_dc</string>
+    <string name="extras_spotify_cookie_save">Salva cookie</string>
+    <string name="extras_spotify_cookie_save_summary">Crittografato e memorizzato solo su questo dispositivo</string>
+    <string name="extras_spotify_cookie_clear">Dimentica il cookie</string>
+    <string name="extras_spotify_cookie_saved">Cookie salvato</string>
+    <string name="extras_spotify_cookie_cleared">Cookie dimenticato</string>
+    <string name="extras_spotify_cookie_invalid">Questo non sembra un cookie sp_dc</string>
+    <string name="extras_spotify_cookie_note">Accedi a open.spotify.com in un browser desktop, copia il cookie sp_dc dagli strumenti per sviluppatori e tienilo privato: si tratta di una sessione completa dell\'account.</string>
+    <string name="extras_live_art_wifi_only">Scarica solo su Wi-Fi </string>
+    <string name="extras_section_expanded_player">Lettore espanso</string>
+    <string name="extras_hide_clock_expanded_player">Nascondi l\'orologio nel lettore espanso</string>
+    <string name="extras_fade_widgets_player">Dissolvenza dei widget all\'apertura del lettore</string>
+    <string name="extras_section_lyrics">Testi</string>
+    <string name="extras_lockscreen_lyrics">Testi sulla schermata di blocco </string>
+    <string name="extras_lockscreen_lyrics_note">Visualizza i testi sincronizzati o semplici nel lettore musicale espanso.</string>
+    <string name="extras_lyrics_auto_scroll">Scorrimento automatico dei testi sincronizzati</string>
+    <string name="extras_lyrics_text_size">Dimensioni del carattere del testo</string>
+    <string name="extras_lyrics_preview">Anteprima dei testi sincronizzati</string>
+    <string name="extras_lyrics_choose_font">Scegli il carattere dei testi</string>
+    <string name="extras_lyrics_default_font">Usa il carattere predefinito dei testi</string>
+    <string name="extras_lyrics_font_weight">Spessore del carattere</string>
+    <string name="extras_lyrics_clear_cache">Cancella la cache dei testi
+</string>
     <!-- %1$d is track count, %2$s is formatted size like 1.2 MB -->
+    <plurals name="extras_lyrics_cache_summary">
+        <item quantity="one">Memorizzato nella cache: %1$d traccia (%2$s)</item>
+        <item quantity="other">Memorizzato nella cache: %1$d tracce (%2$s)</item>
+    </plurals>
+    <string name="extras_lyrics_clear_cache_title">Cancellare la cache dei testi?</string>
     <!-- %1$s is formatted cache size -->
+    <string name="extras_lyrics_clear_cache_message">Eliminare tutti i testi salvati offline (%1$s)?</string>
+    <string name="extras_lyrics_cache_cleared_status">Cache dei testi cancellata.</string>
+    <string name="extras_lyrics_cache_cleared_toast">Cache dei testi cancellata</string>
     <!-- Lockscreen Lyrics Overlay -->
+    <string name="lyrics_keep_screen_on">Mantieni schermo acceso</string>
+    <string name="lyrics_close">Chiudi testi</string>
+    <string name="lyrics_loading">Caricamento testi...</string>
+    <string name="lyrics_not_found">Nessun testo trovato</string>
     <!-- %1$s is the lyrics provider name -->
+    <string name="lyrics_synced_attribution">%1$s &#8226; Sincronizzato</string>
     <!-- %1$s is the lyrics provider name -->
+    <string name="lyrics_plain_attribution">%1$s &#8226; Semplici</string>
     <!-- Extras: Lock screen (Clock, stretch physics & widgets) -->
+    <string name="extras_inline_clock_seconds">Secondi dell\'orologio in linea</string>
+    <string name="extras_keep_seconds_open">Mantieni i secondi aperti</string>
+    <string name="extras_inline_seconds_note">Sostituisce la visualizzazione dei secondi a schermo intero quando si tocca un orologio digitale.</string>
+    <string name="extras_section_clock_stretch">Allungamento orologio</string>
+    <string name="extras_allow_more_stretch_shapes">Consenti più forme di allungamento</string>
+    <string name="extras_stretch_speed">Velocità di allungamento (0 = Samsung)</string>
+    <string name="extras_stretch_bounce">Rimbalzo allungamento</string>
+    <string name="extras_stretch_physics_note">Regola la fisica di allungamento di Samsung. Si applica al successivo riavvio dell\'orologio.</string>
+    <string name="extras_disable_widget_clicks">Disabilita i clic sui widget</string>
+    <string name="extras_disable_widget_clicks_note">Impedisce che toccando i widget della schermata di blocco si aprano le app, mantenendo funzionante lo sblocco tramite scorrimento.</string>
+    <string name="extras_remove_picture_frame_dimming">Rimuovi l\'attenuazione della cornice dell\'immagine</string>
+    <string name="extras_internal_aod_widgets">Sblocca i widget AOD interni (Sperimentale)</string>
+    <string name="extras_internal_aod_widgets_note">Mostra i riquadri Data, Ora, Doppio Ora, Batteria e Notifiche integrati di Samsung nel selettore widget della schermata di blocco.</string>
+    <string name="extras_all_lockscreen_widgets">Sblocca tutti i widget della schermata di blocco (Sperimentale)</string>
+    <string name="extras_all_lockscreen_widgets_note">Mostra tutti i widget Samsung e Android installati nel selettore widget della schermata di blocco, inclusi i widget colorati della schermata iniziale e di terze parti. Usa Griglia personalizzata per dimensioni maggiori.</string>
+    <string name="extras_section_shortcuts">Scorciatoie</string>
+    <string name="extras_shortcut_monochrome">Scorciatoie in vetro monocromatico</string>
+    <string name="extras_shortcut_monochrome_off">Disattivato </string>
+    <string name="extras_shortcut_monochrome_default">Solo scorciatoie predefinite</string>
+    <string name="extras_shortcut_monochrome_all">Tutte le app monocromatiche</string>
+    <string name="extras_shortcut_monochrome_note">Mantiene il cerchio in vetro satinato e l\'icona monocromatica anche con un pacchetto di icone personalizzato. Tutte le app monocromatiche lo abilita per qualsiasi app che includa un\'icona adattiva monocromatica.</string>
     <!-- Extras: Always On Display & StandBy Nightstand -->
+    <string name="extras_section_aod">Always On Display</string>
+    <string name="extras_keep_clock_stretched_aod">Mantieni l\'orologio esteso su AOD</string>
+    <string name="extras_aod_erase_unlock">AOD con solo soggetto per ogni soggetto</string>
     <!-- Extras: Blur -->
     <!-- Extras: Updates & Reset -->
     <!-- %1$s is the installed version name, %2$s is the prerelease note -->
@@ -75,6 +382,11 @@
     <!-- %1$d is completed count, %2$d is total count -->
     <!-- Short label for flashlight shortcut button -->
     <!-- Short label for DIY Now Bar Studio shortcut button -->
+    <string name="nowbar_controls_brightness">Luminosità</string>
+    <string name="nowbar_controls_sound">Suono</string>
+    <string name="nowbar_controls_mute">Silenzioso</string>
+    <string name="nowbar_controls_vibrate">Vibrazione</string>
+    <string name="nowbar_controls_auto">Automatico</string>
     <!-- Compact readout for brightness and media volume, %1$d is brightness %, %2$d is volume % -->
     <!-- Number of active launcher shortcuts -->
     <!-- %1$d is number of additional rows/items accessible by scrolling -->
@@ -83,11 +395,87 @@
     <!-- %1$s is formatted device uptime, e.g. Up 3h 20m -->
     <!-- %1$s is the network transport name, e.g. Wi-Fi -->
     <!-- DIY Now Bar: Default template card content -->
+    <string name="nowbar_default_unit_glasses">occhiali</string>
+    <string name="nowbar_default_title_device_stats">Statistiche sul dispositivo</string>
+    <string name="nowbar_default_subtitle_live_telemetry">Telemetria in tempo reale</string>
+    <string name="nowbar_default_title_quick_actions">Azioni rapide</string>
+    <string name="nowbar_default_title_todays_tasks">I compiti di oggi</string>
+    <string name="nowbar_default_subtitle_check_off">Tocca per spuntare</string>
+    <string name="nowbar_default_task_stretch">Stretching mattutino</string>
+    <string name="nowbar_default_task_water">Bevi acqua</string>
+    <string name="nowbar_default_task_messages">Rispondi ai messaggi </string>
+    <string name="nowbar_default_title_live_controls">Controlli in tempo reale</string>
+    <string name="nowbar_default_subtitle_brightness_volume">Luminosità &amp; Volume</string>
+    <string name="nowbar_default_title_notifications">Notifiche</string>
+    <string name="nowbar_default_subtitle_notifications">Notifiche live</string>
     <!-- DIY Now Bar: Live Notifications -->
+    <string name="nowbar_noti_clear_all">Cancella</string>
+    <string name="nowbar_noti_clear_all_full">Cancella tutto</string>
+    <string name="nowbar_noti_empty_title">Hai letto tutto</string>
+    <string name="nowbar_noti_empty_summary">Le nuove notifiche appariranno in tempo reale proprio qui.</string>
+    <string name="nowbar_noti_reset_preview">Reimposta l\'anteprima</string>
+    <string name="nowbar_noti_live_badge">LIVE</string>
+    <string name="nowbar_noti_contents_hidden">Contenuti nascosti</string>
+    <string name="nowbar_noti_new_single">Nuova notifica</string>
     <!-- %1$d is live progress/timer count -->
+    <string name="nowbar_noti_header_live">%1$d live</string>
     <!-- %1$d is total notification count -->
+    <string name="nowbar_noti_summary_count">%1$d notifiche</string>
     <!-- %1$d is total active count, %2$d is live progress/timer count -->
+    <string name="nowbar_noti_summary_live">%1$d attive &#183;%2$d live</string>
     <!-- %1$d is total notification count -->
+    <string name="nowbar_noti_chip_all">Tutto (%1$d)</string>
+    <string name="nowbar_noti_chip_all_plain">Tutto</string>
     <!-- %1$d is remaining collapsed count, %2$s is app name -->
+    <string name="nowbar_noti_more_from_app">+%1$d in più da %2$s</string>
+    <string name="nowbar_noti_preview_pill_sub" formatted="false">72% &#183; L\'autista è a 4 minuti di distanza</string>
+    <string name="nowbar_noti_filter_mode">Filtro dell\'app</string>
+    <string name="nowbar_noti_filter_all">Tutte le app</string>
+    <string name="nowbar_noti_filter_include">Solo app selezionate</string>
+    <string name="nowbar_noti_filter_exclude">Escludi le app selezionate</string>
+    <string name="nowbar_noti_selected_apps">App selezionate</string>
     <!-- %1$d is selected app count -->
+    <string name="nowbar_noti_apps_selected">%1$d app selezionate</string>
+    <string name="nowbar_noti_apps_none">Nessuna selezionata</string>
+    <string name="nowbar_noti_pick_apps_title">Seleziona le app</string>
+    <string name="nowbar_noti_hide_lockscreen">Nascondi le schede predefinite della schermata di blocco</string>
+    <string name="nowbar_noti_hide_lockscreen_summary">Nascondi le notifiche specchiate dall\'elenco della schermata di blocco mantenendole in ombra</string>
+    <string name="nowbar_noti_auto_hide_empty">Nascondi automaticamente la pillola quando vuota</string>
+    <string name="nowbar_noti_auto_hide_empty_summary">Nascondi automaticamente questa scheda Now Bar quando non ci sono notifiche corrispondenti</string>
+    <string name="nowbar_noti_include_ongoing">Includi avvisi in tempo reale &amp; continui</string>
+    <string name="nowbar_noti_include_ongoing_summary">Mostra tracker di avanzamento attivi, consegne, timer e notifiche in corso</string>
+    <string name="nowbar_noti_show_remote_views">Incorpora visualizzazioni app personalizzate</string>
+    <string name="nowbar_noti_show_remote_views_summary">Visualizza RemoteViews delle app supportate all\'interno della scheda con fallback automatico</string>
+    <string name="nowbar_noti_mask_sensitive">Privacy delle notifiche di sistema</string>
+    <string name="nowbar_noti_mask_sensitive_summary">Segue le impostazioni di notifica della schermata di blocco. Testo, foto e allegati protetti rimangono nascosti</string>
+    <string name="nowbar_noti_max_items">Numero massimo di notifiche visualizzate</string>
+    <string name="nowbar_noti_live_hub">Hub di notifica interattivo dal vivo</string>
+    <string name="nowbar_noti_live_hub_summary">Abilita i filtri per app, i timer/progressi in tempo reale, i pulsanti di azione e i controlli di chiusura</string>
+    <string name="nowbar_noti_section_pill">Pillola ridotta</string>
+    <string name="nowbar_noti_section_hub">Hub espanso</string>
+    <string name="nowbar_noti_section_privacy">Schermata di blocco &amp; privacy</string>
+    <string name="nowbar_noti_pill_mode">Visualizzazione a pillola</string>
+    <string name="nowbar_noti_icon_mode">Stile icona app</string>
+    <string name="nowbar_noti_icon_current">Icona corrente</string>
+    <string name="nowbar_noti_icon_notification">Icona di notifica</string>
+    <string name="nowbar_noti_icon_app_monochrome">Icona app monocromatica</string>
+    <string name="nowbar_noti_icon_summary">Scegli icone di notifica o app monocromatiche invece delle icone del pacchetto. Si applica alla barra compressa e alle icone delle app espanse. Mantiene l\'icona corrente quando non disponibile e preserva le foto dei contatti e la privacy delle notifiche.</string>
+    <string name="nowbar_noti_pill_mode_latest">Notifica più recente</string>
+    <string name="nowbar_noti_pill_mode_summary">Riepilogo semplice</string>
+    <string name="nowbar_noti_pill_badge">Badge conteggio</string>
+    <string name="nowbar_noti_pill_badge_right">Capsula destra</string>
+    <string name="nowbar_noti_pill_badge_subtitle">Nel sottotitolo</string>
+    <string name="nowbar_noti_pill_badge_none">Nascosto</string>
+    <string name="nowbar_noti_pill_marquee">Scorri il testo lungo della pillola</string>
+    <string name="nowbar_noti_pill_marquee_summary">Scorri fluidamente titoli e messaggi lunghi nella pillola compressa</string>
+    <string name="nowbar_noti_group_by_app">Raggruppa &amp; organizza per app</string>
+    <string name="nowbar_noti_group_by_app_summary">Nascondi sempre i dettagli mentre sei bloccato</string>
+    <string name="nowbar_noti_always_hide_locked">Nascondi sempre i dettagli quando bloccato</string>
+    <string name="nowbar_noti_always_hide_locked_summary">Nascondi tutto il testo delle notifiche sulla schermata di blocco, anche per gli avvisi pubblici</string>
+    <string name="nowbar_noti_icon_tab_note">Le notifiche live utilizzano automaticamente la propria icona dell\'app o l\'avatar del contatto. Il colore principale e l\'icona di fallback si applicano a intestazioni, badge e modalità riepilogo.</string>
+    <string name="nowbar_behavior_lock_expanded_swipe">Blocca lo scorrimento quando espanso</string>
+    <string name="nowbar_behavior_lock_expanded_swipe_summary">Impedisci lo scorrimento della scheda espansa a sinistra o a destra in modo che i gesti interni funzionino correttamente</string>
+    <string name="nowbar_labs_lock_expanded_swipe">Blocca lo scorrimento su tutte le schede espanse</string>
+    <string name="nowbar_labs_lock_expanded_swipe_summary">Impedisci la chiusura con scorrimento a sinistra o a destra su qualsiasi scheda espansa di Now Bar</string>
+    <string name="depth_detector_unavailable">Rilevamento soggetto non disponibile. Riapri l\'editor e riprova.</string>
 </resources>
