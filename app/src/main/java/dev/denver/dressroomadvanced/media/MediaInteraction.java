@@ -107,10 +107,11 @@ final class MediaInteraction {
                                                                 rootView.getContext(),
                                                                 "fullscreenArt"))
                                                     try {
-                                                        if (!Boolean.TRUE.equals(
-                                                                target.contract
-                                                                        .showing()
-                                                                        .get(holderObject))) {
+                                                        if (target.contract.viewModelExpand() != null
+                                                                && !Boolean.TRUE.equals(
+                                                                        target.contract
+                                                                                .showing()
+                                                                                .get(holderObject))) {
                                                             target.contract
                                                                     .viewModelExpand()
                                                                     .invoke(

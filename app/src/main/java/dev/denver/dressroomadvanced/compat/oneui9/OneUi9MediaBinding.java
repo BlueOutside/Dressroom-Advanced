@@ -370,7 +370,9 @@ final class OneUi9MediaBinding {
             }
         }
         if (matches.size() == 1) return matches.get(0);
-        throw new NoSuchMethodException("Unique expand method not found on " + model.getName());
+        // Optional outside-close hook: One UI 9.5 moved/removed the direct NowBarCardViewModel call
+        // from FaceWidgetMusicViewModel; do not abort fullscreen artwork installation.
+        return null;
     }
 
     static boolean isViewModelExpandBody(DexSignatures.Body body) {
