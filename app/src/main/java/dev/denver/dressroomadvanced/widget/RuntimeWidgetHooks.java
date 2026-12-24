@@ -49,6 +49,8 @@ final class RuntimeWidgetHooks {
         String fontPath = "";
         String layout = "";
         float scale = 1f;
+        String earlyWidgetIds;
+        WeakReference<ViewGroup> earlyLayoutRoot = new WeakReference<>(null);
     }
 
     RuntimeWidgetHooks(DressroomModule module) {
@@ -85,6 +87,26 @@ final class RuntimeWidgetHooks {
                                                     chain.getThisObject(),
                                                     name,
                                                     hasArg ? chain.getArg(0) : null);
+                                            if (early && name.equals("updateWidgetLayout")) {
+                                                Object controller = chain.getThisObject();
+                                                State state = controllers.get(controller);
+                                                if (state != null) {
+                                                    state.earlyWidgetIds = null;
+                                                    state.loaded = false;
+                                                    state.scale = 1f;
+                                                    try {
+                                                        if (chain.getArg(0) instanceof String ids
+                                                                && !ids.isBlank() && !ids.equals("null")
+                                                                && Reflect.field(controller, "container") instanceof ViewGroup root
+                                                                && root.getChildCount() > 0) {
+                                                            state.earlyLayoutRoot = new WeakReference<>(root);
+                                                            state.earlyWidgetIds = ids;
+                                                        }
+                                                    } catch (ReflectiveOperationException | RuntimeException error) {
+                                                        DressroomModule.note("8.0 widget layout unavailable", error);
+                                                    }
+                                                }
+                                            }
                                             schedule(
                                                     chain.getThisObject(),
                                                     !name.equals("setDarkAmount"));
@@ -610,11 +632,20 @@ final class RuntimeWidgetHooks {
             current = new ArrayList<>(controllers.keySet());
         }
         for (Object controller : current) {
-            if (legacyControllers.contains(controller.getClass())) continue;
             State state = controllers.get(controller);
             if (state == null || state.root.get() == null) continue;
             try {
-                Reflect.call(controller, "refreshComplicationGridAndWidgets");
+                if (earlyControllers.contains(controller.getClass())) {
+                    // Empty IDs can clear Samsung's widget store. Only replay a populated
+                    // layout on the same live container, preserving the saved cell order.
+                    ViewGroup root = state.earlyLayoutRoot.get();
+                    if (root != null && root == state.root.get() && root.isAttachedToWindow()
+                            && root.getChildCount() > 0 && state.earlyWidgetIds != null
+                            && Reflect.field(controller, "container") == root)
+                        Reflect.call(controller, "updateWidgetLayout", state.earlyWidgetIds, true);
+                } else if (!legacyControllers.contains(controller.getClass())) {
+                    Reflect.call(controller, "refreshComplicationGridAndWidgets");
+                }
             } catch (NoSuchMethodException ignored) {
             } catch (ReflectiveOperationException | RuntimeException error) {
                 DressroomModule.note("Optional widget rebuild unavailable", error);
@@ -920,6 +951,12 @@ final class RuntimeWidgetHooks {
         WidgetClickBlock.observeRoot(module, root);
         WidgetClickBlock.registerLockscreenContainer(root);
         State state = controllers.computeIfAbsent(controller, ignored -> new State());
+        if (earlyControllers.contains(controller.getClass())) {
+            // Discovery can finish after Samsung's first setDozing call. Seed from
+            // the controller so depth-off-on-AOD also works for an existing root.
+            state.dozing = OneUi80WidgetRuntime.dozing(controller);
+            state.aodRequested &= state.dozing;
+        }
         int orientation = LayoutOrientation.current(root.getContext());
         int screen = ScreenIdentity.current();
         if (state.orientation != orientation || state.screen != screen) {

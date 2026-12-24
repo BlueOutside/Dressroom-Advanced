@@ -78,3 +78,59 @@ Validation: signed build, all 30 JVM suites and 38 isolated Android checks
 19 depth outline). The Android checks ran on the connected Android 17 reference
 phone, not an 8.0 device. Visual position and widget subject clipping on the
 reporting 8.0 lockscreen still require confirmation.
+
+## Additional stock APKs and widget lifecycle (2026-12-24)
+
+Two additional Android 16 APKs are registered separately in the shim corpus;
+their version names match older samples, but their hashes differ:
+
+| Package | Version | SHA-256 |
+| --- | --- | --- |
+| Dressroom | 2.9.10.42 (291042000) | `F779692D6277EB0BD52A61D3A313520FE48BE5C24E613176F32D6767FE260B79` |
+| AOD | 8.9.15.39 (891539000) | `BD51984EE45ED3339E0C94033EABF64F71504A5A79BD4D6F5619823D549BC23C` |
+
+The named `ComplicationWidgetPluginController.refreshGridLayout(WidgetAlignType)`
+calls the grid's `changeAlignType` directly, without `updateWidgetLayout`.
+Likewise, `requestAODState(boolean)` updates widget backgrounds independently
+through `updateBlurByAODState`. The early runtime hooks previously missed both
+callbacks. They now schedule the existing coalesced widget refresh after native
+completion, restoring module placement and reapplying widget depth/background
+settings. They do not replace Samsung's AOD request policy or animations.
+
+Early widget refresh also reads the controller's named boolean `dozing` field.
+Deferred discovery can miss the initial `setDozing` callback; treating that
+already-dozing controller as awake gave widget depth the wrong AOD policy. The
+field is validated before hook installation and cached per controller class.
+
+The offline matrix now checks these callbacks and state field, plus the old
+wallpaper Object Capture factory, synchronous detector lifecycle, result and
+subject accessors, native session lock/state, and wallpaper crop accessors.
+The supplied editor uses the old SDK, not the modern ObjectCaptureProvider.
+All those contracts resolve on this sample; this does not prove subject quality
+or native library availability on another device.
+
+Validation for `3.0.0+oneui80-widgets-preview`: signed build; 21 available APK
+checks passed, eight optional samples absent; 328 checks across four JVM suites;
+75 isolated Android geometry, depth-outline and screen-isolation checks. Android
+tests ran on the Android 17 reference phone. No stock Samsung APK was installed,
+and the 8.0 lockscreen's final position, depth cut and AOD/wake restoration still
+need a visual check on the reporting device.
+
+### Camera widget and replacement grids
+
+On AOD 8.9.15.39, `ComplicationGridUIController.addModuleInfo` checks
+`notSupportBlurBg(SharedWidgetInfo)` before calling the background decorator.
+The exclusion list contains the 2x2 Camera widget. Its blur override now reads
+the grid's context while picture frame dimming keeps the decorator's context.
+With blur off, a bare AppWidgetHostView participates in placement and depth
+clipping. The traversal stops at that host or the existing decorated container.
+
+Samsung can replace the grid children while keeping the same root. Preview 2
+invalidates cached sizing on layout replacement and refreshes saved custom
+grids at default scale in Dressroom. Changes to widget extras can replay the
+last populated layout on its original attached root. Empty layouts cancel
+replay because passing empty IDs to Samsung can clear stored widgets.
+
+On an 8.0 device, try Camera alongside a regular widget at 100% scale.
+Check the group position and subject cut with Camera blur off, toggle it
+on and off, then remove the last widget and verify it stays removed.

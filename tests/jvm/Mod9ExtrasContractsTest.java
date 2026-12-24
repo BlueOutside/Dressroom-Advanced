@@ -1096,6 +1096,24 @@ public final class Mod9ExtrasContractsTest {
                     "One UI 8.0 decorator must still resolve getAODDimColor without notSupportBlurBg");
         }
 
+        src80.putAll(Map.of(
+                "com/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo.java",
+                srcModern.get("com/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo.java"),
+                "com/samsung/android/app/facewidget/complication/ComplicationGridUIController.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "import com.samsung.android.clockpack.plugins.appwidget.SharedWidgetInfo;\n"
+                        + "public class ComplicationGridUIController {\n"
+                        + "    private android.content.Context context;\n"
+                        + "    private boolean notSupportBlurBg(SharedWidgetInfo info) { return true; }\n"
+                        + "}\n"));
+        try (URLClassLoader gridLoader = compileFixture(tempRoot.resolve("wbo_80_grid"), src80)) {
+            var split = WidgetBackgroundOptions.resolveTargets(gridLoader);
+            check(split.excluded().getDeclaringClass() == split.exclusionContext().getDeclaringClass()
+                            && split.dim().getDeclaringClass() == split.context().getDeclaringClass()
+                            && split.context().getDeclaringClass() != split.excluded().getDeclaringClass(),
+                    "8.0 camera and picture frame hooks need their own context owners");
+        }
+
         Map<String, String> srcEmpty = new LinkedHashMap<>();
         srcEmpty.put(
                 "com/samsung/android/app/facewidget/complication/ComplicationWidgetBackgroundDecorator.java",

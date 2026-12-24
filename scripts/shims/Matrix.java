@@ -123,7 +123,40 @@ public final class Matrix {
         details.add("weather use-case signature unique");
         details.add("tabs="+(namedLegacy?"validated legacy contract":namedModern?"validated reference contract":"structural early/revised resolver"));
         details.add("modern Object Capture SDK="+classes.containsKey("Lcom/samsung/android/app/sdk/deepsky/objectcapture/ObjectCaptureProvider;"));
+        if(abi==EditorAbi.EARLY) auditEarlyDepth();
         return abi;
+    }
+
+    private void auditEarlyDepth() {
+        String sdk="Lcom/samsung/android/app/sdk/deepsky/wallpaper/";
+        String provider=sdk+"WallpaperProvider;", capture=sdk+"objectcapture/ObjectCapture;";
+        String impl=sdk+"objectcapture/ObjectCaptureImpl;", result=sdk+"objectcapture/ObjectResult;";
+        String info=sdk+"objectcapture/ObjectInfo;";
+        one(methods(provider,"with",provider,List.of("Landroid/content/Context;"),true).size(),"8.0 depth provider factory");
+        one(methods(provider,"getObjectCapture",capture,List.of(),false).size(),"8.0 depth provider capture");
+        for(String lifecycle:List.of("init","release")) {
+            one(methods(capture,lifecycle,"V",List.of(),false).size(),"8.0 capture "+lifecycle);
+            one(methods(impl,lifecycle,"V",List.of(),false).size(),"8.0 capture implementation "+lifecycle);
+        }
+        one(methods(capture,"isObjectCaptureSupported","Z",List.of(),false).size(),"8.0 capture support query");
+        one(methods(capture,"capture",result,List.of("Landroid/graphics/Bitmap;"),false).size(),"8.0 bitmap capture");
+        one(methods(result,"isCaptured","Z",List.of(),false).size(),"8.0 capture result status");
+        one(methods(result,"getOutput",info,List.of(),false).size(),"8.0 primary subject");
+        one(methods(result,"getObjects","Ljava/util/List;",List.of(),false).size(),"8.0 subject list");
+        one(methods(info,"getObjBitmap","Landroid/graphics/Bitmap;",List.of(),false).size(),"8.0 subject bitmap");
+        one(methods(info,"getBoundRect","Landroid/graphics/Rect;",List.of(),false).size(),"8.0 subject bounds");
+        for(String requirement:List.of("CLASS_LOCK:Ljava/lang/Object;","IS_INIT_STATE:Ljava/util/concurrent/atomic/AtomicBoolean;")) {
+            int separator=requirement.indexOf(':');
+            long count=0;
+            for(var field:type(impl).getStaticFields())
+                if(field.getName().equals(requirement.substring(0,separator))
+                        && field.getType().equals(requirement.substring(separator+1)))count++;
+            one(count,"8.0 depth session "+requirement);
+        }
+        String crop="Lcom/samsung/android/app/dressroom/presentation/preview/widget/CropImageView;";
+        one(methods(crop,"getOriginalDrawable","Landroid/graphics/drawable/BitmapDrawable;",List.of(),false).size(),"8.0 crop original drawable");
+        one(methods(crop,"getDrawableBounds","Landroid/graphics/RectF;",List.of(),false).size(),"8.0 crop bounds");
+        details.add("8.0 depth factory/result/session/crop contracts verified");
     }
 
     private void auditWidgetEditor(EditorAbi abi) throws Exception {
@@ -383,6 +416,13 @@ public final class Matrix {
         String sizeMgr=comp+"ComplicationWidgetSizeManager;";
         String display="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetDisplayType;";
         String align="Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetAlignType;";
+        if(abi==ClockAbi.NATIVE_HEIGHTS) {
+            String controller=comp+"ComplicationWidgetPluginController;";
+            one(methods(controller,"requestAODState","V",List.of("Z"),false).size(),"8.0 widget AOD update");
+            one(methods(controller,"refreshGridLayout","V",List.of(align),false).size(),"8.0 widget realignment");
+            if(!hasField(controller,"dozing","Z"))throw new AssertionError("Missing 8.0 widget doze state");
+            details.add("8.0 widget alignment/AOD callbacks verified");
+        }
         if(!hasField(sizeMgr,"_scaleFactor","F"))throw new AssertionError("Missing _scaleFactor on "+sizeMgr);
         one(methods(sizeMgr,"getColumn","I",List.of(),false).size(),"size getColumn");
         one(methods(sizeMgr,"getRow","I",List.of(),false).size(),"size getRow");
@@ -461,6 +501,16 @@ public final class Matrix {
         int noBlur=methods(bg,"notSupportBlurBg","Z",List.of("Lcom/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo;"),false).size();
         if(abi==ClockAbi.NATIVE_HEIGHTS) {
             if(noBlur>1)throw new AssertionError("Unexpected notSupportBlurBg count: "+noBlur);
+            if(noBlur==0) {
+                String info="Lcom/samsung/android/clockpack/plugins/appwidget/SharedWidgetInfo;";
+                one(methods(grid,"notSupportBlurBg","Z",List.of(info),false).size(),"8.0 grid camera exclusion");
+                one(methods(info,"getComponentName","Ljava/lang/String;",List.of(),false).size(),"8.0 camera component");
+                if(!hasField(grid,"context","Landroid/content/Context;"))throw new AssertionError("Missing grid context");
+                if(methods(grid,"addModuleInfo","V",List.of("Lcom/samsung/android/clockpack/plugins/clock/module/ModuleInfo;",
+                        "Z","Lcom/samsung/android/clockpack/plugins/briefwidget/WidgetBackgroundInfo;"),false)
+                        .stream().noneMatch(m -> calls(m).contains(grid+"->notSupportBlurBg("+info+")Z")))
+                    throw new AssertionError("8.0 widget creation no longer checks the grid exclusion");
+            }
         } else {
             one(noBlur,"bg notSupportBlurBg");
         }

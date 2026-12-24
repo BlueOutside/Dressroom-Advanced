@@ -2,6 +2,22 @@
   "schema": 1,
   "apks": [
     {
+      "id": "8.0 Dressroom 2.9.10.42 f779692d",
+      "role": "editor",
+      "abi": "EARLY",
+      "path": "../apk-collection/Dressroom-Android16-OneUI8.0-2.9.10.42-f779692d.apk",
+      "sha256": "F779692D6277EB0BD52A61D3A313520FE48BE5C24E613176F32D6767FE260B79",
+      "required": true
+    },
+    {
+      "id": "8.0 AOD 8.9.15.39 bd51984e",
+      "role": "provider",
+      "abi": "NATIVE_HEIGHTS",
+      "path": "../apk-collection/AOD-Android16-OneUI8.0-8.9.15.39-bd51984e.apk",
+      "sha256": "BD51984EE45ED3339E0C94033EABF64F71504A5A79BD4D6F5619823D549BC23C",
+      "required": true
+    },
+    {
       "id": "8.0 Dressroom",
       "role": "editor",
       "abi": "EARLY",

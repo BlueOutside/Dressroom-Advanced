@@ -1023,7 +1023,8 @@ final class EditorWidgets {
                                                             return;
                                                         try {
                                                             if (legacyScaleReady && (nativeWidgets.earlyPanel == null
-                                                                    || (draft != null && draft.getFloat("scale", 1f) != 1f)))
+                                                                    || (draft != null && (draft.getFloat("scale", 1f) != 1f
+                                                                            || (legacyGridReady && draft.getBoolean("layout"))))))
                                                                 module.widgetEngine.refreshChecked(grid());
                                                             if (legacyGridReady
                                                                     && draft != null
