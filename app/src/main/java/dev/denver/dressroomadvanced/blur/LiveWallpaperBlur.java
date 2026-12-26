@@ -317,7 +317,7 @@ final class LiveWallpaperBlur {
         Method apply =
                 NativeContract.method(
                         manager, "applyBlurTypeIfNeeded", void.class, int.class, double.class);
-        Field context = NativeContract.field(manager, "context", Context.class);
+        Field context = OneUi95BlurEffectManager.resolveContextField(manager);
         Field musicExpanded = NativeContract.field(manager, "musicExpanded", boolean.class);
         Field lastType = manager.getDeclaredField("lastAppliedWidgetBlurType");
         Field lastClock = NativeContract.field(manager, "lastAppliedClockColor", Integer.class);

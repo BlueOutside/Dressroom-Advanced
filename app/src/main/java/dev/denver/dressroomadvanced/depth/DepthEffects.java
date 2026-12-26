@@ -706,11 +706,14 @@ final class DepthEffects {
             transform = entry.live.global();
             if (transform == null) return null;
             transform.postTranslate(-hostX, -hostY);
-        } else if (entry.runtimeMotion && !entry.editor && graphicalSource(clock, entry).isEmpty()) {
+        } else if (entry.runtimeMotion && !entry.editor && !OneUi95AodDepth.isAodActive(clock, entry.aodView) && graphicalSource(clock, entry).isEmpty()) {
             // Work in wallpaper screen coordinates before moving into the blur host.
             transform.postTranslate(hostX, hostY);
             WallpaperMotion.transform(transform, entry.wallpaperId, entry.screen, width, height);
             transform.postTranslate(-hostX, -hostY);
+        }
+        if (!entry.editor && OneUi95AodDepth.isAodActive(clock, entry.aodView)) {
+            OneUi95AodDepth.applyAodMaskCompensation(transform, screenWidth, screenHeight, hostX, hostY);
         }
         return transform;
     }
