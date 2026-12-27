@@ -90,10 +90,53 @@ public final class OptimizationProbe {
         first = target.effect;
         ShadowEffects.apply(target, true, 8, 2, 3, 0xff000000);
         check(target.writes == 1 && target.effect == first, "Unchanged shadow resubmitted");
+        ShadowEffects.rescale(target, 2f);
+        ShadowEffects.rescale(target, 2f);
+        ShadowEffects.rescale(target, Float.NaN);
+        check(target.writes == 2 && target.effect != first, "Shadow did not track scale once");
+        ShadowEffects.rescale(target, 1f);
+        ShadowEffects.apply(target, true, 8, 2, 3, 0xff000000);
+        check(target.writes == 3, "Shadow scale round trip drifted");
         ShadowEffects.apply(target, false, 0, 0, 0, 0);
         check(target.effect == null, "Disabled shadow retained graph");
         ShadowEffects.apply(target, true, 8, 2, 3, 0xff000000);
         check(target.effect != first, "Disabled shadow cache retained");
+        View host = new View(context);
+        host.layout(0, 0, 80, 80);
+        android.graphics.Path glyph = new android.graphics.Path();
+        glyph.addRect(15, 15, 45, 45, android.graphics.Path.Direction.CW);
+        ShadowEffects.apply(target, true, 0, 10, 0, 0xff000000);
+        ShadowEffects.submitted(host, target, glyph);
+        android.graphics.Bitmap pixels = android.graphics.Bitmap.createBitmap(
+                80, 80, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(pixels);
+        host.draw(canvas);
+        check(pixels.getPixel(50, 30) == 0xff000000 && pixels.getPixel(30, 30) == 0,
+                "Glass shadow missing or obscuring the glyph");
+        ShadowEffects.apply(target, true, 6, 10, 0, 0xff000000);
+        pixels.eraseColor(0);
+        host.draw(canvas);
+        check(pixels.getPixel(50, 30) != 0 && pixels.getPixel(30, 30) == 0,
+                "Soft shadow missing or obscuring glass");
+        android.graphics.RenderNode recording = new android.graphics.RenderNode("Glass shadow probe");
+        recording.setPosition(0, 0, 80, 80);
+        for (int pass = 0; pass < 2; pass++) {
+            android.graphics.Canvas hardware = recording.beginRecording();
+            try { host.draw(hardware); }
+            finally { recording.endRecording(); }
+            check(recording.hasDisplayList(), "Glass shadow could not record on hardware");
+        }
+        ShadowEffects.apply(target, true, 6, 10, 0, 0);
+        pixels.eraseColor(0);
+        host.draw(canvas);
+        check(pixels.getPixel(50, 30) == 0, "Transparent shadow retained its previous color");
+        ShadowEffects.apply(target, true, 6, 10, 0, 0xff000000);
+        ShadowEffects.submitted(host, new View(context), glyph);
+        pixels.eraseColor(0);
+        host.draw(canvas);
+        check(pixels.getPixel(50, 30) == 0, "Previous owner left a glass shadow");
+        ShadowEffects.submitted(host, null, null);
+        pixels.recycle();
         System.out.println("Optimization contracts: " + checks + " checks passed");
     }
 

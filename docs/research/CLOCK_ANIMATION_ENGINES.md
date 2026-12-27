@@ -84,6 +84,13 @@ and end listeners clear that running flag. They do not themselves restore the
 original font. A direct-transition caller can render its interpolated font
 after cancellation. Do not treat the listener as the font restoration owner.
 
+On AOD 8.9.68.10, closing media with font 803 at 100% manual stretch
+still produced a complete HEGT spring (668 ms observed). Its return phase
+interpolates from the saved ratio plus a positive offset down to the saved
+ratio. At the font ceiling this overshoot can look stationary. Keep both
+native interpolators intact. Manual height restoration waits for the page
+and font animators before rendering the saved font.
+
 ### 9.5 adds another path
 
 In beta 8.9.81.55 the corresponding engine also owns a **500 ms shrink animator**,

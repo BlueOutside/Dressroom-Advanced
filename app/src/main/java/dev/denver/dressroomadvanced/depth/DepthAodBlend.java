@@ -33,9 +33,13 @@ final class DepthAodBlend {
         if(watched.add(clock))clock.addOnAttachStateChangeListener(attachment);
         View root=clock.getRootView();
         float value=Math.max(0,Math.min(1,amount));
-        Observation previous=amounts.put(root,new Observation(new WeakReference<>(clock),value));
-        if(previous==null || previous.clock.get()!=clock || Float.compare(previous.amount,value)!=0)
-            DepthEffects.aodBlendChanged(root);
+        Observation previous=amounts.get(root);
+        boolean sameAmount=previous!=null && previous.amount==value;
+        if(sameAmount && previous.clock.get()==clock)return;
+        amounts.put(root,new Observation(new WeakReference<>(clock),value));
+        // A second renderer can emit the same progress for this window. Transfer
+        // ownership for detach cleanup without rebuilding the same cut twice.
+        if(!sameAmount)DepthEffects.aodBlendChanged(root);
     }
     static Float amount(View view) {
         View root=view.getRootView();

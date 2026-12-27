@@ -13,7 +13,7 @@ import java.util.WeakHashMap;
 
 /** Custom label sizes do not own date visibility or the saved clock position. */
 final class ClockLabelSizing {
-    private record Profile(int date, int weather, float reference) {}
+    private record Profile(int date, int weather, float reference, ClockLabelLayout.Metrics metrics) {}
     private record Bounds(float scale, int width, int height) {}
     private static final Map<View, Profile> profiles = Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Bounds> editorBounds = Collections.synchronizedMap(new WeakHashMap<>());
@@ -24,15 +24,36 @@ final class ClockLabelSizing {
     private ClockLabelSizing() {}
 
     static void bind(View clock, Bundle settings) {
+        bind(clock, settings, false);
+    }
+
+    static void bind(View clock, Bundle settings, boolean runtime) {
         int date = settings == null ? ClockLabelScale.DEFAULT
                 : ClockLabelScale.clamp(settings.getInt(ClockLabelScale.DATE, ClockLabelScale.DEFAULT));
         int weather = settings == null ? ClockLabelScale.DEFAULT
                 : ClockLabelScale.clamp(settings.getInt(ClockLabelScale.WEATHER, ClockLabelScale.DEFAULT));
         bind(clock, date, weather, ClockLabelScale.reference(
-                settings == null ? 0f : settings.getFloat(ClockLabelScale.REFERENCE), date, weather));
+                settings == null ? 0f : settings.getFloat(ClockLabelScale.REFERENCE), date, weather),
+                runtime ? ClockLabelLayout.Metrics.read(settings,
+                        clock.getResources().getDisplayMetrics().density) : null);
     }
 
     static void bind(View clock, int date, int weather, float reference) {
+        bind(clock, date, weather, reference, null);
+    }
+
+    static void capture(View clock, Bundle out) {
+        ClockLabelLayout layout = labelLayouts.get(clock);
+        Bounds bounds = editorBounds.get(clock);
+        Profile profile = profiles.get(clock);
+        if (layout == null || bounds == null || profile == null || !clock.isAttachedToWindow()
+                || profile.date != out.getInt(ClockLabelScale.DATE)
+                || profile.weather != out.getInt(ClockLabelScale.WEATHER)) return;
+        layout.capture(out, bounds.scale / clock.getResources().getDisplayMetrics().density);
+    }
+
+    private static void bind(View clock, int date, int weather, float reference,
+            ClockLabelLayout.Metrics metrics) {
         if (ClockProfileOwner.world(clock))
             for (View child : ClockProfileOwner.fontRenderers(clock)) clear(child);
         if (!(Float.isFinite(reference) && reference > 0f)) {
@@ -40,7 +61,7 @@ final class ClockLabelSizing {
             restore(clock);
             return;
         }
-        profiles.put(clock, new Profile(date, weather, reference));
+        profiles.put(clock, new Profile(date, weather, reference, metrics));
         apply(clock);
     }
 
@@ -95,8 +116,20 @@ final class ClockLabelSizing {
         module.hook(scale).setId("dressroom-advanced.label-native-scale").intercept(chain -> {
             View clock = (View) chain.getThisObject();
             ClockLabelLayout layout = labelLayouts.get(clock);
+            float target = (Float) chain.getArg(0);
+            boolean shadow = ShadowEffects.hasShadow(clock);
+            if (layout == null && !shadow) return chain.proceed();
+            if (layout != null) {
+                try {
+                    if (((Number) Reflect.call(clock, "getScale")).floatValue() == target)
+                        layout = null;
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Retain the restore pass for providers without a readable scale.
+                }
+            }
             if (layout != null) layout.restore();
             Object result = chain.proceed();
+            if (shadow) ShadowEffects.rescale(clock, target);
             if (layout != null) {
                 if (!clock.isAttachedToWindow()) apply(clock);
                 else DateEffects.deferUpdate(clock);
@@ -105,6 +138,11 @@ final class ClockLabelSizing {
         });
         hooked.add(scale);
         module.deoptimize(scale);
+    }
+
+    static void repairNativeSizes(View clock) {
+        ClockLabelLayout layout = labelLayouts.get(clock);
+        if (layout != null && layout.nativeSizesChanged()) apply(clock);
     }
 
     static void apply(View clock) {
@@ -138,8 +176,16 @@ final class ClockLabelSizing {
         if (bounds.width() <= 0 || bounds.height() <= 0) return;
         ClockLabelLayout layout = labelLayouts.computeIfAbsent(clock, ignored -> new ClockLabelLayout());
         float factor = ClockLabelScale.labelFactor(profile.reference(), bounds.scale(), nativeScale);
+        ClockLabelLayout.Metrics metrics = profile.metrics;
+        if (metrics != null) {
+            // Convert the final on-screen targets back to the fitting pass's unit
+            // sizes. The normal fit still caps a longer date or narrower display.
+            float unit = ClockLabelScale.DEFAULT * ClockLabelScale.zoom(nativeScale) / profile.reference;
+            metrics = new ClockLabelLayout.Metrics(metrics.date() * unit / profile.date,
+                    metrics.temperature() * unit / profile.weather, metrics.icon() * unit / profile.weather);
+        }
         layout.apply(clock, profile.date(), profile.weather(), factor,
-                (int) (bounds.width() / bounds.scale()), (int) (bounds.height() / bounds.scale()));
+                (int) (bounds.width() / bounds.scale()), (int) (bounds.height() / bounds.scale()), metrics);
     }
 
     private static float nativeScale(View clock) {

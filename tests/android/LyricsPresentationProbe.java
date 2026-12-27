@@ -42,6 +42,17 @@ public final class LyricsPresentationProbe {
         // Wait for real descendant layout before testing viewport motion.
         lyrics.post(() -> lyrics.post(() -> {
             try {
+                View pin = (View) field(lyrics, "headerPinBtn");
+                pin.performClick();
+                check(lyrics.getKeepScreenOn(), "Visible pinned lyrics lost the screen request");
+                lyrics.setAlpha(0f);
+                lyrics.getViewTreeObserver().dispatchOnPreDraw();
+                check(!lyrics.getKeepScreenOn(), "Transparent lyrics kept the screen awake");
+                lyrics.setAlpha(1f);
+                lyrics.getViewTreeObserver().dispatchOnPreDraw();
+                check(lyrics.getKeepScreenOn(), "Visible lyrics did not resume the pin");
+                pin.performClick();
+                check(!lyrics.getKeepScreenOn(), "Unpin left screen awake");
                 set(lyrics, "motionEnabled", true);
                 long now = SystemClock.uptimeMillis();
                 lyrics.stepFrame(1900, .016f, now, true);

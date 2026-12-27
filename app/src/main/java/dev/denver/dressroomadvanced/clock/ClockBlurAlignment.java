@@ -19,6 +19,7 @@ final class ClockBlurAlignment {
         final WeakReference<Object> manager;
         final Method enabledReader;
         final ViewGeometry geometry = new ViewGeometry();
+        boolean needsAlignment;
         WeakReference<ViewTreeObserver> observer = new WeakReference<>(null);
         WeakReference<android.animation.Animator> waiting = new WeakReference<>(null);
         final android.animation.AnimatorListenerAdapter settled =
@@ -41,10 +42,9 @@ final class ClockBlurAlignment {
         public boolean onPreDraw() {
             View view = clock.get();
             if (view == null || !view.isShown() || view.isLayoutRequested()) return true;
-            if (!geometry.update(view, null, null) || ClockBlurSync.pending(view)) return true;
-            Object owner = manager.get();
-            if (!enabled(owner, enabledReader)) return true;
-            request();
+            if (geometry.update(view, null, null)) needsAlignment = !ClockBlurSync.pending(view);
+            if (needsAlignment && !ClockBlurSync.pending(view) && enabled(manager.get(), enabledReader))
+                request();
             return true;
         }
 
@@ -54,11 +54,17 @@ final class ClockBlurAlignment {
                     || !view.isAttachedToWindow()
                     || !view.isShown()
                     || ClockBlurSync.pending(view)) return;
+            needsAlignment = false;
             ClockBlurSync.defer(
                     view,
                     target -> {
-                        // Samsung's blockers own AOD, unlock and media transitions.
-                        if (!enabled(manager.get(), enabledReader)) return;
+                        if (states.get(target) != this) return;
+                        // A blocker can start between pre-draw and glyph submission.
+                        // Retry on a subsequent native draw even if the bounds stay put.
+                        if (!enabled(manager.get(), enabledReader)) {
+                            needsAlignment = true;
+                            return;
+                        }
                         try {
                             Reflect.call(target, "setClockTextBlur");
                         } catch (ReflectiveOperationException error) {

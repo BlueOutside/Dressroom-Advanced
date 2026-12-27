@@ -1036,10 +1036,10 @@ public final class DressroomModule extends XposedModule {
                                                 ShadowEffects.apply(
                                                         clock,
                                                         effects.getBoolean("enabled"),
-                                                        effects.getFloat("radius") / scale,
-                                                        effects.getFloat("dx") / scale,
-                                                        effects.getFloat("dy") / scale,
-                                                        effects.getInt("color"));
+                                                        effects.getFloat("radius"),
+                                                        effects.getFloat("dx"),
+                                                        effects.getFloat("dy"),
+                                                        effects.getInt("color"), scale);
                                                 if (!editorBinding.legacy)
                                                     BlurEffects.preview(
                                                             clock,
@@ -1051,6 +1051,9 @@ public final class DressroomModule extends XposedModule {
                                                             effects.getInt("blurRadius", 200),
                                                             effects.getFloat("blurVisibility", -1));
                                                 ClockBinding.of(clock).refreshAppearance(clock);
+                                            } else {
+                                                ShadowEffects.apply(clock, false, 0, 0, 0, 0);
+                                                BlurEffects.clearPreview(clock);
                                             }
                                             android.os.Bundle knownDepth =
                                                     draft != null

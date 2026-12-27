@@ -285,6 +285,13 @@ public final class ClockBlurSyncProbe {
         view.h1.enabled = false;
         ClockBlurSync.drawn(view);
         check(view.blurRefreshes == aligned + 1, "Deferred alignment ignored a new native blocker");
+        view.h1.enabled = true;
+        view.getViewTreeObserver().dispatchOnPreDraw();
+        ClockBlurSync.drawn(view);
+        check(view.blurRefreshes == aligned + 2, "Unblocked clock missed stationary alignment");
+        view.getViewTreeObserver().dispatchOnPreDraw();
+        check(!ClockBlurSync.pending(view), "Recovered alignment kept requesting redraws");
+        view.h1.enabled = false;
         TestAnimator cancelledFade = new TestAnimator();
         ClockBlurAlignment.awaitAnimator(view, cancelledFade);
         ClockBlurAlignment.forget(view);

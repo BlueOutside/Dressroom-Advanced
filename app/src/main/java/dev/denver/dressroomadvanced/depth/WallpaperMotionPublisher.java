@@ -134,12 +134,10 @@ final class WallpaperMotionPublisher {
                                             chain -> {
                                                 Pass pass = publisher.drawing.get();
                                                 Object node = chain.getThisObject();
-                                                if (pass == null
-                                                        || pass.frame != null
-                                                        || node == null
-                                                        || node.getClass()
-                                                                != binding.bitmap
-                                                                        .getDeclaringClass())
+                                                // Newer layered renderers instantiate BitmapNode
+                                                // subclasses that inherit this exact draw method.
+                                                if (pass == null || pass.frame != null
+                                                        || !binding.bitmap.getDeclaringClass().isInstance(node))
                                                     return chain.proceed();
                                                 try {
                                                     publisher.captureDrawable(

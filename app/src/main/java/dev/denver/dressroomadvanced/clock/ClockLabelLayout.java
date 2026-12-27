@@ -14,6 +14,41 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 final class ClockLabelLayout {
+    // Samsung's two renderers can cache different "original" text sizes. Keep
+    // the fitted editor dimensions in display-independent units for this profile.
+    static final String DATE_DP = "labelDateDp", TEMP_DP = "labelTemperatureDp",
+            ICON_DP = "labelWeatherIconDp";
+    record Metrics(float date, float temperature, float icon) {
+        static Metrics read(android.os.Bundle settings, float density) {
+            if (settings == null) return null;
+            float date = settings.getFloat(DATE_DP), temp = settings.getFloat(TEMP_DP),
+                    icon = settings.getFloat(ICON_DP);
+            if (date == 0 && temp == 0 && icon == 0) return null;
+            return new Metrics(px(date, density), px(temp, density), px(icon, density));
+        }
+
+        private static float px(float dp, float density) {
+            return dp > 0 && dp <= 512 ? dp * density : 0;
+        }
+    }
+
+    void capture(android.os.Bundle out, float dpPerPixel) {
+        for (TextView view : textSizes.keySet()) {
+            if (view == null || !view.isShown()) continue;
+            String name = DateEffects.entryName(view);
+            if ("common_date".equals(name)) out.putFloat(DATE_DP, view.getTextSize() * dpPerPixel);
+            if ("common_weather_temperature".equals(name))
+                out.putFloat(TEMP_DP, view.getTextSize() * dpPerPixel);
+        }
+        for (View view : imageSizes.keySet()) {
+            if (view == null || !view.isShown() || !"common_weather_icon".equals(DateEffects.entryName(view))) continue;
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params != null && params.width > 0 && params.width == params.height)
+                out.putFloat(ICON_DP, params.width * dpPerPixel);
+        }
+    }
+
+    private Metrics metrics;
     private final Map<TextView, TextSize> textSizes = new WeakHashMap<>();
     private final Map<View, ImageSize> imageSizes = new WeakHashMap<>();
     private ClockLabelFit.Size stock;
@@ -107,6 +142,11 @@ final class ClockLabelLayout {
     }
 
     void apply(View clock, int date, int weather, float base, int width, int height) {
+        apply(clock, date, weather, base, width, height, null);
+    }
+
+    void apply(View clock, int date, int weather, float base, int width, int height, Metrics target) {
+        metrics = target;
         Part root = measure(clock, FIXED, true);
         if (root == null || !root.adjustable()) {
             restore();
@@ -150,7 +190,13 @@ final class ClockLabelLayout {
                 TextSize size = textSizes.computeIfAbsent(text, item -> new TextSize(current));
                 if (current != size.applied) size.original = current;
                 paint = new TextPaint(paint);
-                paint.setTextSize(size.original);
+                float measured = size.original;
+                if (metrics != null) {
+                    if ("common_date".equals(entry) && metrics.date > 0) measured = metrics.date;
+                    if ("common_weather_temperature".equals(entry) && metrics.temperature > 0)
+                        measured = metrics.temperature;
+                }
+                paint.setTextSize(measured);
             }
             int horizontal = text.getCompoundPaddingLeft() + text.getCompoundPaddingRight();
             int vertical = text.getCompoundPaddingTop() + text.getCompoundPaddingBottom();
@@ -182,8 +228,10 @@ final class ClockLabelLayout {
                 size = new ImageSize(view, params);
             if (size.baseWidth > 0 && size.baseHeight > 0) {
                 imageSizes.put(view, size);
+                float icon = metrics != null && "common_weather_icon".equals(entry) ? metrics.icon : 0;
                 return new Part(view, role, null, null, false, 0, 0,
-                        marginWidth, marginHeight, size.baseWidth, size.baseHeight, 0, 0,
+                        marginWidth, marginHeight, icon > 0 ? icon : size.baseWidth,
+                        icon > 0 ? icon : size.baseHeight, 0, 0,
                         Integer.MAX_VALUE, Integer.MAX_VALUE, null, 0);
             }
         }
@@ -215,9 +263,15 @@ final class ClockLabelLayout {
         } else if (part.role != FIXED) {
             float scale = part.scale(fitted);
             if (part.view instanceof TextView text) {
-                applyText(text, textSizes.get(text), scale);
+                TextSize size = textSizes.get(text);
+                applyText(text, size, size.original > 0 ? scale * (part.textSize / size.original) : scale);
             } else {
-                applyImage(part.view, imageSizes.get(part.view), scale);
+                ImageSize size = imageSizes.get(part.view);
+                if (metrics != null && metrics.icon > 0
+                        && "common_weather_icon".equals(DateEffects.entryName(part.view))) {
+                    int pixels = Math.max(1, Math.round(part.width * scale));
+                    setImageSize(part.view, size, pixels, pixels);
+                } else applyImage(part.view, size, scale);
             }
         }
     }
@@ -229,9 +283,13 @@ final class ClockLabelLayout {
     }
 
     private static void applyImage(View view, ImageSize stock, float scale) {
-        ViewGroup.LayoutParams params = view.getLayoutParams();
         int width = scale == 1f ? stock.width : Math.max(1, (int) (stock.baseWidth * scale));
         int height = scale == 1f ? stock.height : Math.max(1, (int) (stock.baseHeight * scale));
+        setImageSize(view, stock, width, height);
+    }
+
+    private static void setImageSize(View view, ImageSize stock, int width, int height) {
+        ViewGroup.LayoutParams params = view.getLayoutParams();
         if (params.width != width || params.height != height) {
             params.width = width;
             params.height = height;
@@ -239,6 +297,23 @@ final class ClockLabelLayout {
         }
         stock.appliedWidth = width;
         stock.appliedHeight = height;
+    }
+
+    boolean nativeSizesChanged() {
+        for (var entry : textSizes.entrySet()) {
+            TextView view = entry.getKey();
+            if (view != null && view.getVisibility() == View.VISIBLE
+                    && view.getTextSize() != entry.getValue().applied) return true;
+        }
+        for (var entry : imageSizes.entrySet()) {
+            View view = entry.getKey();
+            if (view == null || view.getVisibility() != View.VISIBLE) continue;
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            ImageSize size = entry.getValue();
+            if (params != null && (params.width != size.appliedWidth
+                    || params.height != size.appliedHeight)) return true;
+        }
+        return false;
     }
 
     void restore() {

@@ -122,6 +122,14 @@
       "required": true
     },
     {
+      "id": "9.0 AOD 8.9.68.10",
+      "role": "provider",
+      "abi": "FONT_HEIGHTS",
+      "path": "../analysis-inputs/AOD-8.9.68.10.apk",
+      "sha256": "944328D4AEEF3FD29AF2DC471FD1EA74FB93C3BC8C6A98AA5C8E7DF4B11803B0",
+      "required": false
+    },
+    {
       "id": "9.0 Dressroom f493af98",
       "role": "editor",
       "abi": "MODERN",

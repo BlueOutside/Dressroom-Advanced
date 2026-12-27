@@ -39,6 +39,12 @@ public final class DepthViewMotionProbe {
         child.redraws = 0;
         owner.getViewTreeObserver().dispatchOnPreDraw();
         check(child.redraws == 0, "Stationary owner redraws its children every frame");
+        parent.removeView(owner);
+        parent.addView(owner);
+        parent.setTranslationY(38);
+        child.redraws = 0;
+        owner.getViewTreeObserver().dispatchOnPreDraw();
+        check(child.redraws > 0, "Reattached depth owner lost its motion observer");
         owner.setScaleY(.8f);
         child.redraws = 0;
         owner.getViewTreeObserver().dispatchOnPreDraw();
@@ -55,6 +61,25 @@ public final class DepthViewMotionProbe {
         owner.getViewTreeObserver().dispatchOnPreDraw();
         check(child.redraws == 0, "Disabled motion watcher remains installed");
         DepthEffects.apply(owner, false, null);
+        child.redraws = 0;
+        DepthEffects.setDozing(owner, true);
+        check(DepthEffects.viewDozing(child), "Widget blur did not inherit ambient state");
+        DepthEffects.setDozing(owner, false);
+        check(!DepthEffects.viewDozing(child), "Widget retained ambient clipping after wake");
+        check(child.redraws == 0, "A clock without depth rebuilt its tree on doze");
+        DepthEffects.applyWidgetRoot(owner, true, bytes.toByteArray());
+        DepthEffects.widgetDarkAmount(owner, .45f);
+        check(DepthEffects.ambientWidgetDraw(child), "Widget missed the start of the ambient transition");
+        Object progress = DepthEffects.subjectIdentity(child);
+        DepthEffects.widgetDarkAmount(owner, .45f);
+        check(progress == DepthEffects.subjectIdentity(child), "Repeated ambient progress redrew the cut");
+        DepthEffects.widgetDarkAmount(owner, .7f);
+        check(progress != DepthEffects.subjectIdentity(child), "Ambient widget cut was frozen");
+        DepthEffects.setDozing(owner, true);
+        check(DepthEffects.ambientWidgetDraw(child), "Doze discarded the live widget cut");
+        DepthEffects.setDozing(owner, false);
+        check(!DepthEffects.ambientWidgetDraw(child), "Wake did not restore widget outlines");
+        DepthEffects.applyWidgetRoot(owner, false, null);
         System.out.println("Live depth view motion: " + checks + " checks passed");
     }
 }

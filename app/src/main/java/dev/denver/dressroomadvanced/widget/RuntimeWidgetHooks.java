@@ -245,7 +245,10 @@ final class RuntimeWidgetHooks {
                                                     chain.getThisObject(),
                                                     name,
                                                     hasArg ? chain.getArg(0) : null);
-                                            refresh(chain.getThisObject(), force);
+                                            if (name.equals("setDozing") || name.equals("requestAODState")
+                                                    || name.equals("onFinishedWakingUp"))
+                                                schedule(chain.getThisObject(), true);
+                                            else refresh(chain.getThisObject(), force);
                                             return result;
                                         })
                                 ::unhook);
@@ -731,6 +734,12 @@ final class RuntimeWidgetHooks {
         if (controller == null) return;
         State state = controllers.computeIfAbsent(controller, ignored -> new State());
         boolean changed = false;
+        if (method.equals("setDarkAmount") && arg instanceof Float amount) {
+            ViewGroup root = state.root.get();
+            if (root != null && Looper.myLooper() == Looper.getMainLooper())
+                DepthEffects.widgetDarkAmount(root, amount);
+            return;
+        }
         if (method.equals("setDozing") && arg instanceof Boolean value) {
             boolean nextRequested = value && state.aodRequested;
             changed = state.dozing != value || state.aodRequested != nextRequested;

@@ -53,6 +53,8 @@ public final class ClockLabelLayoutProbe {
             public String getResourceEntryName(int id) {
                 if (id == DATE) return "common_date";
                 if (id == WEATHER) return "common_weather_container";
+                if (id == 1005) return "common_weather_icon";
+                if (id == 1006) return "common_weather_temperature";
                 if (id == DATE_ROW) return "common_date_container";
                 if (id == DATE_IMAGE)
                     return "common_analog_clock_watchface_endangered_animals_date_image_view";
@@ -89,6 +91,14 @@ public final class ClockLabelLayoutProbe {
         int expandedWidth = clock.getWidth();
         check(date.getTextSize() == 40 && degrees.getTextSize() == 10, "Independent scaling");
         check(icon.getLayoutParams().width == 8, "Weather icon follows weather text");
+        check(!sizing.nativeSizesChanged(), "Stable labels request another layout");
+        date.setTextSize(TypedValue.COMPLEX_UNIT_PX, 20);
+        icon.getLayoutParams().width = 16;
+        icon.getLayoutParams().height = 16;
+        check(sizing.nativeSizesChanged(), "Same-bounds native label reset missed");
+        sizing.apply(clock, 200, 50, 1, 700, 600);
+        check(!sizing.nativeSizesChanged() && date.getTextSize() == 40
+                && icon.getLayoutParams().width == 8, "Ambient label repair drifted");
         sizing.apply(clock, 50, 200, 1, 700, 600);
         layout(clock, 0);
         check(clock.getWidth() < expandedWidth, "The box shrinks with the date");
@@ -222,6 +232,39 @@ public final class ClockLabelLayoutProbe {
         check(graphicalDate.getVisibility() == View.INVISIBLE,
                 "Restoring drawable date lost its native invisible state");
 
+        LinearLayout preview = new LinearLayout(context);
+        TextView day = label(context, "Mon", 20);
+        day.setId(DATE);
+        LinearLayout conditions = new LinearLayout(context);
+        conditions.setId(WEATHER);
+        ImageView symbol = new ImageView(context);
+        symbol.setId(1005);
+        TextView temp = label(context, "3°", 18);
+        temp.setId(1006);
+        conditions.addView(symbol, 20, 20);
+        conditions.addView(temp, WRAP, WRAP);
+        preview.addView(day, WRAP, WRAP);
+        preview.addView(conditions, WRAP, WRAP);
+        scene.attach(preview, 700, 300);
+        ClockLabelSizing.editorBounds(preview, new Rect(0, 0, 700, 300), 1, 300);
+        ClockLabelSizing.bind(preview, 150, 125, 1);
+        Bundle saved = new Bundle();
+        saved.putInt(ClockLabelScale.DATE, 150);
+        saved.putInt(ClockLabelScale.WEATHER, 125);
+        saved.putFloat(ClockLabelScale.REFERENCE, 1);
+        ClockLabelSizing.capture(preview, saved);
+        check(saved.containsKey(ClockLabelLayout.DATE_DP) && saved.containsKey(ClockLabelLayout.ICON_DP),
+                "Preview failed to capture its label sizes");
+        ClockLabelSizing.clear(preview);
+        day.setTextSize(TypedValue.COMPLEX_UNIT_PX, 36);
+        temp.setTextSize(TypedValue.COMPLEX_UNIT_PX, 32);
+        symbol.setLayoutParams(new LinearLayout.LayoutParams(36, 36));
+        DateEffects.bindSettings(preview, saved);
+        check(Math.abs(day.getTextSize() - 30) < .1f && Math.abs(temp.getTextSize() - 22.5f) < .1f
+                && symbol.getLayoutParams().width == 25, "Runtime inherited a different native baseline");
+        ClockLabelSizing.clear(preview);
+        check(day.getTextSize() == 36 && symbol.getLayoutParams().width == 36,
+                "Native metrics were overwritten by preview dimensions");
         System.out.println("Clock label layout: " + checks + " checks passed");
     }
 }

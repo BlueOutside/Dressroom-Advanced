@@ -50,6 +50,11 @@ final class DepthBlurHooks {
             ClockBlurMotion.submitted(scope.clock);
     }
 
+    static View submittingClock() {
+        Scope scope = current.get();
+        return scope == null ? null : scope.clock;
+    }
+
     static synchronized void install(DressroomModule module, Class<?> base) {
         ClassLoader loader = base.getClassLoader();
         WidgetDepthBlur.install(module, loader);

@@ -477,21 +477,21 @@ final class NativeClockPanel {
             shadowGroup.setOrientation(LinearLayout.VERTICAL);
             effectsGroup.addView(shadowGroup, new LinearLayout.LayoutParams(-1, -2));
             shadowOptions[0] = currentGroup = shadowGroup;
-            slider(
+            shadowSlider(
                     str(R.string.clock_shadow_softness),
                     0,
                     64,
                     number(shadow, "getShadowRadius").floatValue(),
                     false,
                     v -> edit("shadowRadius", d -> shadow(d, "setShadowRadius", v)));
-            slider(
+            shadowSlider(
                     str(R.string.clock_shadow_offset_x),
                     -64,
                     64,
                     number(shadow, "getShadowDx").floatValue(),
                     false,
                     v -> edit("shadowX", d -> shadow(d, "setShadowDx", v)));
-            slider(
+            shadowSlider(
                     str(R.string.clock_shadow_offset_y),
                     -64,
                     64,
@@ -1288,12 +1288,24 @@ final class NativeClockPanel {
             }
             if (edits.keySet().stream().allMatch(NativeClockPanel::labelSizeEdit)) {
                 for (Edit edit : edits.values()) edit.apply(source);
-                stage(source);
                 previewDateWeather();
+                stage(source);
                 setStatus("");
                 return;
             }
             Object draft = copy(source);
+            if (edits.keySet().stream().allMatch(k -> k.startsWith("shadow"))) {
+                // This is a module effect. Replacing the complete clock for every
+                // slider sample makes Dressroom stop and restart its blur.
+                if (customShadow && shadowValues != null) putShadow(draft, shadowValues);
+                for (Edit edit : edits.values()) edit.apply(draft);
+                shadowValues = customShadow ? shadowValues(draft) : null;
+                putShadow(source, shadowValues(draft));
+                stage(source);
+                applyShadow(source);
+                setStatus("");
+                return;
+            }
             NativeEdits.changing(controller, true);
             if (customShadow && shadowValues != null) putShadow(draft, shadowValues);
             for (Edit edit : edits.values()) edit.apply(draft);
@@ -1362,7 +1374,7 @@ final class NativeClockPanel {
                         if (session != module.generation()
                                 || generation != editGeneration
                                 || binding.renderer(controller) != clock) return;
-                        applyShadow(data());
+                        if (customShadow) applyShadow(data());
                     } catch (Exception e) {
                         error(e);
                     }
@@ -1425,6 +1437,8 @@ final class NativeClockPanel {
         settings.putInt(ClockLabelScale.DATE, dateSize);
         settings.putInt(ClockLabelScale.WEATHER, weatherSize);
         settings.putFloat(ClockLabelScale.REFERENCE, labelReference);
+        if (labelReference > 0 && renderer instanceof View clock)
+            ClockLabelSizing.capture(clock, settings);
         settings.putBoolean(
                 "weatherEnabled",
                 weatherJob != null && weatherPreference != null
@@ -1518,16 +1532,15 @@ final class NativeClockPanel {
         style.getField("shadowColor")
                 .setInt(nativeStyle, number(value, "getShadowColor").intValue());
         Reflect.call(renderer, "setShadowStyle", nativeStyle);
-        ClockBinding.of(renderer).refreshAppearance(renderer);
         if (renderer instanceof View && android.os.Build.VERSION.SDK_INT >= 31) {
             View view = (View) renderer;
             ShadowEffects.apply(
                     view,
                     customShadow,
-                    number(value, "getShadowRadius").floatValue() / scale,
-                    number(value, "getShadowDx").floatValue() / scale,
-                    number(value, "getShadowDy").floatValue() / scale,
-                    number(value, "getShadowColor").intValue());
+                    number(value, "getShadowRadius").floatValue(),
+                    number(value, "getShadowDx").floatValue(),
+                    number(value, "getShadowDy").floatValue(),
+                    number(value, "getShadowColor").intValue(), scale);
         }
         if (renderer instanceof View) ((View) renderer).invalidate();
     }
@@ -1749,7 +1762,6 @@ final class NativeClockPanel {
             if (nativeFont != null) ClockBinding.of(clock).render(clock, nativeFont);
             FontBinding.of(clock).refresh(clock);
             refreshClockSurface(clock);
-            refreshClockBlur(clock);
             clock.requestLayout();
             clock.invalidate();
         }
@@ -1762,14 +1774,7 @@ final class NativeClockPanel {
 
     private void refreshClockBlur(View clock) {
         if (clock == null || !hasInterface("ClockBlurExtension")) return;
-        clock.post(
-                () -> {
-                    if (!clock.isAttachedToWindow()) return;
-                    try {
-                        Reflect.call(clock, "setClockTextBlur");
-                    } catch (ReflectiveOperationException | RuntimeException ignored) {
-                    }
-                });
+        EditorClockRefresh.requestBlur(clock);
     }
 
     private void suppressImportedStretch(Object draft) throws Exception {
@@ -1946,7 +1951,19 @@ final class NativeClockPanel {
         return row;
     }
 
+    private void shadowSlider(String name, float min, float max, float current,
+            boolean percent, SliderEdit edit) throws Exception {
+        rows.slider(currentGroup, name, min, max, current, percent, 0, false,
+                new ClockPanelRows.SliderEvents() {
+                    @Override public void start() {}
+                    @Override public void change(float value) throws Exception { edit.apply(value); }
+                    @Override public void stop() { flush(); }
+                });
+    }
+
     private void colorRow(String name, int initial, ColorEdit edit) {
+        boolean shadowColor = name.equals(str(R.string.clock_shadow_color));
+        String key = shadowColor ? "shadowColor" : "color-" + name;
         TextView row = action(name, hex(initial));
         int[] lastColor = {initial};
         row.setOnClickListener(
@@ -1972,7 +1989,7 @@ final class NativeClockPanel {
                                                 accepted[0] = true;
                                                 int chosen = ((Number) args[0]).intValue();
                                                 lastColor[0] = chosen;
-                                                edit("color-" + name, d -> edit.apply(d, chosen));
+                                                edit(key, d -> edit.apply(d, chosen));
                                                 flush();
                                                 PanelRows.actionText(row, name, hex(chosen));
                                             }
@@ -2002,7 +2019,7 @@ final class NativeClockPanel {
                                                 if (pickerScreen != ScreenIdentity.current()
                                                         || pickerSession != module.generation()) return null;
                                                 int chosen = ((Number) args[0]).intValue();
-                                                edit("color-" + name, d -> edit.apply(d, chosen));
+                                                edit(key, d -> edit.apply(d, chosen));
                                             }
                                             return null;
                                         }));
@@ -2015,7 +2032,13 @@ final class NativeClockPanel {
                                         pending.clear();
                                         handler.removeCallbacks(applyPending);
                                         try {
-                                            Reflect.call(repo, "setData", snapshot, true);
+                                            if (shadowColor) {
+                                                shadowValues = shadowValues(snapshot);
+                                                putShadow(data(), shadowValues);
+                                                stage(data());
+                                                applyShadow(data());
+                                                lastColor[0] = shadowValues.color();
+                                            } else Reflect.call(repo, "setData", snapshot, true);
                                         } catch (Exception e) {
                                             error(e);
                                         }
