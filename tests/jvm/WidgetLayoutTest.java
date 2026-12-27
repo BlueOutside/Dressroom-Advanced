@@ -1,5 +1,9 @@
 package dev.denver.dressroomadvanced;
 
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 public final class WidgetLayoutTest {
     private static int checks;
 
@@ -9,6 +13,30 @@ public final class WidgetLayoutTest {
     }
 
     public static void main(String[] args) {
+        String mode = "Lpreview/UIMode;";
+        var height = new DexSignatures.Call(36, mode, "isSubGridModule", List.of(), "Z", false);
+        var internal = new DexSignatures.Call(176, mode, "isSubGridModule", List.of(), "Z", false);
+        for (String list : List.of("Ljava/util/List;", "Ljava/util/ArrayList;")) {
+            var clear = new DexSignatures.Call(182, list, "clear", List.of(), "V", false);
+            check(InternalAodWidgets.hasPickerFilters(List.of(height, internal, clear), mode),
+                    "Supported picker clears the internal list after its second filter");
+            check(!InternalAodWidgets.hasPickerFilters(List.of(height, clear), mode)
+                            && !InternalAodWidgets.hasPickerFilters(List.of(height, clear, internal), mode)
+                            && !InternalAodWidgets.hasPickerFilters(List.of(height, internal, clear), "LOther;"),
+                    "Unrelated or missing picker policy must not expose internal tiles");
+        }
+        String battery = "com.samsung.android.app.aodservice/InformativeBattery1x1Tile";
+        var names = Map.of(battery, 12, "unknown", 25);
+        var context = List.of("Landroid/content/Context;");
+        var metadata = new DexSignatures.Body("LController;", "metadata", context, "V", 0,
+                names, List.of(), List.of(), List.of());
+        var registry = new DexSignatures.Body("LController;", "<init>", context, "V", 0,
+                names, List.of(), List.of(), List.of());
+        check(InternalAodWidgets.registeredTiles(List.of(metadata)).isEmpty()
+                        && !InternalAodWidgets.catalogAvailable(null),
+                "Metadata alone or a missing provider must not expose the setting");
+        check(InternalAodWidgets.registeredTiles(List.of(registry)).equals(Set.of(battery)),
+                "A partial provider should expose only registered extras");
         int[][] items = {{1, 1}, {1, 1}, {2, 2}};
         check(WidgetLayout.fits(4, 2, items), "A supported 2-row widget should fit");
         check(!WidgetLayout.fits(4, 1, items), "Shrinking must reject a 2-row widget");

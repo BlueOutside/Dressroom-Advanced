@@ -148,6 +148,43 @@ final class InternalAodWidgets {
 
     private static final Set<ClassLoader> installed =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<ClassLoader> editorCatalogs =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+
+    static boolean catalogAvailable(ClassLoader provider) {
+        return provider != null && editorCatalogs.contains(provider);
+    }
+
+    static boolean hasPickerFilters(List<DexSignatures.Call> calls, String mode) {
+        int filters = 0;
+        boolean clearsInternal = false;
+        for (DexSignatures.Call call : calls) {
+            if (call.owner().equals(mode) && call.name().equals("isSubGridModule")
+                    && call.parameters().isEmpty() && call.result().equals("Z")) filters++;
+            if (filters == 2 && call.name().equals("clear") && call.parameters().isEmpty()
+                    && (call.owner().equals("Ljava/util/List;")
+                            || call.owner().equals("Ljava/util/ArrayList;"))) clearsInternal = true;
+        }
+        return filters == 2 && clearsInternal;
+    }
+
+    private static boolean enabled(DressroomModule module, Context context) {
+        return module.inEditorProcess() ? module.editorExtras.internalWidgetsEnabled(context)
+                : RuntimeExtras.enabled(context, KEY);
+    }
+
+    static Set<String> registeredTiles(List<DexSignatures.Body> bodies) {
+        // Samsung populates the controller's factory map in its Context constructor.
+        // The same names also occur in unrelated metadata and cover-screen code.
+        Set<String> tiles = new LinkedHashSet<>();
+        for (DexSignatures.Body body : bodies) {
+            if (!body.name().equals("<init>")
+                    || !body.parameters().equals(List.of("Landroid/content/Context;"))) continue;
+            for (String component : body.anchors().keySet())
+                if (isInternalTile(component)) tiles.add(component);
+        }
+        return Set.copyOf(tiles);
+    }
     private static final Map<Context, Object> tileControllers =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<Class<?>, TileTintApi> tintApiCache =
@@ -481,7 +518,7 @@ final class InternalAodWidgets {
                                             Context aodCtx = extractAodContext(chain.getThisObject());
                                             observe(aodCtx, editor);
                                             if (aodCtx != null
-                                                    && RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                    && enabled(module, aodCtx)) {
                                                 return allocateSyntheticWidgetId();
                                             }
                                         }
@@ -507,7 +544,7 @@ final class InternalAodWidgets {
                                                     extractAodContext(chain.getThisObject());
                                             observe(aodCtx, editor);
                                             if (aodCtx != null
-                                                    && RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                    && enabled(module, aodCtx)) {
                                                 return allocateSyntheticWidgetId();
                                             }
                                         }
@@ -538,7 +575,7 @@ final class InternalAodWidgets {
                                                         extractAodContext(chain.getThisObject());
                                                 observe(aodCtx, editor);
                                                 if (aodCtx != null
-                                                        && RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                        && enabled(module, aodCtx)) {
                                                     int cellW =
                                                             ((Number) getWidth.invoke(info))
                                                                     .intValue();
@@ -697,10 +734,11 @@ final class InternalAodWidgets {
             installBackgroundTinter(
                     module, hooks, loader, widgetInfo, displayType, backgroundInfo);
             installPreviewHooks(module, hooks, loader);
-            installExtraTiles(module, hooks, loader, sharedFacade, tileContract, editor);
+            boolean catalog = installExtraTiles(module, hooks, loader, sharedFacade, tileContract, editor);
 
             hooks.commit();
             installed.add(loader);
+            if (editor && catalog) editorCatalogs.add(loader);
             if (!editor && !observing) {
                 observing = true;
                 RuntimeExtras.listen(InternalAodWidgets::onExtrasChanged);
@@ -816,7 +854,7 @@ final class InternalAodWidgets {
                                                 Context aodCtx =
                                                         extractAodContext(chain.getThisObject());
                                                 if (aodCtx == null
-                                                        || RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                        || enabled(module, aodCtx)) {
                                                     return false;
                                                 }
                                             }
@@ -898,7 +936,7 @@ final class InternalAodWidgets {
                                                         extractAodContext(chain.getThisObject());
                                                 observe(aodCtx, editor);
                                                 if (aodCtx != null
-                                                        && RuntimeExtras.enabled(aodCtx, KEY)) {
+                                                        && enabled(module, aodCtx)) {
                                                     int cellW =
                                                             ((Number) getWidth.invoke(info))
                                                                     .intValue();
@@ -1278,7 +1316,7 @@ final class InternalAodWidgets {
                                                             ? container.getContext()
                                                             : null;
                                             if (hostCtx == null
-                                                    || !RuntimeExtras.enabled(hostCtx, KEY)) {
+                                                    || !enabled(module, hostCtx)) {
                                                 return result;
                                             }
                                             boolean forceDark =
@@ -1766,7 +1804,7 @@ final class InternalAodWidgets {
         }
     }
 
-    private static void installExtraTiles(
+    private static boolean installExtraTiles(
             DressroomModule module,
             HookTransaction hooks,
             ClassLoader loader,
@@ -1777,6 +1815,11 @@ final class InternalAodWidgets {
             Class<?> tileIface = Class.forName(I_TILE_CONTENT, false, loader);
             Method getWidgetList = NativeContract.method(sharedFacade, "getWidgetList", List.class);
             Method getTileComp = NativeContract.method(tileIface, "getComponentName", String.class);
+            Set<String> registered = editor
+                    ? registeredTiles(DexSignatures.findInClass(
+                            tileContract.ctor().getDeclaringClass(), INTERNAL_COMPONENTS))
+                    : INTERNAL_COMPONENTS;
+            if (registered.isEmpty()) return false;
             hooks.add(
                     module.hook(getWidgetList)
                             .setId("dressroom-advanced.internal-widget-extra-list")
@@ -1786,7 +1829,11 @@ final class InternalAodWidgets {
                                         if (!(raw instanceof List<?> list)) return raw;
                                         Context aodCtx = extractAodContext(chain.getThisObject());
                                         observe(aodCtx, editor);
-                                        if (aodCtx == null || !RuntimeExtras.enabled(aodCtx, KEY)) {
+                                        if (editor && installed.contains(loader)) {
+                                            if (aodCtx == null) editorCatalogs.remove(loader);
+                                            else editorCatalogs.add(loader);
+                                        }
+                                        if (aodCtx == null || !enabled(module, aodCtx)) {
                                             lastDualTimeTiles = Collections.emptyList();
                                             return raw;
                                         }
@@ -1804,6 +1851,7 @@ final class InternalAodWidgets {
                                         }
                                         List<Object> out = new ArrayList<>(list);
                                         for (ExtraTileSpec spec : EXTRA_TILES) {
+                                            if (!registered.contains(spec.componentName())) continue;
                                             if (existing.contains(spec.componentName())) continue;
                                             Object proxy =
                                                     createExtraTileProxy(
@@ -1824,8 +1872,10 @@ final class InternalAodWidgets {
                                     })
                             ::unhook);
             module.deoptimize(getWidgetList);
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            return true;
+        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError error) {
             DressroomModule.note("Optional extra internal AOD tiles unavailable", error);
+            return false;
         }
     }
 

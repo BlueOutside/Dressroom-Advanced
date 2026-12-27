@@ -7,8 +7,15 @@ final class EditorExtras {
     private Context context;
     private Bundle draft;
     private boolean dirty;
-    private final java.util.Map<Integer, Bundle> drafts = new java.util.HashMap<>();
+    // The picker can query the current edit from a provider worker thread.
+    private final java.util.Map<Integer, Bundle> drafts = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Set<Integer> changed = new java.util.HashSet<>();
+
+    boolean internalWidgetsEnabled(Context context) {
+        Bundle pending = drafts.get(ScreenIdentity.current());
+        return pending != null ? pending.getBoolean(InternalAodWidgets.KEY)
+                : RuntimeExtras.enabled(context, InternalAodWidgets.KEY);
+    }
 
     Bundle settings(Context context) {
         this.context = context.getApplicationContext();
