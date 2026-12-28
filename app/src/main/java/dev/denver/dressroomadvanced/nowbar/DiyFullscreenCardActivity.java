@@ -131,7 +131,10 @@ public final class DiyFullscreenCardActivity extends Activity {
         shellBg.setColor(0xE8161A24);
         shellBg.setStroke(Math.max(1, dp(1)), 0x30FFFFFF);
         cardShell.setBackground(shellBg);
+        // Taps on empty card areas must reach the backdrop's dismiss handler; a clickable
+        // shell with no listener swallows them and makes centre taps dead until the second.
         cardShell.setClickable(true);
+        cardShell.setOnClickListener(v -> finish());
 
         if (card.effect >= DiyNowBarCard.EFFECT_AI_PRESENCE) {
             DiyNowBarAuraView aura = new DiyNowBarAuraView(this);
