@@ -33,6 +33,22 @@ public final class WidgetDepthClipProbe {
         Object thread = at.getMethod("systemMain").invoke(null);
         Context c = (Context) at.getMethod("getSystemContext").invoke(thread);
         FrameLayout root = new FrameLayout(c);
+        FrameLayout grid = new FrameLayout(c);
+        var direct = new android.appwidget.AppWidgetHostView(c);
+        grid.addView(direct);
+        grid.layout(0, 0, 900, 600);
+        direct.layout(110, 40, 310, 240);
+        var originalHost = direct.getOutlineProvider();
+        boolean originalClip = direct.getClipToOutline();
+        check(WidgetPlacement.occupiedBounds(grid, new Matrix(), WidgetPlacement::isWidgetHost)
+                        .equals(new RectF(110, 40, 310, 240)),
+                "Unwrapped Camera host was missing from placement");
+        WidgetDepthClip.apply(grid, true);
+        check(direct.getClipToOutline() && direct.getOutlineProvider() != originalHost,
+                "Unwrapped Camera host skipped depth");
+        WidgetDepthClip.apply(grid, false);
+        check(direct.getOutlineProvider() == originalHost && direct.getClipToOutline() == originalClip,
+                "Unwrapped host lost its native outline after Depth Off");
         View blur = new View(c);
         blur.setTag("BlurView");
         Content content = new Content(c);

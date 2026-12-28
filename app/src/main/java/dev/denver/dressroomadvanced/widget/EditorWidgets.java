@@ -64,6 +64,8 @@ final class EditorWidgets {
     private long lastDrag;
     private WidgetEditorBinding legacyBinding;
     private boolean legacyScaleReady, legacyGridReady, legacyLayoutReady;
+    private volatile boolean internalPickerReady;
+    private volatile WeakReference<ClassLoader> widgetProvider = new WeakReference<>(null);
     private OneUi85WidgetLayout legacyLayout;
     private final WidgetRotationGuide rotationGuide;
     private Boolean nativeRotationCapability;
@@ -97,7 +99,16 @@ final class EditorWidgets {
 
     private boolean updateDeviceCapabilities(Object device) throws ReflectiveOperationException {
         if (device == null) return false;
-        boolean tablet = Boolean.TRUE.equals(Reflect.call(device, "isTablet"));
+        // The picker can temporarily report a phone as a tablet to allow two-row tiles.
+        // Never cache that answer as the device's native rotation capability.
+        PickerScope picker = pickerScopeState.get();
+        if (picker != null) pickerScopeState.remove();
+        boolean tablet;
+        try {
+            tablet = Boolean.TRUE.equals(Reflect.call(device, "isTablet"));
+        } finally {
+            if (picker != null) pickerScopeState.set(picker);
+        }
         boolean foldMain = Boolean.TRUE.equals(Reflect.call(device, "isFoldMain"));
         boolean multiFoldMain =
                 Boolean.TRUE.equals(optionalDeviceRole(device, "isMultiFoldMain"));
@@ -249,6 +260,7 @@ final class EditorWidgets {
         depthPolicies.clear();
         finishDrag(false);
         legacyScaleReady = false;
+        widgetProvider.clear();
         legacyGridReady = false;
         DepthEffects.setEditorWidgetPolicy(null, null);
     }
@@ -671,6 +683,8 @@ final class EditorWidgets {
             }
             Object view = OneUi9WidgetEditor.root(item);
             if (view instanceof View root) {
+                // A later selection/layout pass can show the assist overlay again.
+                rotationGuide.update(root.getRootView());
                 DepthEffects.applyEditorWidgets(
                         root,
                         clock != null && clock.getBoolean("depthEnabled"),
@@ -722,9 +736,12 @@ final class EditorWidgets {
                             .intercept(
                                     chain -> {
                                         Object result = chain.proceed();
-                                        if (result != null)
-                                            module.widgetEngine.install(
-                                                    result.getClass().getClassLoader());
+                                        if (result != null) {
+                                            ClassLoader provider = result.getClass().getClassLoader();
+                                            if (widgetProvider.get() != provider)
+                                                widgetProvider = new WeakReference<>(provider);
+                                            module.widgetEngine.install(provider);
+                                        }
                                         return result;
                                     })::unhook);
             module.deoptimize(getGrid);
@@ -989,6 +1006,8 @@ final class EditorWidgets {
                                         if (result != null)
                                             try {
                                                 ClassLoader providerLoader = result.getClass().getClassLoader();
+                                                if (widgetProvider.get() != providerLoader)
+                                                    widgetProvider = new WeakReference<>(providerLoader);
                                                 boolean capacity = false;
                                                 if (nativeWidgets.earlyPanel != null) {
                                                     capacity = module.widgetEngine.installEarlyCapacity(providerLoader);
@@ -1040,7 +1059,8 @@ final class EditorWidgets {
                                                             return;
                                                         try {
                                                             if (legacyScaleReady && (nativeWidgets.earlyPanel == null
-                                                                    || (draft != null && draft.getFloat("scale", 1f) != 1f)))
+                                                                    || (draft != null && (draft.getFloat("scale", 1f) != 1f
+                                                                            || (legacyGridReady && draft.getBoolean("layout"))))))
                                                                 module.widgetEngine.refreshChecked(grid());
                                                             if (legacyGridReady
                                                                     && draft != null
@@ -1341,9 +1361,23 @@ final class EditorWidgets {
         return draft != null && draft.getBoolean("layout") && draft.getInt("rows") >= 2;
     }
 
+    boolean internalAodWidgetsAvailable() {
+        if (!internalPickerReady) return false;
+        try {
+            // Ask the current preview, even if a different provider was loaded earlier.
+            Object current = grid();
+            return current != null
+                    && InternalAodWidgets.catalogAvailable(current.getClass().getClassLoader());
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {
+            return false;
+        }
+    }
+
     private boolean internalAodWidgetsEnabled() {
         Context c = host.get();
-        return c != null && RuntimeExtras.enabled(c, InternalAodWidgets.KEY);
+        return c != null && internalPickerReady
+                && InternalAodWidgets.catalogAvailable(widgetProvider.get())
+                && extras().internalWidgetsEnabled(c);
     }
 
     private boolean allLockscreenWidgetsEnabled() {
@@ -1480,10 +1514,9 @@ final class EditorWidgets {
                             .intercept(
                                     chain -> {
                                         Object result = chain.proceed();
-                                        if (!nativeRotationAvailable()) {
-                                            ((View) Reflect.call(chain.getThisObject(), "getRoot"))
-                                                    .setVisibility(View.GONE);
-                                        }
+                                        View guideRoot = (View) Reflect.call(chain.getThisObject(), "getRoot");
+                                        if (guideRoot.isAttachedToWindow())
+                                            rotationGuide.update(guideRoot.getRootView());
                                         return result;
                                     })::unhook);
             module.deoptimize(guide);
@@ -1995,6 +2028,10 @@ final class EditorWidgets {
             try {
                 Class<?> uiMode = scopeMethod.getParameterTypes()[0];
                 Method subGrid = uiMode.getDeclaredMethod("isSubGridModule");
+                // The first call filters height. Only the second unlocks tiles on phones.
+                if (!InternalAodWidgets.hasPickerFilters(
+                        DexSignatures.body(scopeMethod).calls(), DexSignatures.descriptor(uiMode)))
+                    throw new NoSuchMethodException("Unexpected internal widget filters");
                 hooks.add(
                         module.hook(subGrid)
                                 .setId(idPrefix + "-subgrid")
@@ -2015,7 +2052,10 @@ final class EditorWidgets {
                                         })
                                 ::unhook);
                 module.deoptimize(subGrid);
-            } catch (NoSuchMethodException ignored) {
+                internalPickerReady = true;
+                hooks.add(() -> internalPickerReady = false);
+            } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError missing) {
+                DressroomModule.note("Internal widget picker unavailable", missing);
             }
         }
 
@@ -2358,6 +2398,9 @@ final class EditorWidgets {
                             .setId(idPrefix + "-space-check")
                             .intercept(
                                     chain -> {
+                                        // Stock grids use Samsung's own capacity and placement rules.
+                                        if (draft == null || !draft.getBoolean("layout"))
+                                            return chain.proceed();
                                         if (chain.getArg(0) instanceof List<?> placed
                                                 && chain.getArg(1) != null
                                                 && chain.getArg(2) instanceof Number wn

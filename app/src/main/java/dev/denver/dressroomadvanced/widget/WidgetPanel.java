@@ -639,8 +639,10 @@ final class WidgetPanel {
                     str(R.string.extras_remove_picture_frame_dimming),
                     WidgetBackgroundOptions.PICTURE_FRAME);
         }
-        extraToggle(b, str(R.string.extras_internal_aod_widgets), InternalAodWidgets.KEY);
-        note(str(R.string.extras_internal_aod_widgets_note));
+        if (editor.internalAodWidgetsAvailable()) {
+            extraToggle(b, str(R.string.extras_internal_aod_widgets), InternalAodWidgets.KEY);
+            note(str(R.string.extras_internal_aod_widgets_note));
+        }
         extraToggle(b, str(R.string.extras_all_lockscreen_widgets), AllLockscreenWidgets.KEY);
         note(str(R.string.extras_all_lockscreen_widgets_note));
 

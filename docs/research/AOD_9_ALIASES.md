@@ -13,6 +13,7 @@ Keep signature-based resolution in the module.
 | --- | --- | --- |
 | `aod.tx0` | `aod.CombinedBlurStrategy` | Native log label; combines text/weather paths and submits SemBlurInfo |
 | `aod.cq0` | `aod.ClockBlurManager` | Constructor log label; owns text alpha, weather data and blur animators |
+| `aod.yp0` | `aod.ClockBlurRetryOrScrollFadeTask` | Shared Runnable. Only the clock branch retries applyTextBlurWithRetry. The other branch belongs to NestedScrollView. |
 | `aod.qb0` | `aod.ClockBlurColorCurvePolicy` | Selects and applies the six color-curve parameters |
 | `aod.dq0` | `aod.ClockBlurStateMachine` | Native log label; computes blockers, dispatches state and retains history |
 | `aod.ec0` | `aod.ClockBlurStateInfo` | Native toString label; visibility, blocker set and timestamp |

@@ -248,9 +248,11 @@ public final class MediaReturnProbe {
         Reflect.set(backdrop, "bitmap", bitmap);
         ((android.graphics.RectF) Reflect.field(backdrop, "destination")).set(0, 0, 100, 200);
         Reflect.set(state, "small", new java.lang.ref.WeakReference<>(null));
+        Reflect.set(backdrop, "coverProgress", 1f);
         check(((Number) corner.invoke(backdrop)).floatValue() == 0,
                 "Fullscreen cover retains the framed player's rounded corners");
         Reflect.set(state, "small", new java.lang.ref.WeakReference<>(image));
+        Reflect.set(backdrop, "coverProgress", 0f);
         check(((Number) corner.invoke(backdrop)).floatValue() > 0,
                 "Returning thumbnail lost its rounded shape");
         var bridge = new android.graphics.RectF();

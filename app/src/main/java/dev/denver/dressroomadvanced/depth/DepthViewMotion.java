@@ -11,13 +11,30 @@ import java.util.WeakHashMap;
 final class DepthViewMotion {
     private static final Map<View, State> states = new WeakHashMap<>();
 
-    private static final class State implements ViewTreeObserver.OnPreDrawListener {
+    private static final class State implements ViewTreeObserver.OnPreDrawListener,
+            View.OnAttachStateChangeListener {
         final WeakReference<View> root;
         final ViewGeometry geometry = new ViewGeometry();
         WeakReference<ViewTreeObserver> observer = new WeakReference<>(null);
 
         State(View view) {
             root = new WeakReference<>(view);
+            view.addOnAttachStateChangeListener(this);
+        }
+
+        @Override public void onViewAttachedToWindow(View view) {
+            if (states.get(view) == this) watch(view, true);
+        }
+
+        @Override public void onViewDetachedFromWindow(View view) {
+            unbind(view);
+        }
+
+        void unbind(View view) {
+            ViewTreeObserver tree = observer.get();
+            if (tree == null || !tree.isAlive()) tree = view.getViewTreeObserver();
+            if (tree.isAlive()) tree.removeOnPreDrawListener(this);
+            observer.clear();
         }
 
         @Override
@@ -35,8 +52,8 @@ final class DepthViewMotion {
         if (!enabled) {
             State state = states.remove(root);
             if (state == null) return;
-            ViewTreeObserver observer = state.observer.get();
-            if (observer != null && observer.isAlive()) observer.removeOnPreDrawListener(state);
+            root.removeOnAttachStateChangeListener(state);
+            state.unbind(root);
             // Child display lists may still contain an earlier subject cut.
             invalidate(root);
             return;

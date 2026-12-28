@@ -50,6 +50,12 @@ public final class WidgetMovementOwnershipProbe {
         check(DepthAodBlend.amount(widget) == null, "Reattachment resurrected a stale ambient session");
         screen.addView(replacement);
         DepthAodBlend.update(first, 1f);
+        DepthAodBlend.update(replacement, 1f);
+        screen.removeView(first);
+        check(Float.valueOf(1f).equals(DepthAodBlend.amount(widget)),
+                "Equal progress failed to transfer ownership to the replacement");
+        screen.addView(first);
+        DepthAodBlend.update(first, 1f);
         DepthAodBlend.update(replacement, 0f);
         screen.removeView(first);
         check(Float.valueOf(0f).equals(DepthAodBlend.amount(widget)),
@@ -99,6 +105,28 @@ public final class WidgetMovementOwnershipProbe {
         screen.layout(0, 0, 1000, 1600);
         widgets.layout(50, 100, 250, 200);
         blendOwnership(context, screen, widgets);
+        class Watched extends FrameLayout {
+            int visits;
+            Watched(Context owner) { super(owner); }
+            @Override public boolean isShown() { visits++; return false; }
+        }
+        Watched watched = new Watched(context);
+        WidgetDepthBlur.watch(watched, true);
+        screen.addView(watched);
+        WidgetDepthBlur.watch(watched, true);
+        watched.visits = 0;
+        screen.getViewTreeObserver().dispatchOnPreDraw();
+        check(watched.visits == 1, "Detached observer merged duplicate widget listeners");
+        screen.removeView(watched);
+        watched.visits = 0;
+        screen.getViewTreeObserver().dispatchOnPreDraw();
+        check(watched.visits == 0, "Detached widget kept receiving window draws");
+        screen.addView(watched);
+        watched.visits = 0;
+        screen.getViewTreeObserver().dispatchOnPreDraw();
+        check(watched.visits == 1, "Widget lost its listener on reattachment");
+        WidgetDepthBlur.watch(watched, false);
+        screen.removeView(watched);
         Bundle settings = new Bundle();
         settings.putInt("anchor", 5);
         settings.putFloat("freeX", .8f);

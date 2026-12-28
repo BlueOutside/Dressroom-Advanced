@@ -119,6 +119,16 @@ public final class UnlockBlurProbe {
         check(drawable.getAlpha() == 180, "Cancelled swipe leaves blur background transparent");
         check(((Number) Reflect.field(state, "requested")).intValue() == 180, "Hidden opacity poisons next gesture");
         check(((AttachedView) clock).coverVisible, "Cancelled swipe leaves widget cover hidden");
+        begin.invoke(null);
+        field("alpha").setFloat(null, .25f);
+        drawable.setAlpha(0);
+        UnlockBlur.cancelForDoze();
+        check(drawable.getAlpha() == 180 && field("alpha").getFloat(null) == 1
+                && !field("active").getBoolean(null) && !field("tracking").getBoolean(null),
+                "Interrupted gesture leaked into doze");
+        drawable.setAlpha(90);
+        UnlockBlur.cancelForDoze();
+        check(drawable.getAlpha() == 90, "Repeated doze overwrote native opacity");
 
         android.widget.FrameLayout parent = new android.widget.FrameLayout(context);
         View digit = new View(context); parent.addView(digit);

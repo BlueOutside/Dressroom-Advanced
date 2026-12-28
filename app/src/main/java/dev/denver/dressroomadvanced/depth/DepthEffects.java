@@ -145,7 +145,7 @@ final class DepthEffects {
                                                                 || entry.mask == null
                                                                 || !entry.enabled
                                                                 || (entry.editor && sourcePending)
-                                                                || (entry.nodeClip && !transitioning(view))
+                                                                || (entry.nodeClip && !entry.ambientDraw && !transitioning(view))
                                                                 || drawingClock.get()
                                                                 || subjectSuppressed(view, entry))
                                                             return chain.proceed();
@@ -483,17 +483,41 @@ final class DepthEffects {
         if (view == null) return;
         boolean changed = dozing ? dozingViews.add(view) : dozingViews.remove(view);
         if (!changed) return;
+        Entry entry = entries.get(view);
+        if (entry != null && entry.widgetRoot) {
+            entry.lastDarkAmount = dozing ? 1f : 0f;
+            entry.ambientDraw = dozing && !dynamicSubject(view);
+        }
         GraphicalDepthClient.visibilityChanged();
         refreshAodState(view);
     }
 
-    private static boolean viewDozing(View view) {
+    static boolean viewDozing(View view) {
         if (dozingViews.isEmpty()) return false;
         for (View current = view;
                 current != null;
                 current = current.getParent() instanceof View parent ? parent : null)
             if (dozingViews.contains(current)) return true;
         return false;
+    }
+
+    static boolean ambientWidgetDraw(View view) {
+        Entry entry = inheritedSubject(view);
+        return entry != null && entry.ambientDraw;
+    }
+
+    // Widget movement may start before setDozing and outlast the clock's
+    // transition. Follow the widget controller's own progress in both directions.
+    static void widgetDarkAmount(View root, float amount) {
+        Entry entry = entries.get(root);
+        if (entry == null || !entry.widgetRoot || entry.editor || !Float.isFinite(amount)
+                || !entry.enabled || dynamicSubject(root)) return;
+        boolean draw = amount > 0 || viewDozing(root);
+        if (entry.ambientDraw == draw && entry.lastDarkAmount == amount) return;
+        entry.lastDarkAmount = amount;
+        entry.ambientDraw = draw;
+        entry.identity = new Object();
+        root.invalidate();
     }
 
     private static boolean aodSuppressed(View view, Entry entry) {
@@ -739,15 +763,22 @@ final class DepthEffects {
     }
 
     private static void refreshAodState(View root) {
+        boolean affected = false;
         synchronized (entries) {
             for (var item : entries.entrySet()) {
                 Entry entry = item.getValue();
-                if (!entry.enabled || !entry.runtimeMotion || entry.editor) continue;
+                if (!entry.enabled || !entry.runtimeMotion || entry.editor
+                        || (!entry.hideOnAod && !entry.widgetRoot)) continue;
                 View view = item.getKey();
-                if (view == root || isDescendant(view, root)) entry.identity = new Object();
+                if (view != null && (view == root || isDescendant(view, root))) {
+                    entry.identity = new Object();
+                    affected = true;
+                }
             }
         }
-        notifyMotionRoot(root);
+        // Wallpaper visibility has its own motion callback. A doze flag alone
+        // must not restart native blur on a clock with no AOD depth change.
+        if (affected) notifyMotionRoot(root);
     }
 
     private static boolean isDescendant(View view, View root) {
@@ -956,17 +987,23 @@ final class DepthEffects {
             png = editorMask(png);
         apply(widgets, enabled, png, hideOnAod, false);
         Entry entry = entries.get(widgets);
-        if (ScreenIdentity.supported()) {
-            boolean active = entry != null && entry.enabled;
-            if (entry != null) entry.nodeClip = active && WidgetContentClip.supported();
-            WidgetDepthBlur.clipWidgets(widgets, active && !subjectSuppressed(widgets, entry));
-            WidgetDepthBlur.watch(widgets, active || WidgetMediaOcclusion.active(widgets));
-            WidgetDepthBlur.mediaChanged(widgets);
-        } else {
-            if (entry != null) entry.nodeClip = false;
-            WidgetContentClip.apply(widgets, false);
-            WidgetDepthBlur.watch(widgets, false);
+        boolean active = entry != null && entry.enabled;
+        boolean separate = ScreenIdentity.supported();
+        if (entry != null) {
+            entry.widgetRoot = true;
+            entry.nodeClip = separate && active && WidgetContentClip.supported();
+            entry.ambientDraw = active && !dynamicSubject(widgets)
+                    && (viewDozing(widgets) || entry.lastDarkAmount > 0);
         }
+        if (separate) {
+            WidgetDepthBlur.clipWidgets(widgets, active && !subjectSuppressed(widgets, entry));
+        } else {
+            WidgetContentClip.apply(widgets, false);
+        }
+        // Even when the grid cuts its own canvas, the separate SemBlur
+        // backgrounds must be remapped as the child surfaces move.
+        WidgetDepthBlur.watch(widgets, active || WidgetMediaOcclusion.active(widgets));
+        if (active) WidgetDepthBlur.mediaChanged(widgets);
         DepthViewMotion.watch(widgets, entry != null && enabled);
     }
 
@@ -2025,6 +2062,9 @@ final class DepthEffects {
         boolean editor;
         boolean wholeDraw;
         boolean nodeClip;
+        boolean widgetRoot;
+        boolean ambientDraw;
+        float lastDarkAmount;
         boolean runtimeMotion;
         java.lang.ref.WeakReference<View> editorViewport=new java.lang.ref.WeakReference<>(null);
         boolean hideOnAod, aodView;

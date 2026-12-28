@@ -117,15 +117,35 @@ final class OneUi80WidgetRuntime {
                 entry, View.class, boolean.class);
     }
 
-    static List<Method> updates(Class<?> controller) throws NoSuchMethodException {
+    static List<Method> updates(Class<?> controller) throws ReflectiveOperationException {
+        Class<?> alignType = Class.forName(
+                "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType",
+                false, controller.getClassLoader());
+        dozingFields.get(controller);
         return List.of(
                 NativeContract.method(controller, "initialize", void.class, ViewGroup.class),
                 NativeContract.method(controller, "initialize", void.class),
                 NativeContract.method(controller, "setDarkAmount", void.class, float.class),
                 NativeContract.method(controller, "setDozing", void.class, boolean.class),
+                NativeContract.method(controller, "requestAODState", void.class, boolean.class),
+                NativeContract.method(controller, "refreshGridLayout", void.class, alignType),
                 NativeContract.method(
                         controller, "updateWidgetLayout", void.class, String.class, boolean.class),
                 NativeContract.method(controller, "onCompleteUpdate", void.class, Map.class));
+    }
+
+    private static final ClassValue<Field> dozingFields = new ClassValue<>() {
+        @Override protected Field computeValue(Class<?> controller) {
+            try {
+                return NativeContract.field(controller, "dozing", boolean.class);
+            } catch (NoSuchFieldException error) {
+                throw new IllegalStateException("8.0 widget doze state is unavailable", error);
+            }
+        }
+    };
+
+    static boolean dozing(Object controller) throws IllegalAccessException {
+        return dozingFields.get(controller.getClass()).getBoolean(controller);
     }
 
     static List<Method> blurSubmissions(ClassLoader loader) throws ReflectiveOperationException {

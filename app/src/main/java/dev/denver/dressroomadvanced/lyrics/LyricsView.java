@@ -536,7 +536,13 @@ public final class LyricsView extends FrameLayout {
     }
 
     private void updateScreenPin() {
-        setKeepScreenOn(screenPinned && pageOpen && isShown() && getWindowVisibility() == VISIBLE);
+        boolean hold = screenPinned && pageOpen && isShown() && getWindowVisibility() == VISIBLE;
+        // Samsung can leave a faded player attached and VISIBLE behind keyguard.
+        for (View view = this; hold && view != null;
+                view = view.getParent() instanceof View parent ? parent : null) {
+            hold = view.getAlpha() > 0f;
+        }
+        if (getKeepScreenOn() != hold) setKeepScreenOn(hold);
     }
 
     public void releaseScreenPin() {
@@ -1323,6 +1329,7 @@ public final class LyricsView extends FrameLayout {
     }
 
     private boolean beforeLyricsDraw() {
+        if (screenPinned && pageOpen) updateScreenPin();
         if (pendingPostLayoutScroll && !linesContainer.isLayoutRequested()) finishLyricsLayout();
         return true;
     }

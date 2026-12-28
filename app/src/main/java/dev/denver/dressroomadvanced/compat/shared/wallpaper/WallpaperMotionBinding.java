@@ -16,8 +16,11 @@ final class WallpaperMotionBinding {
 
     WallpaperMotionBinding(ClassLoader loader) throws Exception {
         List<DexSignatures.Body> bodies = DexSignatures.find(loader, Set.of(ENGINE, BITMAP));
-        engine = unique(bodies, ENGINE, "Landroid/view/SurfaceHolder;").method(loader);
-        bitmap = unique(bodies, BITMAP, "Landroid/graphics/Canvas;").method(loader);
+        // 2.9.60.0 adds a boolean after the holder. Observe the same draw pass
+        // and leave both arguments untouched. Reject ambiguous overloads.
+        String holder = "Landroid/view/SurfaceHolder;";
+        engine = unique(bodies, ENGINE, Set.of(List.of(holder), List.of(holder, "Z"))).method(loader);
+        bitmap = unique(bodies, BITMAP, Set.of(List.of("Landroid/graphics/Canvas;"))).method(loader);
         Class<?> owner = engine.getDeclaringClass();
         which = owner.getMethod("getWhich");
         sourceWhich = owner.getMethod("getSourceWhich");
@@ -77,7 +80,7 @@ final class WallpaperMotionBinding {
     }
 
     static DexSignatures.Body unique(
-            List<DexSignatures.Body> bodies, String anchor, String parameter)
+            List<DexSignatures.Body> bodies, String anchor, Set<List<String>> signatures)
             throws NoSuchMethodException {
         List<DexSignatures.Body> matches =
                 bodies.stream()
@@ -86,7 +89,7 @@ final class WallpaperMotionBinding {
                                         body.anchors().containsKey(anchor)
                                                 && (body.access() & 8) == 0
                                                 && body.result().equals("V")
-                                                && body.parameters().equals(List.of(parameter)))
+                                                && signatures.contains(body.parameters()))
                         .toList();
         if (matches.size() != 1)
             throw new NoSuchMethodException(

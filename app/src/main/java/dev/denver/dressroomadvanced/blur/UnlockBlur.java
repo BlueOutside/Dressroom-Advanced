@@ -436,13 +436,20 @@ final class UnlockBlur {
         }
     }
 
+    static void cancelForDoze() {
+        if (!tracking && !active) return;
+        // Screen-off can consume the final touch event. Drop held clears before
+        // Samsung submits the new ambient backgrounds.
+        alpha = 1;
+        restoreVisible();
+        stop();
+    }
+
     private static void finishCancelledGesture(long downTime) {
         // Some exits never send the final native alpha of one.
         Main.HANDLER.postDelayed(() -> {
             if (active && tracking && gestureDownTime == downTime) {
-                alpha = 1;
-                restoreVisible();
-                stop();
+                cancelForDoze();
             }
         }, 500);
     }

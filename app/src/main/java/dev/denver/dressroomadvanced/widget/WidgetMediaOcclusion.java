@@ -100,7 +100,10 @@ final class WidgetMediaOcclusion {
                 boolean separate = ScreenIdentity.supported();
                 WidgetDepthBlur.clipWidgets(widget, separate && depth);
                 if (!separate) WidgetContentClip.refreshIfApplied(widget);
-                WidgetDepthBlur.watch(widget, (separate && depth) || cover != null);
+                // AOD may temporarily suppress an enabled subject when the
+                // player closes. Keep tracking until the profile is disabled.
+                WidgetDepthBlur.watch(widget, DepthEffects.hasSubject(widget)
+                        || active(widget));
                 WidgetDepthBlur.mediaChanged(widget);
             }
     }

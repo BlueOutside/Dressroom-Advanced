@@ -117,6 +117,10 @@ final class DateEffects {
                                     || w != (or - ol)
                                     || h != (ob - ot)) {
                                 updateDate(clock);
+                            } else {
+                                // Samsung can rewrite the metrics after a scale or AOD
+                                // handoff without moving any edge of the outer clock.
+                                ClockLabelSizing.repairNativeSizes(clock);
                             }
                         });
             }
@@ -167,7 +171,7 @@ final class DateEffects {
         if (clock != null) {
             runtimeHide.put(clock, settings != null && settings.getBoolean("hideDate"));
         }
-        ClockLabelSizing.bind(clock, settings);
+        ClockLabelSizing.bind(clock, settings, true);
     }
 
     static boolean hideDate(View clock) {

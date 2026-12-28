@@ -25,6 +25,7 @@ final class WidgetBackgroundOptions {
     record Targets(
             Class<?> decorator,
             Field context,
+            Field exclusionContext,
             Method excluded,
             Method component,
             Method dim) {}
@@ -38,6 +39,7 @@ final class WidgetBackgroundOptions {
                         false,
                         loader);
         Field context = NativeContract.field(decorator, "context", Context.class);
+        Field exclusionContext = context;
         Method excluded = null;
         Method component = null;
         try {
@@ -46,9 +48,16 @@ final class WidgetBackgroundOptions {
                             "com.samsung.android.clockpack.plugins.appwidget.SharedWidgetInfo",
                             false,
                             loader);
-            excluded = NativeContract.method(decorator, "notSupportBlurBg", boolean.class, widget);
+            try {
+                excluded = NativeContract.method(decorator, "notSupportBlurBg", boolean.class, widget);
+            } catch (NoSuchMethodException older) {
+                // 8.0 decides whether to wrap the host before calling the decorator.
+                Class<?> grid = Class.forName(WidgetEngine.GRID, false, loader);
+                exclusionContext = NativeContract.field(grid, "context", Context.class);
+                excluded = NativeContract.method(grid, "notSupportBlurBg", boolean.class, widget);
+            }
             component = NativeContract.method(widget, "getComponentName", String.class);
-        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+        } catch (ReflectiveOperationException ignored) {
             excluded = null;
             component = null;
         }
@@ -62,7 +71,7 @@ final class WidgetBackgroundOptions {
                     "Neither notSupportBlurBg nor getAODDimColor found on "
                             + decorator.getName());
         }
-        return new Targets(decorator, context, excluded, component, dim);
+        return new Targets(decorator, context, exclusionContext, excluded, component, dim);
     }
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
@@ -81,7 +90,7 @@ final class WidgetBackgroundOptions {
                             Object nativeResult = chain.proceed();
                             if (!Boolean.TRUE.equals(nativeResult)) return nativeResult;
                             try {
-                                Context owner = (Context) context.get(chain.getThisObject());
+                                Context owner = (Context) targets.exclusionContext().get(chain.getThisObject());
                                 observe(owner, editor);
                                 if (owner != null
                                         && CAMERA_COMPONENT.equals(component.invoke(chain.getArg(0)))
@@ -94,6 +103,9 @@ final class WidgetBackgroundOptions {
                             return nativeResult;
                         })::unhook);
                 module.deoptimize(excluded);
+                if (excluded.getDeclaringClass() != decorator)
+                    for (Method caller : excluded.getDeclaringClass().getDeclaredMethods())
+                        if (caller.getName().equals("addModuleInfo")) module.deoptimize(caller);
             }
             if (dim != null) {
                 hooks.add(module.hook(dim).setId("dressroom-advanced.picture-frame-widget-dim")

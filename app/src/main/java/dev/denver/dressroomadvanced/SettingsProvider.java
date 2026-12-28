@@ -331,6 +331,9 @@ public final class SettingsProvider extends ContentProvider {
                         ClockLabelScale.reference(extras.getFloat(ClockLabelScale.REFERENCE),
                                 extras.getInt(ClockLabelScale.DATE, ClockLabelScale.DEFAULT),
                                 extras.getInt(ClockLabelScale.WEATHER, ClockLabelScale.DEFAULT)));
+                for (String key : new String[] {ClockLabelLayout.DATE_DP, ClockLabelLayout.TEMP_DP,
+                        ClockLabelLayout.ICON_DP})
+                    if (extras.containsKey(key)) json.put(key, extras.getFloat(key));
                 json.put("weatherEnabled", extras.getBoolean("weatherEnabled"));
                 json.put("forceBlur", extras.getBoolean("forceBlur"));
                 json.put("blurRadius", extras.getInt("blurRadius", 200));
@@ -456,6 +459,9 @@ public final class SettingsProvider extends ContentProvider {
             result.putFloat(ClockLabelScale.REFERENCE,
                     ClockLabelScale.reference((float) json.optDouble(ClockLabelScale.REFERENCE, 0),
                             result.getInt(ClockLabelScale.DATE), result.getInt(ClockLabelScale.WEATHER)));
+            for (String key : new String[] {ClockLabelLayout.DATE_DP, ClockLabelLayout.TEMP_DP,
+                    ClockLabelLayout.ICON_DP})
+                if (json.has(key)) result.putFloat(key, (float) json.optDouble(key, 0));
             if (json.has("weatherEnabled"))
                 result.putBoolean("weatherEnabled", json.getBoolean("weatherEnabled"));
             result.putBoolean("forceBlur", json.optBoolean("forceBlur"));

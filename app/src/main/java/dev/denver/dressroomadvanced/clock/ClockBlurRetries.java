@@ -85,7 +85,8 @@ final class ClockBlurRetries {
                             } catch (ReflectiveOperationException ignored) {
                             }
                             boolean retain = shouldRetainReadySurface(
-                                    needsDraw, ticket != null, lifecycle.keepReadySurface(manager));
+                                    needsDraw, ticket != null,
+                                    needsDraw && ticket != null && lifecycle.keepReadySurface(manager));
                             if ((canQueue || retain) && needsDraw && ticket != null) {
                                 WeakReference<Object> reference = new WeakReference<>(manager);
                                 int color = ((Number) chain.getArg(0)).intValue();

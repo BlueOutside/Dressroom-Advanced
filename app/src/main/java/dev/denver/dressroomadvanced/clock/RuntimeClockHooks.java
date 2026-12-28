@@ -50,6 +50,14 @@ final class RuntimeClockHooks {
     private final DiscoveryBootstrap bootstrap = new DiscoveryBootstrap();
     private final java.util.Map<ClassLoader, Integer> discoveryRetries = new WeakHashMap<>();
     private final Handler main = new Handler(Looper.getMainLooper());
+    private final WeakHashMap<View, Boolean> lastDoze = new WeakHashMap<>();
+    private final DeferredRefresh<View> dozeRefresh = new DeferredRefresh<>(main::post,
+            (clock, ignored) -> {
+                if (!clock.isAttachedToWindow()) return;
+                apply(clock);
+                syncMediaDepth(clock);
+                if (mediaRestorePending.contains(clock)) restoreAfterMedia(clock);
+            });
     private final DeferredDiscovery<ClassLoader> discovery;
     private final RuntimeSettingsSubscription settingsSubscription;
 
@@ -381,6 +389,8 @@ final class RuntimeClockHooks {
                                         Object result = chain.proceed();
                                         View view = (View) chain.getThisObject();
                                         try {
+                                            dozeRefresh.cancel(view);
+                                            lastDoze.remove(view);
                                             track(view);
                                             if (binding.early) OneUi80MediaHooks.attached(view);
                                             DateEffects.attach(module, view);
@@ -425,18 +435,18 @@ final class RuntimeClockHooks {
                             .setId("dressroom-advanced.runtime-depth-doze")
                             .intercept(
                                     chain -> {
-                                        Object result = chain.proceed();
+                                        boolean dozingNow = Boolean.TRUE.equals(chain.getArg(0));
                                         View clock = (View) chain.getThisObject();
-                                        DepthEffects.setDozing(
-                                                clock, Boolean.TRUE.equals(chain.getArg(0)));
-                                        MediaClockVisibility.dozing(clock, Boolean.TRUE.equals(chain.getArg(0)));
-                                        clock.post(
-                                                () -> {
-                                                    apply(clock);
-                                                    syncMediaDepth(clock);
-                                                    if (mediaRestorePending.contains(clock))
-                                                        restoreAfterMedia(clock);
-                                                });
+                                        if (dozingNow && clock.isAttachedToWindow())
+                                            UnlockBlur.cancelForDoze();
+                                        Object result = chain.proceed();
+                                        Boolean previous = lastDoze.put(clock, dozingNow);
+                                        if (previous != null && previous == dozingNow) return result;
+                                        DepthEffects.setDozing(clock, dozingNow);
+                                        MediaClockVisibility.dozing(clock, dozingNow);
+                                        // Attachment applies the profile itself. Collapse rapid
+                                        // reversals into one read after Samsung updates its state.
+                                        if (clock.isAttachedToWindow()) dozeRefresh.offer(clock, true);
                                         return result;
                                     }));
             try {
@@ -761,8 +771,10 @@ final class RuntimeClockHooks {
             android.animation.Animator animation =
                     (android.animation.Animator) transition.animation.get(controller);
             if (!dozing && dozeAmount == 0f) {
-                if (animation != null && animation.isStarted()) mediaReturnStarted.add(clock);
-                if (mediaReturnStarted.add(clock)) {
+                android.animation.Animator page = mediaPageReturns.get(clock);
+                if ((animation != null && animation.isStarted()) || (page != null && page.isStarted())) {
+                    mediaReturnStarted.add(clock);
+                } else if (mediaReturnStarted.add(clock)) {
                     transition.reset(clock);
                     animation = (android.animation.Animator) transition.animation.get(controller);
                 }
@@ -1088,14 +1100,15 @@ final class RuntimeClockHooks {
             ShadowEffects.apply(
                     view,
                     settings.getBoolean("enabled"),
-                    settings.getFloat("radius") / scale,
-                    settings.getFloat("dx") / scale,
-                    settings.getFloat("dy") / scale,
-                    settings.getInt("color"));
+                    settings.getFloat("radius"),
+                    settings.getFloat("dx"),
+                    settings.getFloat("dy"),
+                    settings.getInt("color"), scale);
             if (DepthBinding.provider(view)) applyDepth(view, settings);
             effects.add(view);
             ClockBinding.of(view).refreshAppearance(view);
             VariableFonts.refresh(view, settings);
+            DateEffects.deferUpdate(view);
             view.invalidate();
         } catch (Exception e) {
             module.report("Runtime settings apply deferred", e);

@@ -58,7 +58,7 @@ nowbar_stack	provider	class	Lcom/samsung/android/app/facewidget/utils/NowBarCard
 nowbar_media	provider	class	Lcom/samsung/android/app/facewidget/presentation/NowBarMediaCardView;	*	*	
 nowbar_brief	provider	class	Lcom/samsung/android/app/facewidget/presentation/NowBarBriefCardView;	*	*	
 nowbar_base	provider	class	Lcom/samsung/android/app/facewidget/presentation/a;	*	*	
-wallpaper_draw	wallpaper	anchor	*	*	(Landroid/view/SurfaceHolder;)V	drawRenderNodes: durDraw=
+wallpaper_draw	wallpaper	anchor	*	*	(Landroid/view/SurfaceHolder;)V|(Landroid/view/SurfaceHolder;Z)V	drawRenderNodes: durDraw=
 wallpaper_draw_bitmap	wallpaper	anchor	*	*	(Landroid/graphics/Canvas;)V	draw: drawable is null
 unlock_touch	systemui	method	Lcom/android/systemui/keyguard/animator/KeyguardTouchAnimator;	onTouchEvent	(Landroid/view/MotionEvent;)Z	
 unlock_move	systemui	method	Lcom/android/systemui/keyguard/animator/ActionMoveHandler;	handleMotionEvent	(Landroid/view/MotionEvent;)*	

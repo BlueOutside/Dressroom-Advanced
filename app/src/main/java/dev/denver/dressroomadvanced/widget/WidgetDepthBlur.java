@@ -21,6 +21,27 @@ final class WidgetDepthBlur {
             ViewTreeObserver.OnPreDrawListener listener) {}
 
     private static final Map<View, Watch> roots = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final View.OnAttachStateChangeListener attachment =
+            new View.OnAttachStateChangeListener() {
+                @Override public void onViewAttachedToWindow(View view) {
+                    if (roots.containsKey(view)) watch(view, true);
+                }
+
+                @Override public void onViewDetachedFromWindow(View view) {
+                    Watch current = roots.get(view);
+                    if (current == null) return;
+                    unbind(view, current);
+                    // Reattachment can reuse the same window observer.
+                    current.observer.clear();
+                }
+            };
+
+    private static void unbind(View root, Watch watch) {
+        ViewTreeObserver observer = watch.observer.get();
+        // Android merges a detached view's listeners into the window on attach.
+        if (observer == null || !observer.isAlive()) observer = root.getViewTreeObserver();
+        if (observer.isAlive()) observer.removeOnPreDrawListener(watch.listener);
+    }
     private static final Map<View, ViewGeometry> geometry =
             Collections.synchronizedMap(new WeakHashMap<>());
     private static final Map<View, Object> originals =
@@ -43,7 +64,7 @@ final class WidgetDepthBlur {
     private static boolean separateSurfaces;
 
     static void clipWidgets(View root, boolean depth) {
-        if (separateSurfaces) WidgetDepthClip.apply(root, depth);
+        if (separateSurfaces) WidgetDepthClip.apply(root, depth && !DepthEffects.ambientWidgetDraw(root));
         else WidgetContentClip.apply(root, depth);
     }
 
@@ -102,6 +123,7 @@ final class WidgetDepthBlur {
                                     boolean clock = isClockBlurHost(view);
                                     if (early && clock) return chain.proceed();
                                     if (clock && OneUi85FullscreenArt.suppressClockBlur(view, original)) {
+                                        ShadowEffects.submitted(view, null, null);
                                         DepthTransitionBlur.clear(view);
                                         return chain.proceed(new Object[] {null});
                                     }
@@ -128,6 +150,14 @@ final class WidgetDepthBlur {
                                             MediaClockVisibility.blurSubmitted(view);
                                         BlurAppearance.tintSubmitted(view, styled, surface);
                                         NowBarGlass.submitted(view, original);
+                                        if (clock) {
+                                            try {
+                                                ShadowEffects.submitted(view, DepthBlurHooks.submittingClock(),
+                                                        styled == null ? null : copies.path(styled));
+                                            } catch (ReflectiveOperationException | RuntimeException error) {
+                                                DressroomModule.note("Clock blur shadow unavailable", error);
+                                            }
+                                        }
                                         DepthBlurHooks.clockBlurSubmitted(view, styled);
                                         UnlockBlur.submitted(view, styled != null, surface);
                                         return result;
@@ -140,7 +170,7 @@ final class WidgetDepthBlur {
                                     boolean depthClipped = false;
                                     try {
                                         Path subject =
-                                                original == null || (separateSurfaces && !DepthEffects.transitioning(view))
+                                                original == null || !needsBlurPath(view)
                                                         ? null
                                                         : DepthEffects.localSubjectPath(view);
                                         Path cover =
@@ -361,9 +391,10 @@ final class WidgetDepthBlur {
     static void watch(View widgets, boolean enabled) {
         if (!enabled) {
             Watch watch = roots.remove(widgets);
-            ViewTreeObserver oldObserver = watch == null ? null : watch.observer.get();
-            if (oldObserver != null && oldObserver.isAlive())
-                oldObserver.removeOnPreDrawListener(watch.listener);
+            if (watch != null) {
+                widgets.removeOnAttachStateChangeListener(attachment);
+                unbind(widgets, watch);
+            }
             if (separateSurfaces) WidgetDepthClip.apply(widgets, false);
             refreshTree(widgets, true);
             geometry.remove(widgets);
@@ -373,8 +404,8 @@ final class WidgetDepthBlur {
         Watch previous = roots.get(widgets);
         ViewTreeObserver oldObserver = previous == null ? null : previous.observer.get();
         if (oldObserver == observer && observer.isAlive()) return;
-        if (oldObserver != null && oldObserver.isAlive())
-            oldObserver.removeOnPreDrawListener(previous.listener);
+        if (previous != null) unbind(widgets, previous);
+        else widgets.addOnAttachStateChangeListener(attachment);
         geometry.remove(widgets);
         java.lang.ref.WeakReference<View> reference = new java.lang.ref.WeakReference<>(widgets);
         ViewTreeObserver.OnPreDrawListener listener =
@@ -421,6 +452,13 @@ final class WidgetDepthBlur {
         refreshTree(root, false);
     }
 
+    // The seamless AOD background can be composited outside the widget outline.
+    // Mirror static cuts into its blur request and restore the original on wake.
+    private static boolean needsBlurPath(View view) {
+        return !separateSurfaces || DepthEffects.transitioning(view)
+                || DepthEffects.ambientWidgetDraw(view);
+    }
+
     private static void refreshTree(View view, boolean clear) {
         if (isBackground(view)) {
             boolean active =
@@ -447,7 +485,7 @@ final class WidgetDepthBlur {
                     if (!geometryChanged(view) && !outlineChanged) return;
                     boolean transitioning = DepthEffects.transitioning(view);
                     boolean intersects =
-                            ((!separateSurfaces || transitioning)
+                            (needsBlurPath(view)
                                             && DepthEffects.localSubjectPath(view) != null)
                                     || WidgetMediaOcclusion.localPath(view) != null;
                     if (!outlineChanged && !intersects && !clippedBlur.contains(view) && !transitioning)

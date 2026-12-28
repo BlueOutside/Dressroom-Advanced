@@ -9,6 +9,11 @@ import java.util.ArrayDeque;
 public final class DateRefreshProbe {
     public static final class Clock extends View {
         boolean attached, reject;
+        int blurs;
+        public void setClockTextBlur() { blurs++; }
+
+        final ArrayDeque<Runnable> animations = new ArrayDeque<>();
+        @Override public void postOnAnimation(Runnable task) { animations.add(task); }
         final ArrayDeque<Runnable> queue = new ArrayDeque<>();
 
         Clock(Context context) {
@@ -66,7 +71,29 @@ public final class DateRefreshProbe {
         DateEffects.deferUpdate(clock);
         check(clock.queue.size() == 1, "Rejected scheduling left a stale pending flag");
         clock.queue.remove().run();
-        System.out.println("Date refresh lifecycle: " + checks + " checks passed");
-        System.exit(0);
+        android.os.Handler main = new android.os.Handler(Looper.getMainLooper());
+        int[] completed = {0};
+        EditorClockRefresh.request(clock, () -> completed[0]++);
+        for (int i = 0; i < 100; i++) EditorClockRefresh.requestBlur(clock);
+        main.post(() -> {
+            while (!clock.queue.isEmpty()) clock.queue.remove().run();
+            check(clock.animations.size() == 1, "Font changes scheduled duplicate traversals");
+            clock.animations.remove().run();
+            check(clock.blurs == 0, "Blur ran before traversal");
+            main.post(() -> {
+                check(clock.blurs == 1 && completed[0] == 1, "Lost full refresh callback");
+                EditorClockRefresh.requestBlur(clock);
+                main.post(() -> {
+                    clock.animations.remove().run();
+                    EditorClockRefresh.cancel(clock);
+                    main.post(() -> {
+                        check(clock.blurs == 1, "Retired renderer refreshed");
+                        System.out.println("Date refresh lifecycle: " + checks + " checks passed");
+                        System.exit(0);
+                    });
+                });
+            });
+        });
+        Looper.loop();
     }
 }

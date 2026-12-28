@@ -20,7 +20,9 @@ public final class Scan {
     private record Rule(String id, String scope, String kind, String owner,
                         String name, String proto, String evidence, Set<String> hits) {
         boolean method(String cls, String method, String descriptor) {
-            return matches(owner, cls) && matches(name, method) && matches(proto, descriptor);
+            return matches(owner, cls) && matches(name, method)
+                    && (matches(proto, descriptor) || proto.contains("|")
+                            && List.of(proto.split("\\|")).contains(descriptor));
         }
     }
 

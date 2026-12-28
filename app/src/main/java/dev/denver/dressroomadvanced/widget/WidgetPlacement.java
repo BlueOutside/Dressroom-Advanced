@@ -316,7 +316,8 @@ final class WidgetPlacement {
         return occupied;
     }
 
-    private static boolean isWidgetHost(View root) {
+    static boolean isWidgetHost(View root) {
+        if (root instanceof android.appwidget.AppWidgetHostView) return true;
         for (Class<?> type = root.getClass(); type != null; type = type.getSuperclass())
             if (type.getName().equals("com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer"))
                 return true;

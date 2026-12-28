@@ -56,6 +56,19 @@ public final class OneUi80WidgetRuntimeProbe {
         provider.font = null;
         check(OneUi80WidgetRuntime.clockIdentity(provider).getInt("font") == 0,
                 "Unset runtime font failed its default identity");
+        Controller controller = new Controller();
+        check(OneUi80WidgetRuntime.dozing(controller),
+                "Late discovery forgot the native controller was already dozing");
+        controller.dozing = false;
+        check(!OneUi80WidgetRuntime.dozing(controller),
+                "Wake retained a cached AOD state instead of the native value");
+        try {
+            OneUi80WidgetRuntime.dozing(new InvalidController());
+            throw new AssertionError("A mistyped native doze field was accepted");
+        } catch (IllegalStateException expected) {
+            check(expected.getCause() instanceof NoSuchFieldException,
+                    "Invalid doze contract lost its diagnostic");
+        }
         System.out.println("8.0 widget geometry/profile: " + checks + " checks passed");
     }
     public static final class Provider {
@@ -63,6 +76,12 @@ public final class OneUi80WidgetRuntimeProbe {
         public Font font = new Font(803, "/fonts/custom.ttf");
         public int getClockTypeInternal() { return 3; }
         public Font getClockFontData() { return font; }
+    }
+    public static final class Controller {
+        private boolean dozing = true;
+    }
+    public static final class InvalidController {
+        private int dozing = 1;
     }
     public record Font(int value, String path) {
         public int getFontType() { return value; }
