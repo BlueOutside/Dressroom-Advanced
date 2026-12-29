@@ -241,7 +241,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         boolean liveAllowed = featureEnabled
                         && (visibleExpanded || continueClosing)
                         && opacity > 0.01f
-                        && RuntimeExtras.enabled(context, KEY);
+                        && animatedEnabled();
 
         if (!liveAllowed) {
             closingLive = false;
@@ -989,7 +989,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         if (refreshPowerRestriction()) return;
         int sourceMode = currentSourceMode();
         if (!activeWanted) {
-            if (query != null && query.isValid() && RuntimeExtras.enabled(context, KEY)
+            if (query != null && query.isValid() && animatedEnabled()
                     && RuntimeExtras.enabled(context, "fullscreenArt"))
                 requestCover(query, sourceMode);
             return;
@@ -1023,7 +1023,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         resolving = false;
         ambientTrackSwitched = true;
         Bitmap artwork = LiveMediaTracker.artworkFor(query);
-        boolean animated = RuntimeExtras.enabled(context, KEY);
+        boolean animated = animatedEnabled();
         if (artwork != null && (!animated || (artwork.getWidth() >= 600 && artwork.getHeight() >= 600))) {
             ambientFrame = artwork;
             wakeAmbientArt = artwork;
@@ -1182,8 +1182,14 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         return mode + "|" + query.playbackKey() + "|" + allowNet;
     }
 
+    private boolean animatedEnabled() {
+        android.os.Bundle settings = RuntimeExtras.get(context);
+        return settings.getBoolean(KEY) && !settings.getBoolean(MediaArtworkUncap.LOCAL_ONLY);
+    }
+
     private CompletableFuture<AnimatedCoverProvider.AnimatedCoverAsset> requestCover(
             AnimatedCoverProvider.TrackQuery query, int sourceMode) {
+        if (!animatedEnabled()) return CompletableFuture.completedFuture(null);
         AnimatedCoverCache cache = obtainCache(context);
         boolean wifiOnly = RuntimeExtras.get(context).getBoolean(WIFI_ONLY, true);
         boolean allowNet = !wifiOnly || isUnmeteredNetwork(context);
@@ -1193,6 +1199,7 @@ final class LiveCoverController implements LiveCoverPlayer.FrameListener {
         return requests.request(
                 flightKey,
                 () -> {
+                    if (!animatedEnabled()) return null;
                     if (spotifyWanted) {
                         SpotifyCanvasAnimatedCoverProvider.setSessionCookie(
                                 SpotifyCookie.read(context));

@@ -278,6 +278,8 @@
     <!-- Extras: Media & Lyrics -->
     <string name="extras_section_album_artwork">Album artwork</string>
     <string name="extras_fullscreen_album_art">Full-screen album artwork</string>
+    <string name="extras_local_artwork">Use local artwork only</string>
+    <string name="extras_local_artwork_note">Use the best cover available from System UI and the music app. This turns off online cover searches and animated covers.</string>
     <string name="extras_live_animated_art">Live animated artwork</string>
     <string name="extras_live_animated_art_note">Uses per-track Spotify Canvas and Apple Music motion covers when available.</string>
     <string name="extras_artwork_source">Artwork source</string>

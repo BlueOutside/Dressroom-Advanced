@@ -506,7 +506,9 @@ final class WidgetPanel {
         group = extraPages.group(content, 1);
         PanelRows.heading(label(str(R.string.extras_section_album_artwork)));
         extraToggle(b, str(R.string.extras_fullscreen_album_art), "fullscreenArt");
-        if (b.getBoolean("fullscreenArt")) {
+        extraToggle(b, str(R.string.extras_local_artwork), MediaArtworkUncap.LOCAL_ONLY);
+        note(str(R.string.extras_local_artwork_note));
+        if (b.getBoolean("fullscreenArt") && !b.getBoolean(MediaArtworkUncap.LOCAL_ONLY)) {
             extraToggle(b, str(R.string.extras_live_animated_art), LiveCoverController.KEY);
             note(str(R.string.extras_live_animated_art_note));
             if (b.getBoolean(LiveCoverController.KEY)) {

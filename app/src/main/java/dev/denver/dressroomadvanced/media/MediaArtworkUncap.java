@@ -118,6 +118,11 @@ final class MediaArtworkUncap {
                     });
     private static final LatestCoverRequests<Bitmap> requests = new LatestCoverRequests<>(httpPool, 3);
     private static volatile WeakReference<Context> lastLoaderContext = new WeakReference<>(null);
+    static final String LOCAL_ONLY = "localArtworkOnly";
+
+    static boolean online(Context context) {
+        return context != null && !RuntimeExtras.enabled(context, LOCAL_ONLY);
+    }
     private static volatile Method iconGetBitmapMethod;
     private static volatile boolean iconGetBitmapResolved;
 
@@ -176,7 +181,7 @@ final class MediaArtworkUncap {
                                                     heightField,
                                                     false);
                                     if (chain.getArg(0) instanceof Uri uri && isHttpScheme(uri)) {
-                                        return loadHttpArtwork(uri, target);
+                                        return online(lastLoaderContext.get()) ? loadHttpArtwork(uri, target) : null;
                                     }
                                     Integer previous = activeTarget.get();
                                     activeTarget.set(target);
@@ -293,6 +298,12 @@ final class MediaArtworkUncap {
 
             Icon currentIcon = (Icon) artworkIconField.get(self);
             Bitmap currentBmp = extractIconBitmap(currentIcon, ctx);
+            if (!online(ctx)) {
+                Bitmap local = LiveMediaTracker.bestLocalArtwork(metadata);
+                if (local != null && MediaCompactArtwork.larger(currentBmp, local) != currentBmp)
+                    artworkIconField.set(self, Icon.createWithBitmap(local));
+                return;
+            }
             int curW = currentBmp != null ? currentBmp.getWidth() : 0;
             int curH = currentBmp != null ? currentBmp.getHeight() : 0;
             int curMax = Math.max(curW, curH);
@@ -333,12 +344,12 @@ final class MediaArtworkUncap {
                     LiveMediaTracker.packageForToken(ctx, token), firstArtUri, targetPx);
             requestUriUpgrade(uris, 0, targetPx, minDesired, ctx, token, query)
                     .thenCompose(bitmap -> {
-                        if (bitmap != null || !MediaArtworkRefresh.current(ctx, token, query))
+                        if (bitmap != null || !online(ctx) || !MediaArtworkRefresh.current(ctx, token, query))
                             return CompletableFuture.completedFuture(bitmap);
                         return requestCatalogArtwork(artist, song, album, targetPx, minDesired);
                     })
                     .thenAccept(bitmap -> {
-                        if (bitmap != null && !bitmap.isRecycled()) MediaArtworkRefresh.track(ctx, query);
+                        if (bitmap != null && !bitmap.isRecycled() && online(ctx)) MediaArtworkRefresh.track(ctx, query);
                     });
         } catch (IllegalAccessException | RuntimeException error) {
             DressroomModule.note("MediaDataLoaderResult artwork upgrade", error);
@@ -348,7 +359,7 @@ final class MediaArtworkUncap {
     private static CompletableFuture<Bitmap> requestUriUpgrade(
             List<String> uris, int index, int target, int minSide,
             Context context, MediaSession.Token token, AnimatedCoverProvider.TrackQuery query) {
-        if (index >= uris.size()) return CompletableFuture.completedFuture(null);
+        if (index >= uris.size() || !online(context)) return CompletableFuture.completedFuture(null);
         return requestHttpArtwork(uris.get(index), target).exceptionally(error -> null)
                 .thenCompose(bitmap -> {
                     if (bitmap != null && !bitmap.isRecycled()
@@ -456,7 +467,7 @@ final class MediaArtworkUncap {
         if (cached != null) return cached;
         Context context = lastLoaderContext.get();
         requestHttpArtwork(key, targetPx).thenAccept(bitmap -> {
-            if (bitmap != null && !bitmap.isRecycled()) MediaArtworkRefresh.uri(context, key);
+            if (bitmap != null && !bitmap.isRecycled() && online(context)) MediaArtworkRefresh.uri(context, key);
         });
         return null;
     }
@@ -465,6 +476,7 @@ final class MediaArtworkUncap {
         Bitmap cached = getCachedHttpBitmap(key);
         if (cached != null) return CompletableFuture.completedFuture(cached);
         return requests.request(key, () -> {
+            if (!online(lastLoaderContext.get())) return null;
             Bitmap bitmap = downloadAndDecodeWithUpgrade(key, targetPx);
             if (bitmap != null && !bitmap.isRecycled()) httpCache.put(key, bitmap);
             return bitmap;
@@ -492,6 +504,7 @@ final class MediaArtworkUncap {
             return CompletableFuture.completedFuture(null);
         }
         return requests.request(searchKey, () -> {
+            if (!online(lastLoaderContext.get())) return null;
             Bitmap bitmap = fetchCatalogArtwork(artist, song, album, targetPx, minSideExclusive);
             if (bitmap != null && !bitmap.isRecycled()) httpCache.put(searchKey, bitmap);
             else negativeLookupCache.add(searchKey);

@@ -530,6 +530,7 @@ final class DiyNowBarPublisher {
             }
             needsPeriodicTick = wantsTick;
             hasStatsCard = statsPresent;
+            boolean notificationActivated = notiPresent && !hasNotificationCard;
             hasNotificationCard = notiPresent;
             final boolean checkNotificationPrivacy = notiPresent;
             final long privacyGeneration = checkNotificationPrivacy
@@ -537,6 +538,8 @@ final class DiyNowBarPublisher {
             if (notiPresent && !notiListenerBound) {
                 notiListenerBound = true;
                 DiyNowBarNotifications.addListener(() -> scheduleSync(false, false));
+            } else if (notificationActivated) {
+                DiyNowBarNotifications.syncFromSystem();
             }
             MAIN.removeCallbacks(liveTick);
             if (wantsTick) MAIN.postDelayed(liveTick, LIVE_TICK_MS);
@@ -880,10 +883,15 @@ final class DiyNowBarPublisher {
 
         // Expanded RemoteViews
         if (card.expandable && res != null && res.layoutExpand != 0) {
-            RemoteViews expandRv =
-                    buildExpandedRemoteViews(
-                            ctx, res, card, stats, notiItems, notiMasked, now, rootEnabled);
-            Reflect.call(item, "setOngoingExpandView", expandRv);
+            try {
+                RemoteViews expandRv = buildExpandedRemoteViews(
+                        ctx, res, card, stats, notiItems, notiMasked, now, rootEnabled);
+                Reflect.call(item, "setOngoingExpandView", expandRv);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+                if (card.type != DiyNowBarCard.TYPE_NOTIFICATIONS) throw failure;
+                // An unsupported expanded layout must not drop the pill or its siblings.
+                DressroomModule.note("Notification expansion unavailable, using compact card", null);
+            }
         }
 
         Reflect.call(item, "setExtraData", extra);

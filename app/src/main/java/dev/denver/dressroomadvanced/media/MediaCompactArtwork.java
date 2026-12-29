@@ -73,13 +73,16 @@ final class MediaCompactArtwork {
         if (image == null) { clear(card); return null; }
         var query = query(card, item);
         if (query == null) { clear(card); return null; }
-        String identity = query.playbackKey() + "|" + query.mediaId();
+        boolean online = MediaArtworkUncap.online(card.getContext());
+        String identity = query.playbackKey() + "|" + query.mediaId() + "|" + online;
         if (state == null || state.image.get() != image || !identity.equals(state.identity)) {
             clear(card); state = new State(image, identity); states.put(card, state);
         }
         if (image.getDrawable() != state.submitted) state.original = image.getDrawable();
         Bitmap nativeBitmap = state.original instanceof BitmapDrawable drawable ? drawable.getBitmap() : null;
-        Bitmap best = larger(state.artwork, larger(nativeBitmap, larger(expanded, larger(MediaArtworkUncap.cachedArtwork(query), LiveMediaTracker.artworkFor(query)))));
+        Bitmap cached = online ? MediaArtworkUncap.cachedArtwork(query) : null;
+        Bitmap best = larger(state.artwork, larger(nativeBitmap,
+                larger(expanded, larger(cached, LiveMediaTracker.artworkFor(query)))));
         state.artwork = best;
         apply(state, valid(state.frame) ? state.frame : best);
         return state;
@@ -92,6 +95,7 @@ final class MediaCompactArtwork {
 
     static Ticket beginFrame(View card, Bitmap expanded, Bitmap fallback) {
         try {
+            if (!MediaArtworkUncap.online(card.getContext())) return null;
             State state = bind(card, Reflect.call(card, "getItem"), expanded);
             if (state == null) return null;
             // The blur sampler reuses its buffers. The compact pill must own an immutable copy.
@@ -112,7 +116,8 @@ final class MediaCompactArtwork {
         try {
             // Metadata can change before Samsung rebinds its image.
             var current = query(card, Reflect.call(card, "getItem"));
-            if (current == null || !(current.playbackKey() + "|" + current.mediaId()).equals(state.identity)) {
+            if (current == null || !MediaArtworkUncap.online(card.getContext())
+                    || !(current.playbackKey() + "|" + current.mediaId() + "|true").equals(state.identity)) {
                 decoded.recycle(); return;
             }
         } catch (ReflectiveOperationException | RuntimeException error) { decoded.recycle(); return; }

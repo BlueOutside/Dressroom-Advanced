@@ -403,7 +403,6 @@ final class DiyNowBarNotifications {
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (installed || module == null || loader == null) return;
-        installed = true;
         try (HookTransaction hooks = new HookTransaction()) {
             Class<?> listenerCls =
                     Class.forName("com.android.systemui.statusbar.NotificationListener", false, loader);
@@ -534,6 +533,7 @@ final class DiyNowBarNotifications {
             installKeyguardVisibilityHook(module, loader, hooks);
             installSensitivityHook(module, loader, hooks);
             hooks.commit();
+            installed = true;
             android.util.Log.i(DressroomModule.TAG, "Live Now Bar Notification Hub hooks installed");
         } catch (Throwable error) {
             module.report("Optional live notification hub hooks unavailable", error);
@@ -972,7 +972,12 @@ final class DiyNowBarNotifications {
         if (listenerRef.get() != nls) {
             listenerRef = new WeakReference<>(nls);
             seeded = false;
-            updateRanking(nls.getCurrentRanking());
+            try {
+                updateRanking(nls.getCurrentRanking());
+            } catch (RuntimeException | LinkageError unavailable) {
+                // SystemUI can deliver the first ranking map after connecting.
+                DressroomModule.note("Initial notification ranking unavailable", null);
+            }
         }
         if (!seeded) seedFromListenerAsync(nls);
     }
@@ -997,7 +1002,26 @@ final class DiyNowBarNotifications {
     }
 
     private static void seedFromListenerAsync(NotificationListenerService nls) {
-        if (nls == null || seeded && SystemClock.uptimeMillis() - lastSeedAt < 1000L
+        seedFromListenerAsync(nls, 0);
+    }
+
+    private static void retrySnapshot(NotificationListenerService nls, int attempt) {
+        seedPending.set(false);
+        if (listenerRef.get() != nls) {
+            syncFromSystem();
+        } else if (attempt < 3) {
+            long failedAt = lastSeedAt;
+            MAIN.postDelayed(() -> {
+                if (listenerRef.get() == nls && lastSeedAt == failedAt)
+                    seedFromListenerAsync(nls, attempt + 1);
+            }, 300L << attempt);
+        } else {
+            DressroomModule.note("Notification snapshot unavailable after retries", null);
+        }
+    }
+
+    private static void seedFromListenerAsync(NotificationListenerService nls, int attempt) {
+        if (nls == null || attempt == 0 && seeded && SystemClock.uptimeMillis() - lastSeedAt < 1000L
                 || !seedPending.compareAndSet(false, true)) return;
         lastSeedAt = SystemClock.uptimeMillis();
         Context hostCtx = resolveHostContext(nls);
@@ -1007,7 +1031,7 @@ final class DiyNowBarNotifications {
                 StatusBarNotification[] list = nls.getActiveNotifications();
                 if (list == null) {
                     collection.endRead(read);
-                    seedPending.set(false);
+                    retrySnapshot(nls, attempt);
                     return; // A failed read is not an empty collection.
                 }
                 Context buildCtx = hostCtx != null ? hostCtx : resolveHostContext(nls);
@@ -1028,7 +1052,7 @@ final class DiyNowBarNotifications {
                 });
             } catch (RuntimeException | LinkageError ignored) {
                 collection.endRead(read);
-                seedPending.set(false);
+                retrySnapshot(nls, attempt);
             }
         });
     }

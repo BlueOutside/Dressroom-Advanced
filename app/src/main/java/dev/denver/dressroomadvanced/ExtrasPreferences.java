@@ -13,6 +13,7 @@ public final class ExtrasPreferences {
     public static final int DEFAULT_LYRICS_FONT_WEIGHT = 700;
 
     static final String[] FLAGS = {
+        MediaArtworkUncap.LOCAL_ONLY,
         "keepCharging", "fullscreenArt", LiveCoverController.KEY, "keepStretch", "textCard",
         "swipeBlur", AodWidgetAppearance.KEY, WallpaperAod.CLOCK_BLUR, StretchSuggestions.KEY,
         WidgetBackgroundOptions.CAMERA, WidgetBackgroundOptions.PICTURE_FRAME,

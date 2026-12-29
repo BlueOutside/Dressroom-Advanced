@@ -132,12 +132,16 @@ public final class LiveMediaTracker {
         if (controller == null) return null;
         MediaMetadata metadata = controller.getMetadata();
         if (!sameIdentity(track, queryFromMetadata(controller, metadata))) return null;
+        return bestLocalArtwork(metadata);
+    }
+
+    static Bitmap bestLocalArtwork(MediaMetadata metadata) {
+        if (metadata == null) return null;
         Bitmap best = null;
         for (String key : new String[] {MediaMetadata.METADATA_KEY_ART,
                 MediaMetadata.METADATA_KEY_ALBUM_ART, MediaMetadata.METADATA_KEY_DISPLAY_ICON}) {
             Bitmap candidate = metadata.getBitmap(key);
-            if (candidate != null && !candidate.isRecycled()
-                    && (best == null || candidate.getWidth() > best.getWidth())) best = candidate;
+            best = MediaCompactArtwork.larger(best, candidate);
         }
         return best;
     }

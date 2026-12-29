@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.media.MediaMetadata;
 import android.graphics.drawable.BitmapDrawable;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -41,6 +42,12 @@ public final class MediaCompactArtworkProbe {
         image.setId(123); card.addView(image, new FrameLayout.LayoutParams(80, 80));
         Bitmap low = bitmap(8, Color.BLUE), high = bitmap(64, Color.RED), live = bitmap(32, Color.GREEN);
         try {
+            MediaMetadata metadata = new MediaMetadata.Builder()
+                    .putBitmap(MediaMetadata.METADATA_KEY_ART, low)
+                    .putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, high)
+                    .putBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON, live).build();
+            check(LiveMediaTracker.bestLocalArtwork(metadata) == high, "Local album artwork was downgraded");
+            check(LiveMediaTracker.bestLocalArtwork(null) == null, "Missing local metadata supplied art");
             var first = query("First", "id1"); latest.set(null, first);
             image.setImageBitmap(low); MediaCompactArtwork.retainStatic(card, high);
             check(shown(image) == high, "High resolution artwork did not reach compact native image");

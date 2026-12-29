@@ -24,7 +24,7 @@ final class EditorAdvancedFallback {
                 styleId = id(activity, "style_effect_bottom");
         Button advanced = new Button(activity); advanced.setTag(TAG);
         advanced.setText(ModuleStrings.getOrFallback(activity, R.string.common_advanced, "Advanced"));
-        advanced.setAllCaps(false); advanced.setVisibility(View.GONE);
+        advanced.setAllCaps(false); advanced.setVisibility(View.INVISIBLE);
         RelativeLayout.LayoutParams placement = new RelativeLayout.LayoutParams(-2, -2);
         placement.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
         placement.addRule(RelativeLayout.CENTER_HORIZONTAL);
@@ -90,13 +90,18 @@ final class EditorAdvancedFallback {
         private final Runnable open;
         private Surface surface;
         private ViewTreeObserver observer;
+        private boolean pending;
+        private final Runnable reveal = this::revealIfStable;
         private final ViewTreeObserver.OnGlobalLayoutListener layout = this::refresh;
         private final ViewTreeObserver.OnPreDrawListener draw = () -> { update(); return true; };
         private final ViewTreeObserver.OnWindowFocusChangeListener focus = focused -> update();
 
         Controller(RelativeLayout root, Button button, Supplier<Surface> resolve, Runnable open) {
             this.root = root; this.button = button; this.resolve = resolve; this.open = open;
-            button.setOnClickListener(view -> { if (eligible()) open.run(); });
+            button.setVisibility(View.INVISIBLE);
+            button.setOnClickListener(view -> {
+                if (button.getVisibility() == View.VISIBLE && eligible()) open.run();
+            });
             root.addOnAttachStateChangeListener(this);
             if (root.isAttachedToWindow()) onViewAttachedToWindow(root);
         }
@@ -106,9 +111,11 @@ final class EditorAdvancedFallback {
             observer.addOnWindowFocusChangeListener(focus); refresh();
         }
         public void onViewDetachedFromWindow(View view) {
-            unwatch(); surface = null; button.setVisibility(View.GONE);
+            unwatch(); surface = null; button.setVisibility(View.INVISIBLE);
         }
         private void unwatch() {
+            root.removeCallbacks(reveal);
+            pending = false;
             if (observer != null && observer.isAlive()) {
                 observer.removeOnGlobalLayoutListener(layout); observer.removeOnPreDrawListener(draw);
                 observer.removeOnWindowFocusChangeListener(focus);
@@ -120,17 +127,30 @@ final class EditorAdvancedFallback {
             WindowInsets insets = root.getRootWindowInsets();
             return surface != null && surface.eligible(insets != null && insets.isVisible(WindowInsets.Type.ime()));
         }
+        void revealIfStable() {
+            if (!pending) return;
+            pending = false;
+            root.removeCallbacks(reveal);
+            if (!root.isAttachedToWindow()) return;
+            surface = resolve.get();
+            if (eligible()) button.setVisibility(View.VISIBLE);
+        }
         private void update() {
-            boolean show = eligible();
-            int visibility = show ? View.VISIBLE : View.GONE;
-            if (button.getVisibility() != visibility) button.setVisibility(visibility);
-            if (!show) return;
+            // Keep the child measured. GONE changes RelativeLayout's layout and can
+            // make the native toolbar and the fallback continually replace each other.
+            if (!eligible()) {
+                if (pending) root.removeCallbacks(reveal);
+                pending = false;
+                if (button.getVisibility() != View.INVISIBLE) button.setVisibility(View.INVISIBLE);
+                return;
+            }
+            if (!pending && button.getVisibility() != View.VISIBLE)
+                pending = root.postDelayed(reveal, 150);
             WindowInsets insets = root.getRootWindowInsets();
             int bottom = Math.round(8 * root.getResources().getDisplayMetrics().density);
             if (insets != null) bottom += Math.max(insets.getInsetsIgnoringVisibility(WindowInsets.Type.navigationBars()).bottom,
                     insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom);
-            RelativeLayout.LayoutParams placement = (RelativeLayout.LayoutParams) button.getLayoutParams();
-            if (placement.bottomMargin != bottom) { placement.bottomMargin = bottom; button.setLayoutParams(placement); }
+            if (button.getTranslationY() != -bottom) button.setTranslationY(-bottom);
         }
     }
 
