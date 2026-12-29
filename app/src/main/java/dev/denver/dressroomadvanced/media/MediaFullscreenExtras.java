@@ -612,6 +612,26 @@ public final class MediaFullscreenExtras {
         boolean showing, ambientCollapsed;
         boolean expandedStateKnown, nativeExpanded, restoreExpandedAfterSleep;
         WeakReference<View> expandedCard = new WeakReference<>(null);
+        WeakReference<View> wallpaperHost = new WeakReference<>(null);
+
+        private void holdWallpaperBlur(ViewGroup parent) {
+            View host = wallpaperHost.get();
+            if (host == null || !host.isAttachedToWindow() || host.getRootView() != parent) {
+                View found = find(parent, "keyguard_status_view");
+                if (found != host) {
+                    MediaWallpaperBlur.release(host, 0f);
+                    host = found;
+                    wallpaperHost = new WeakReference<>(host);
+                }
+            }
+            if (host != null) MediaWallpaperBlur.hold(host);
+        }
+
+        private void releaseWallpaperBlur(float alpha) {
+            View host = wallpaperHost.get();
+            wallpaperHost.clear();
+            MediaWallpaperBlur.release(host, alpha);
+        }
         float coverProgress;
         final MediaWakeDiagnostics wakeTrace;
 
@@ -752,6 +772,7 @@ public final class MediaFullscreenExtras {
             // setting alone cannot distinguish them from an ordinary screen-off gap.
             if (state.physicalDoze()
                     || state.displayState() == 0 && state.aodEnabledOr(true)) return false;
+            holdWallpaperBlur(parent);
             if (state.sleepRequested() || state.displayOff()) return true;
             View card = wakeCard(parent);
             if (card == null || !card.getGlobalVisibleRect(current.expandedControlsBounds)
@@ -868,6 +889,7 @@ public final class MediaFullscreenExtras {
             topBandOpacity = 0f;
             preAmbientNative = wakeHoldBitmap = wakeHoldStale = null;
             wakeHoldUntilMs = 0L;
+            releaseWallpaperBlur(RuntimeExtras.enabled(getContext(), "fullscreenArt") ? 0f : 1f);
             restore();
             showing = regularPublished = false;
             coverProgress = 0f;
@@ -958,6 +980,7 @@ public final class MediaFullscreenExtras {
                     hiddenDirty = true;
                 } else {
                     wakeTrace.decision("ambient-suppressed", 0);
+                    releaseWallpaperBlur(0f);
                     setRuntimeHooksActive(false);
                     updateRegularWidgets(parent);
                     return;
@@ -974,6 +997,7 @@ public final class MediaFullscreenExtras {
                     && liveCover.retainOnWallpaperAod(
                             showing && current != null && !current.closing ? current.bitmap() : null)) {
                 setRuntimeHooksActive(true);
+                holdWallpaperBlur(parent);
                 if (!wasAmbient) {
                     preAmbientNative =
                             showing && current != null && !current.closing
@@ -1103,11 +1127,13 @@ public final class MediaFullscreenExtras {
                     setVisibility(INVISIBLE);
                     returnLayer.setVisibility(INVISIBLE);
                 }
+                releaseWallpaperBlur(fullscreenEnabled ? 0f : 1f);
                 setRuntimeHooksActive(false);
                 updateRegularWidgets(parent);
                 return;
             }
             setRuntimeHooksActive(true);
+            holdWallpaperBlur(parent);
             regularPublished = false;
             View target = best.target.get();
             View page = target;
@@ -1262,6 +1288,10 @@ public final class MediaFullscreenExtras {
             if (forceApplyHidden || contentChanged || geometryChanged) {
                 for (MediaViewSuppression saved : hidden.values()) saved.apply();
                 hiddenDirty = false;
+            } else {
+                for (MediaViewSuppression saved : hidden.values()) {
+                    if (saved.drifted()) saved.apply();
+                }
             }
             if (contentChanged) {
                 MediaClockContrast.prefetch(image);
@@ -1652,8 +1682,17 @@ public final class MediaFullscreenExtras {
             boolean liveBlur =
                     n.equals("lock_clock_blur")
                             || ClockInlineSeconds.BLUR_TAG.equals(view.getTag());
+            boolean statusHost = n.equals("keyguard_status_view");
+            if (statusHost && MediaWallpaperBlur.handles(view)) {
+                View previous = wallpaperHost.get();
+                if (previous != view) {
+                    MediaWallpaperBlur.release(previous, 0f);
+                    wallpaperHost = new WeakReference<>(view);
+                }
+                MediaWallpaperBlur.hold(view);
+            }
             boolean bg =
-                    n.equals("keyguard_status_view")
+                    (statusHost && !MediaWallpaperBlur.handles(view))
                             || n.equals("expand_content_rootview")
                             || n.equals("nowbar_expandview_background")
                             || n.equals("nowbar_cardview_bgview_for_media_setting");
@@ -2008,6 +2047,11 @@ public final class MediaFullscreenExtras {
             throws ReflectiveOperationException {
         module = owner;
         MediaAuxiliaryPage.install(owner, loader);
+        try {
+            MediaWallpaperBlur.install(owner, loader);
+        } catch (ReflectiveOperationException | LinkageError error) {
+            owner.report("Optional artwork wallpaper blur override unavailable", error);
+        }
         OneUi9MediaBinding.HolderContract contract = OneUi9MediaBinding.holderContract(loader);
         installNativeDoze(owner, contract);
         installNativeMediaState(owner, loader);

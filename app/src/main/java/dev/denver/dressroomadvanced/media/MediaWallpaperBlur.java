@@ -66,10 +66,15 @@ final class MediaWallpaperBlur {
         hosts.add(host);
     }
 
+    static boolean handles(View view) {
+        return view != null && setter != null && hosts.contains(view.getClass());
+    }
+
     static void hold(View view) {
-        if (view == null || setter == null || !hosts.contains(view.getClass())) return;
+        if (!handles(view)) return;
         Hold state = states.computeIfAbsent(view, ignored -> new Hold());
-        if (state.hold() && state.nativeInfo != null) write(view, null);
+        if (state.hold() && (state.nativeInfo != null || BlurAppearance.hasWindowDrawable(view)))
+            write(view, null);
     }
 
     static void release(View view, float alpha) {

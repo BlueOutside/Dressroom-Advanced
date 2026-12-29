@@ -45,6 +45,16 @@ final class MediaViewSuppression {
             foreground.setAlpha(0);
     }
 
+    boolean drifted() {
+        if (hidePixels && view instanceof ImageView image && image.getImageAlpha() != 0)
+            return true;
+        if (clearBackground
+                && view.getBackground() != null
+                && !(view.getBackground() instanceof EmptyBackground))
+            return true;
+        return hidePixels && foreground != null && foreground.getAlpha() != 0;
+    }
+
     void restore() {
         if (muteBlurHost) MediaBlurHost.release(view);
         if (hidePixels && view instanceof ImageView image) image.setImageAlpha(imageAlpha);
