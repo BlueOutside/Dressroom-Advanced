@@ -600,7 +600,25 @@ public final class Matrix {
         }
         one(sharedFacades.size(),"SharedAppWidgetFacade");
         String sharedFacadeOwner=sharedFacades.iterator().next();
-        one(methods(sharedFacadeOwner,"getWidgetList","Ljava/util/List;",List.of(),false).size(),"sharedFacade getWidgetList");
+        var catalog=methods(sharedFacadeOwner,"getWidgetList","Ljava/util/List;",List.of(),false);
+        one(catalog.size(),"sharedFacade getWidgetList");
+        if(abi==ClockAbi.NATIVE_HEIGHTS) {
+            Set<FieldReference> reads=new LinkedHashSet<>();
+            for(var ins:catalog.get(0).getImplementation().getInstructions())
+                if(ins instanceof ReferenceInstruction ref && ref.getReference() instanceof FieldReference field
+                        && ins.getOpcode().name().startsWith("IGET")) reads.add(field);
+            int paths=0;
+            for(var field:type(sharedFacadeOwner).getInstanceFields())
+                if(field.getType().equals("Landroid/content/Context;")) paths++;
+            if(paths==0) for(var field:reads) {
+                if(!sharedFacadeOwner.equals(field.getDefiningClass())
+                        || reads.stream().noneMatch(r->r.getDefiningClass().equals(field.getType())))continue;
+                for(var nested:type(field.getType()).getInstanceFields())
+                    if(nested.getType().equals("Landroid/content/Context;"))paths++;
+            }
+            one(paths,"8.0 widget catalog context");
+            details.add("8.0 internal tile context verified");
+        }
         one(methods(sharedFacadeOwner,"enable","I",List.of("Lcom/samsung/android/clockpack/plugins/tile/ITileContent;"),false).size(),"sharedFacade enable(ITileContent)");
         one(methods(sharedFacadeOwner,"enable","I",List.of("Ljava/lang/String;"),false).size(),"sharedFacade enable(String)");
         one(methods(sharedFacadeOwner,"disable","V",List.of("I"),false).size(),"sharedFacade disable");

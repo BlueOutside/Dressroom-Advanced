@@ -150,6 +150,9 @@ final class InternalAodWidgets {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<ClassLoader> editorCatalogs =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private record CatalogContext(Field repository, Field context) {}
+    private static final Map<Class<?>, CatalogContext> catalogContexts =
+            new java.util.concurrent.ConcurrentHashMap<>();
 
     static boolean catalogAvailable(ClassLoader provider) {
         return provider != null && editorCatalogs.contains(provider);
@@ -1814,6 +1817,7 @@ final class InternalAodWidgets {
         try {
             Class<?> tileIface = Class.forName(I_TILE_CONTENT, false, loader);
             Method getWidgetList = NativeContract.method(sharedFacade, "getWidgetList", List.class);
+            bindCatalogContext(sharedFacade, getWidgetList);
             Method getTileComp = NativeContract.method(tileIface, "getComponentName", String.class);
             Set<String> registered = editor
                     ? registeredTiles(DexSignatures.findInClass(
@@ -2034,8 +2038,47 @@ final class InternalAodWidgets {
         return null;
     }
 
+    // On 8.0 the facade delegates getWidgetList to a repository holding the Context.
+    // Bind once, and only follow a unique repository read by that exact method.
+    private static void bindCatalogContext(Class<?> facade, Method list) {
+        try {
+            for (Field field : facade.getDeclaredFields())
+                if (!Modifier.isStatic(field.getModifiers()) && field.getType() == Context.class)
+                    return;
+            var reads = DexSignatures.body(list).reads();
+            String owner = DexSignatures.descriptor(facade);
+            Set<CatalogContext> paths = new LinkedHashSet<>();
+            for (var read : reads) {
+                var member = read.field();
+                if (!owner.equals(member.owner())
+                        || reads.stream().noneMatch(r -> r.field().owner().equals(member.type())))
+                    continue;
+                Field repository = member.field(facade.getClassLoader());
+                for (Field field : repository.getType().getDeclaredFields()) {
+                    if (Modifier.isStatic(field.getModifiers()) || field.getType() != Context.class)
+                        continue;
+                    field.setAccessible(true);
+                    paths.add(new CatalogContext(repository, field));
+                }
+            }
+            if (paths.size() == 1) catalogContexts.put(facade, paths.iterator().next());
+        } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError unavailable) {
+            DressroomModule.note("Optional widget catalog context unavailable", unavailable);
+        }
+    }
+
     static Context extractAodContext(Object owner) {
         if (owner == null) return null;
+        CatalogContext path = catalogContexts.get(owner.getClass());
+        if (path != null) {
+            try {
+                Object repository = path.repository().get(owner);
+                if (repository != null && path.context().get(repository) instanceof Context ctx)
+                    return ctx;
+            } catch (IllegalAccessException | RuntimeException ignored) {
+                // Continue with direct and supplier-backed providers.
+            }
+        }
         for (Class<?> cursor = owner.getClass();
                 cursor != null && cursor != Object.class;
                 cursor = cursor.getSuperclass()) {
