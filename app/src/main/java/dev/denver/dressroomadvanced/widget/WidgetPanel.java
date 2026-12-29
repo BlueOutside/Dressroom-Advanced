@@ -476,6 +476,7 @@ final class WidgetPanel {
         note(str(R.string.extras_diy_nowbar_note));
 
         PanelRows.heading(label(str(R.string.extras_section_nowbar_stack)));
+        extraToggle(b, str(R.string.extras_auto_expand_nowbar_media), NowBarAutoExpand.KEY);
         toggle(
                 str(R.string.extras_keep_charging_card),
                 b.getBoolean("keepCharging"),

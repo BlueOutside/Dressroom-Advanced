@@ -3,7 +3,9 @@ package dev.denver.dressroomadvanced;
 import android.net.Uri;
 import android.view.View;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 
 final class OneUi9WidgetEditor {
@@ -83,6 +85,46 @@ final class OneUi9WidgetEditor {
     static View root(Object owner) throws IllegalAccessException { return (View) previews.get(owner.getClass()).root.get(owner); }
     static View inner(Object owner) throws IllegalAccessException { return (View) previews.get(owner.getClass()).inner.get(owner); }
     static Object data(Object owner) throws IllegalAccessException { return previews.get(owner.getClass()).data.get(owner); }
+
+    /** Reuses the pair Samsung supplies to its own widget panel, already in window pixels. */
+    static int[] nativePanelHeightLimits(Object preview) throws ReflectiveOperationException {
+        Object widgetData = data(preview);
+        Field sizeUseCaseField = null;
+        Method sizeMethod = null;
+        for (Field field : preview.getClass().getDeclaredFields()) {
+            if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
+            for (Method method : field.getType().getDeclaredMethods()) {
+                Class<?>[] parameters = method.getParameterTypes();
+                if (!Modifier.isStatic(method.getModifiers())
+                        && method.getReturnType().getName().equals("kotlin.Pair")
+                        && parameters.length == 1
+                        && parameters[0].isInstance(widgetData)) {
+                    if (sizeMethod != null) {
+                        throw new NoSuchMethodException("Ambiguous native widget panel size use case");
+                    }
+                    sizeUseCaseField = field;
+                    sizeMethod = method;
+                }
+            }
+        }
+        if (sizeUseCaseField == null || sizeMethod == null) {
+            throw new NoSuchMethodException("Native widget panel size use case unavailable");
+        }
+        sizeUseCaseField.setAccessible(true);
+        sizeMethod.setAccessible(true);
+        Object sizeUseCase = sizeUseCaseField.get(preview);
+        if (sizeUseCase == null) throw new IllegalStateException("Native panel size use case is null");
+        Object sizePair = sizeMethod.invoke(sizeUseCase, widgetData);
+        Object initial = Reflect.call(sizePair, "getFirst");
+        Object maximum = Reflect.call(sizePair, "getSecond");
+        if (!(initial instanceof Number initialHeight)
+                || !(maximum instanceof Number maximumHeight)
+                || initialHeight.intValue() <= 0
+                || maximumHeight.intValue() < initialHeight.intValue()) {
+            throw new IllegalStateException("Native widget panel returned invalid height limits");
+        }
+        return new int[] {initialHeight.intValue(), maximumHeight.intValue()};
+    }
 
 
     private static Class<?> entity(ClassLoader loader, String suffix)
