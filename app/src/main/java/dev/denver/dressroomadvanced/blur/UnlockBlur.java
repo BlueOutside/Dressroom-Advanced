@@ -45,6 +45,8 @@ final class UnlockBlur {
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final Set<Class<?>> hookedListeners =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
+    private static final Set<Class<?>> hookedProgressListeners =
+            Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ThreadLocal<Boolean> writing = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> dragEvent = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> dragNotified = new ThreadLocal<>();
@@ -70,6 +72,16 @@ final class UnlockBlur {
 
     private UnlockBlur() {}
 
+    static Method resolveUpdateAlpha(Class<?> wrapper) {
+        try {
+            return wrapper.getDeclaredMethod("updateAlpha", float.class);
+        } catch (NoSuchMethodException inlined) {
+            // One UI 9.5 R8 inlines updateAlpha(float) into callers that dispatch directly to
+            // PluginKeyguardStatusViewAlphaChangeListener.onKeyguardStatusViewAlphaChanged(float).
+            return null;
+        }
+    }
+
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (installed || android.os.Build.VERSION.SDK_INT < 37) return;
         try (HookTransaction hooks = new HookTransaction()) {
@@ -83,6 +95,7 @@ final class UnlockBlur {
                             "com.android.systemui.plugins.keyguardstatusview.PluginKeyguardStatusViewAlphaChangeListener",
                             false,
                             loader);
+            Method update = resolveUpdateAlpha(wrapper);
             Method register = wrapper.getDeclaredMethod("registerListener", callback);
             hooks.add(
                     module.hook(register)
@@ -90,33 +103,38 @@ final class UnlockBlur {
                                     .intercept(
                                             chain -> {
                                                 Object listener = chain.getArg(0);
-                                                if (listener != null
-                                                        && listener.getClass()
-                                                                .getName()
-                                                                .startsWith(CLOCK_LISTENER))
-                                                    hookClock(module, listener);
+                                                if (listener != null) {
+                                                    if (update == null) {
+                                                        hookProgressListener(module, listener);
+                                                    } else if (listener.getClass()
+                                                            .getName()
+                                                            .startsWith(CLOCK_LISTENER)) {
+                                                        hookClock(module, listener);
+                                                    }
+                                                }
                                                 return chain.proceed();
                                             })
                             ::unhook);
-            Method update = wrapper.getDeclaredMethod("updateAlpha", float.class);
-            hooks.add(
-                    module.hook(update)
-                                    .setId("dressroom-advanced.unlock-blur-progress")
-                                    .intercept(
-                                            chain -> {
-                                                if (Boolean.TRUE.equals(dragEvent.get())
-                                                        && enabled()) {
-                                                    tracking = true;
-                                                    dragNotified.set(true);
-                                                }
-                                                update(((Number) chain.getArg(0)).floatValue());
-                                                Object result = chain.proceed();
-                                                // The widget and Now Bar listeners set their
-                                                // own alpha during dispatch.
-                                                if (active) applyOpacity();
-                                                return result;
-                                            })
-                            ::unhook);
+            if (update != null) {
+                hooks.add(
+                        module.hook(update)
+                                        .setId("dressroom-advanced.unlock-blur-progress")
+                                        .intercept(
+                                                chain -> {
+                                                    if (Boolean.TRUE.equals(dragEvent.get())
+                                                            && enabled()) {
+                                                        tracking = true;
+                                                        dragNotified.set(true);
+                                                    }
+                                                    update(((Number) chain.getArg(0)).floatValue());
+                                                    Object result = chain.proceed();
+                                                    // The widget and Now Bar listeners set their
+                                                    // own alpha during dispatch.
+                                                    if (active) applyOpacity();
+                                                    return result;
+                                                })
+                                ::unhook);
+            }
             Class<?> move =
                     Class.forName(
                             "com.android.systemui.keyguard.animator.ActionMoveHandler",
@@ -192,8 +210,10 @@ final class UnlockBlur {
                                                 return result;
                                             })
                             ::unhook);
-            for (Method method : new Method[] {register, update, gesture, touch})
-                module.deoptimize(method);
+            module.deoptimize(register);
+            if (update != null) module.deoptimize(update);
+            module.deoptimize(gesture);
+            module.deoptimize(touch);
             hooks.commit();
             installed = true;
             hookModule = module;
@@ -201,7 +221,11 @@ final class UnlockBlur {
             // SystemUI. Only intercept them while the swipe-blur setting is on.
             refreshOpacityHooks();
             RuntimeExtras.listen(UnlockBlur::refreshOpacityHooks);
-            android.util.Log.i(DressroomModule.TAG, "Live unlock blur hooks installed");
+            android.util.Log.i(
+                    DressroomModule.TAG,
+                    update != null
+                            ? "Live unlock blur hooks installed"
+                            : "Live unlock blur hooks installed (listener fallback)");
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             module.report("Optional live unlock blur unavailable", error);
         }
@@ -349,6 +373,44 @@ final class UnlockBlur {
             hookedListeners.add(type);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             module.report("Unlock clock blur listener unavailable", error);
+        }
+    }
+
+    private static synchronized void hookProgressListener(DressroomModule module, Object listener) {
+        Class<?> type = listener.getClass();
+        boolean isClock = type.getName().startsWith(CLOCK_LISTENER);
+        if (isClock) listeners.add(listener);
+        if (hookedProgressListeners.contains(type)) return;
+        try (HookTransaction hooks = new HookTransaction()) {
+            Method callback = type.getMethod("onKeyguardStatusViewAlphaChanged", float.class);
+            hooks.add(
+                    module.hook(callback)
+                                    .setId("dressroom-advanced.unlock-blur-listener-progress")
+                                    .intercept(
+                                            chain -> {
+                                                if (Boolean.TRUE.equals(writing.get())) {
+                                                    return chain.proceed();
+                                                }
+                                                if (Boolean.TRUE.equals(dragEvent.get())
+                                                        && enabled()) {
+                                                    tracking = true;
+                                                    dragNotified.set(true);
+                                                }
+                                                update(((Number) chain.getArg(0)).floatValue());
+                                                Object result =
+                                                        isClock && active
+                                                                ? chain.proceed(new Object[] {1f})
+                                                                : chain.proceed();
+                                                if (active) applyOpacity();
+                                                return result;
+                                            })
+                            ::unhook);
+            module.deoptimize(callback);
+            hooks.commit();
+            hookedProgressListeners.add(type);
+            if (isClock) hookedListeners.add(type);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            module.report("Unlock blur listener progress unavailable", error);
         }
     }
 

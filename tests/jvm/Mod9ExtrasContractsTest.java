@@ -360,7 +360,7 @@ public final class Mod9ExtrasContractsTest {
         }
     }
 
-    private static void verifyUnlockBlurBoundaries() {
+    private static void verifyUnlockBlurBoundaries(Path tempRoot) throws Exception {
         check(UnlockBlur.duringSwipe(true, true, 0f), "Swipe at 0 stays active");
         check(UnlockBlur.duringSwipe(true, true, 0.99f), "First drag frame stays active");
         check(!UnlockBlur.duringSwipe(true, true, 1f), "Progress 1 disables override");
@@ -368,6 +368,31 @@ public final class Mod9ExtrasContractsTest {
         check(!UnlockBlur.duringSwipe(true, false, 0.5f), "Disabled setting ignored");
         check(!UnlockBlur.duringSwipe(true, true, Float.NaN), "NaN progress ignored");
         check(!UnlockBlur.duringSwipe(true, true, -0.1f), "Negative progress ignored");
+
+        Map<String, String> src = new LinkedHashMap<>();
+        src.put(
+                "com/example/AlphaWrapperWithUpdate.java",
+                "package com.example;\n"
+                        + "public final class AlphaWrapperWithUpdate {\n"
+                        + "    public void updateAlpha(float alpha) {}\n"
+                        + "}\n");
+        src.put(
+                "com/example/AlphaWrapperInlined.java",
+                "package com.example;\n"
+                        + "public final class AlphaWrapperInlined {\n"
+                        + "    public void registerListener(Object listener) {}\n"
+                        + "}\n");
+        try (URLClassLoader loader = compileFixture(tempRoot.resolve("unlock_blur_wrapper"), src)) {
+            Class<?> withUpdate = loader.loadClass("com.example.AlphaWrapperWithUpdate");
+            Class<?> inlined = loader.loadClass("com.example.AlphaWrapperInlined");
+            Method found = UnlockBlur.resolveUpdateAlpha(withUpdate);
+            check(
+                    found != null && "updateAlpha".equals(found.getName()),
+                    "UnlockBlur must resolve updateAlpha(float) when present");
+            check(
+                    UnlockBlur.resolveUpdateAlpha(inlined) == null,
+                    "UnlockBlur must return null when updateAlpha(float) is inlined");
+        }
     }
 
     private static void verifyNotificationBlurPolicyResolver(Path tempRoot) throws Exception {
@@ -1023,7 +1048,7 @@ public final class Mod9ExtrasContractsTest {
         try {
             verifyNowBarExtrasEndCallbacks(tempRoot);
             verifyNowBarCardHierarchyDetection(tempRoot);
-            verifyUnlockBlurBoundaries();
+            verifyUnlockBlurBoundaries(tempRoot);
             verifyNotificationBlurPolicyResolver(tempRoot);
             verifyNowBriefStyleBoxBlurContract(tempRoot);
             verifyWidgetClickBlockContracts(tempRoot);
@@ -1228,6 +1253,31 @@ public final class Mod9ExtrasContractsTest {
                             && "applyBlurTypeIfNeeded"
                                     .equals(widgetContract.applyBlurTypeIfNeeded().getName()),
                     "BlurEffectManager fallback contract must resolve");
+        }
+
+        // One UI 9.5 AODService_v80 removed the Context field from BlurEffectManager.
+        Map<String, String> oneUi95Src = new LinkedHashMap<>();
+        oneUi95Src.put(
+                "com/samsung/android/app/facewidget/complication/BlurEffectManager.java",
+                "package com.samsung.android.app.facewidget.complication;\n"
+                        + "public final class BlurEffectManager {\n"
+                        + "    private boolean musicExpanded;\n"
+                        + "    private Object lastAppliedWidgetBlurType;\n"
+                        + "    private Integer lastAppliedClockColor;\n"
+                        + "    private double lastWallpaperBrightness;\n"
+                        + "    public final void changeBlurType(int clockColor) {}\n"
+                        + "    private final void applyBlurTypeIfNeeded(int clockColor, double brightness) {}\n"
+                        + "}\n");
+        try (URLClassLoader loader = compileFixture(tempRoot.resolve("live_blur_oneui95"), oneUi95Src)) {
+            LiveWallpaperBlur.WidgetFallbackContract widgetContract =
+                    LiveWallpaperBlur.resolveWidgetFallback(loader);
+            check(
+                    widgetContract != null
+                            && widgetContract.context() == null
+                            && "changeBlurType".equals(widgetContract.changeBlurType().getName())
+                            && "applyBlurTypeIfNeeded"
+                                    .equals(widgetContract.applyBlurTypeIfNeeded().getName()),
+                    "Contextless BlurEffectManager fallback contract must resolve on One UI 9.5");
         }
 
         // Absent classes must degrade cleanly to null without throwing

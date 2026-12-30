@@ -334,19 +334,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/LiveWallpaperBlur.java",
-      "line": 322,
+      "line": 325,
       "kind": "declared-field",
       "target": "lastAppliedWidgetBlurType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/LiveWallpaperBlur.java",
-      "line": 366,
+      "line": 369,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/LiveWallpaperBlur.java",
-      "line": 367,
+      "line": 370,
       "kind": "public-method",
       "target": "currentApplication"
     },
@@ -461,102 +461,108 @@
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
       "line": 77,
-      "kind": "class",
-      "target": "com.android.systemui.facewidget.plugin.KeyguardStatusViewAlphaChangeControllerWrapper"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 82,
-      "kind": "class",
-      "target": "com.android.systemui.plugins.keyguardstatusview.PluginKeyguardStatusViewAlphaChangeListener"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 86,
-      "kind": "declared-method",
-      "target": "registerListener"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 101,
       "kind": "declared-method",
       "target": "updateAlpha"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 121,
+      "line": 89,
+      "kind": "class",
+      "target": "com.android.systemui.facewidget.plugin.KeyguardStatusViewAlphaChangeControllerWrapper"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
+      "line": 94,
+      "kind": "class",
+      "target": "com.android.systemui.plugins.keyguardstatusview.PluginKeyguardStatusViewAlphaChangeListener"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
+      "line": 99,
+      "kind": "declared-method",
+      "target": "registerListener"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
+      "line": 139,
       "kind": "class",
       "target": "com.android.systemui.keyguard.animator.ActionMoveHandler"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 125,
+      "line": 143,
       "kind": "declared-method",
       "target": "handleMotionEvent"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 159,
+      "line": 177,
       "kind": "class",
       "target": "com.android.systemui.keyguard.animator.KeyguardTouchAnimator"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 163,
+      "line": 181,
       "kind": "declared-method",
       "target": "onTouchEvent"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 255,
+      "line": 279,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 256,
+      "line": 280,
       "kind": "public-method",
       "target": "currentApplication"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 269,
+      "line": 293,
       "kind": "class",
       "target": "com.android.internal.graphics.drawable.BackgroundBlurDrawable"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 270,
+      "line": 294,
       "kind": "declared-method",
       "target": "setAlpha"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 337,
+      "line": 361,
       "kind": "public-method",
       "target": "onKeyguardStatusViewAlphaChanged"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 377,
+      "line": 385,
+      "kind": "public-method",
+      "target": "onKeyguardStatusViewAlphaChanged"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
+      "line": 439,
       "kind": "class",
       "target": "android.app.ActivityThread"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 378,
+      "line": 440,
       "kind": "public-method",
       "target": "currentApplication"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 570,
+      "line": 632,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetHostViewContainer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/UnlockBlur.java",
-      "line": 577,
+      "line": 639,
       "kind": "declared-method",
       "target": "setCoverWidgetBlurState"
     },

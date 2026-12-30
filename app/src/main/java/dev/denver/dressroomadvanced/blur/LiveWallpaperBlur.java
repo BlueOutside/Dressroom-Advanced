@@ -208,7 +208,10 @@ final class LiveWallpaperBlur {
                                         Object owner = chain.getThisObject();
                                         if (owner == null) return result;
                                         try {
-                                            Context ctx = (Context) contract.context().get(owner);
+                                            Context ctx =
+                                                    contract.context() != null
+                                                            ? (Context) contract.context().get(owner)
+                                                            : null;
                                             boolean musicExpanded =
                                                     contract.musicExpanded().getBoolean(owner);
                                             Object lastType =
@@ -325,7 +328,7 @@ final class LiveWallpaperBlur {
                 NativeContract.field(manager, "lastWallpaperBrightness", double.class);
         change.setAccessible(true);
         apply.setAccessible(true);
-        context.setAccessible(true);
+        if (context != null) context.setAccessible(true);
         musicExpanded.setAccessible(true);
         lastType.setAccessible(true);
         lastClock.setAccessible(true);
