@@ -118,9 +118,26 @@ final class DepthEffects {
         syncDrawHooks();
     }
 
+    // Several digit owners are normally bound in one layout. Build one snapshot
+    // on the next draw, not one per digit. The authoritative map owns all values.
+    private static volatile DepthDrawTargets<View, Entry> drawTargets;
+
+    private static DepthDrawTargets<View, Entry> drawTargets() {
+        DepthDrawTargets<View, Entry> snapshot = drawTargets;
+        if (snapshot != null) return snapshot;
+        synchronized (entries) {
+            if (drawTargets == null) drawTargets = new DepthDrawTargets<>(entries);
+            return drawTargets;
+        }
+    }
+
     private static void syncDrawHooks() {
-        boolean active = !entries.isEmpty();
-        hasEntries = active;
+        boolean active;
+        synchronized (entries) {
+            drawTargets = null;
+            active = !entries.isEmpty();
+            hasEntries = active;
+        }
         if (active == !drawUnhooks.isEmpty()) return;
         synchronized (DepthEffects.class) {
             active = !entries.isEmpty();
@@ -140,7 +157,7 @@ final class DepthEffects {
                                                         if (!(target instanceof View))
                                                             return chain.proceed();
                                                         View view = (View) target;
-                                                        Entry entry = entries.get(view);
+                                                        Entry entry = drawTargets().get(view);
                                                         if (entry == null
                                                                 || entry.mask == null
                                                                 || !entry.enabled
@@ -179,7 +196,7 @@ final class DepthEffects {
                                                     chain -> {
                                                         if (!hasEntries) return chain.proceed();
                                                         View view = (View) chain.getThisObject();
-                                                        Entry entry = entries.get(view);
+                                                        Entry entry = drawTargets().get(view);
                                                         if (entry == null
                                                                 || entry.mask == null
                                                                 || !entry.enabled
@@ -446,17 +463,14 @@ final class DepthEffects {
     }
 
     private static Entry textDrawEntry(View view) {
-        if (!hasEntries) return null;
-        synchronized (entries) {
-            if (entries.isEmpty()) return null;
-            Entry direct = entries.get(view);
-            if (direct != null) return direct;
-            for (android.view.ViewParent parent = view.getParent();
-                    parent instanceof View current;
-                    parent = current.getParent()) {
-                Entry entry = entries.get(current);
-                if (entry != null && entry.enabled) return entry.nodeClip ? null : entry;
-            }
+        DepthDrawTargets<View, Entry> snapshot = drawTargets();
+        Entry direct = snapshot.get(view);
+        if (direct != null) return direct;
+        for (android.view.ViewParent parent = view.getParent();
+                parent instanceof View current;
+                parent = current.getParent()) {
+            Entry entry = snapshot.get(current);
+            if (entry != null && entry.enabled) return entry.nodeClip ? null : entry;
         }
         return null;
     }

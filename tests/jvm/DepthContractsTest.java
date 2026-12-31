@@ -1066,7 +1066,22 @@ public final class DepthContractsTest {
         }
     }
 
+    private static void drawTargets() {
+        var owners = new java.util.IdentityHashMap<String, Integer>();
+        for (int i = 0; i < 128; i++) owners.put(new String("same"), i);
+        var index = new DepthDrawTargets<>(owners);
+        check(index.get(new String("same")) == null, "Unrelated view matched by equality");
+        for (var entry : owners.entrySet())
+            check(index.get(entry.getKey()) == entry.getValue(), "Lost depth owner in bucket");
+        String key = owners.keySet().iterator().next();
+        owners.put(key, 999);
+        check(new DepthDrawTargets<>(owners).get(key) == 999, "Replacement mask was stale");
+        owners.clear();
+        check(new DepthDrawTargets<>(owners).get(key) == null, "Removed depth owner remained active");
+    }
+
     public static void main(String[] args) throws Exception {
+        drawTargets();
         Path tempRoot = Files.createTempDirectory("depth-contracts-");
         try {
             verifyShifted85WithAdverseAlphabeticalDormantField(tempRoot);
