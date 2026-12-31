@@ -278,6 +278,7 @@ final class MediaClockContrast {
         final WeakReference<ViewGroup> root;
         ColorFilter nativeFilter;
         ColorFilter filter;
+        int filterColor;
         float emphasis;
         int returnColor;
         float returnEmphasis;
@@ -1116,8 +1117,7 @@ final class MediaClockContrast {
             saved.color = (Integer) ReturnColors.MIX.evaluate(fraction, saved.returnColor,
                     nativeColor == null ? saved.returnColor : nativeColor);
             saved.emphasis = saved.returnEmphasis * (1f - fraction);
-            saved.filter = new PorterDuffColorFilter(saved.color, PorterDuff.Mode.SRC_IN);
-            writeIcon(view, saved.filter);
+            applyIconTint(view, saved);
             writeIconAlpha(view, iconAlpha(saved));
             view.invalidate();
         }
@@ -1543,8 +1543,7 @@ final class MediaClockContrast {
                 value -> {
                     saved.emphasis = start + ((closing ? 0f : 1f) - start) * value.getAnimatedFraction();
                     saved.color = (Integer) value.getAnimatedValue();
-                    saved.filter = new PorterDuffColorFilter(saved.color, PorterDuff.Mode.SRC_IN);
-                    writeIcon(view, saved.filter);
+                    applyIconTint(view, saved);
                     writeIconAlpha(view, iconAlpha(saved));
                 });
         animator.addListener(
@@ -1605,7 +1604,16 @@ final class MediaClockContrast {
         }
     }
 
+    private static void applyIconTint(ImageView view, Icon saved) {
+        if (saved.filter == null || saved.filterColor != saved.color) {
+            saved.filter = new PorterDuffColorFilter(saved.color, PorterDuff.Mode.SRC_IN);
+            saved.filterColor = saved.color;
+        }
+        writeIcon(view, saved.filter);
+    }
+
     private static void writeIcon(ImageView view, ColorFilter value) {
+        if (view.getColorFilter() == value) return;
         boolean old = writing;
         writing = true;
         try {

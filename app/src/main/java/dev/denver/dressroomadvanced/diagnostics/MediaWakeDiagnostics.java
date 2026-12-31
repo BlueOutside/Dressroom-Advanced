@@ -153,8 +153,13 @@ final class MediaWakeDiagnostics {
             Method apply = NativeContract.method(callbacks, "applyBlur", void.class, int.class);
             module.hook(apply).setId("dressroom-advanced.media-wake-captured-blur-trace")
                     .intercept(chain -> {
-                        wallpaperTrace.accept(null, "captured-blur=" + chain.getArg(0));
-                        return chain.proceed();
+                        Object result = chain.proceed();
+                        try {
+                            wallpaperTrace.accept(null, "captured-blur=" + chain.getArg(0));
+                        } catch (RuntimeException | LinkageError error) {
+                            DressroomModule.note("Captured blur observer unavailable", error);
+                        }
+                        return result;
                     });
             module.deoptimize(apply);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -165,12 +170,17 @@ final class MediaWakeDiagnostics {
                     Class.forName("android.view.SemBlurInfo"));
             module.hook(apply).setId("dressroom-advanced.media-wake-surface-blur-trace")
                     .intercept(chain -> {
+                        Object result = chain.proceed();
                         View view = (View) chain.getThisObject();
                         if (view.getClass().getName().equals(
-                                "com.samsung.android.app.facewidget.SecKeyguardStatusView"))
-                            wallpaperTrace.accept(view,
-                                    "status-blur=" + String.valueOf(chain.getArg(0)));
-                        return chain.proceed();
+                                "com.samsung.android.app.facewidget.SecKeyguardStatusView")) {
+                            try {
+                                wallpaperTrace.accept(view, "status-blur=" + chain.getArg(0));
+                            } catch (RuntimeException | LinkageError error) {
+                                DressroomModule.note("Surface blur observer unavailable", error);
+                            }
+                        }
+                        return result;
                     });
             module.deoptimize(apply);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {

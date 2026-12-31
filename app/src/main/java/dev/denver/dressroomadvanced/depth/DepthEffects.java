@@ -213,7 +213,9 @@ final class DepthEffects {
                 if (owner == null) continue;
                 clock |= item.getValue().wholeDraw;
                 group |= owner instanceof ViewGroup;
-                text |= owner instanceof TextView || owner instanceof ViewGroup;
+                // Node-clipped groups already mask all descendants. Direct text
+                // owners still need their own draw, including nested clock digits.
+                text |= owner instanceof TextView || (owner instanceof ViewGroup && !item.getValue().nodeClip);
                 if (clock && group && text) break;
             }
         }
@@ -276,6 +278,11 @@ final class DepthEffects {
 
     static void apply(
             View view, boolean enabled, byte[] png, boolean hideOnAod, boolean aodView) {
+        apply(view, enabled, png, hideOnAod, aodView, false);
+    }
+
+    private static void apply(View view, boolean enabled, byte[] png, boolean hideOnAod,
+            boolean aodView, boolean nodeClip) {
         if (!enabled || png == null || png.length == 0) {
             ClockContentClip.watch(view, false);
             DepthViewMotion.watch(view, false);
@@ -317,6 +324,9 @@ final class DepthEffects {
             entry = new Entry(png, mask);
             entry.wholeDraw = isClockView(view);
             entries.put(view, entry);
+        }
+        if (changed || entry.nodeClip != nodeClip) {
+            entry.nodeClip = nodeClip;
             syncDrawHooks();
         }
         String packageName = view.getContext().getPackageName();
@@ -333,7 +343,6 @@ final class DepthEffects {
         }
         boolean aodChanged = entry.hideOnAod != hideOnAod || entry.aodView != aodView;
         entry.enabled = true;
-        entry.nodeClip = false;
         entry.hideOnAod = hideOnAod;
         entry.aodView = aodView;
         if (aodChanged) entry.identity = new Object();
@@ -848,12 +857,16 @@ final class DepthEffects {
     }
 
     static void applyEditor(View view, boolean enabled, byte[] png) {
+        applyEditor(view, enabled, png, false);
+    }
+
+    private static void applyEditor(View view, boolean enabled, byte[] png, boolean nodeClip) {
         png = editorMask(png);
         if (enabled && png != null) {
             editorEnabled = true;
             editorPng = png;
         }
-        apply(view, enabled, png);
+        apply(view, enabled, png, false, false, nodeClip);
         Entry entry = entries.get(view);
         if (entry != null) {
             entry.editor = true;
@@ -861,7 +874,6 @@ final class DepthEffects {
             if(currentGraphicalSource() && entry.editorViewport.get()==null)
                 entry.editorViewport=new java.lang.ref.WeakReference<>(EditorWallpaperSource.findPreviewContainer(view.getRootView()));
             if(entry.wholeDraw) DepthViewMotion.watch(view, dynamic);
-            entry.nodeClip = false;
             ClockContentClip.watch(view, false);
             entry.previewScale = editorScale;
             entry.previewOriginX = editorOriginX;
@@ -893,10 +905,9 @@ final class DepthEffects {
     }
 
     static void applyEditorPreview(View preview, boolean enabled, byte[] png, boolean nodeClip) {
-        applyEditor(preview, enabled, png);
+        applyEditor(preview, enabled, png, nodeClip && WidgetContentClip.supported());
         Entry entry = entries.get(preview);
         if (entry == null) return;
-        entry.nodeClip = nodeClip && WidgetContentClip.supported();
         ClockContentClip.watch(preview, entry.nodeClip);
     }
 
@@ -966,13 +977,13 @@ final class DepthEffects {
     static void applyWidgetRoot(View widgets, boolean enabled, byte[] png, boolean hideOnAod) {
         if (widgets.getContext().getPackageName().equals("com.samsung.android.app.dressroom"))
             png = editorMask(png);
-        apply(widgets, enabled, png, hideOnAod, false);
+        boolean separate = ScreenIdentity.supported();
+        apply(widgets, enabled, png, hideOnAod, false,
+                enabled && separate && WidgetContentClip.supported());
         Entry entry = entries.get(widgets);
         boolean active = entry != null && entry.enabled;
-        boolean separate = ScreenIdentity.supported();
         if (entry != null) {
             entry.widgetRoot = true;
-            entry.nodeClip = separate && active && WidgetContentClip.supported();
             entry.ambientDraw = active && !dynamicSubject(widgets)
                     && (viewDozing(widgets) || entry.lastDarkAmount > 0);
         }

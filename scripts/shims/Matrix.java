@@ -41,8 +41,33 @@ public final class Matrix {
         var audit=new Matrix(new File(args[2]));
         String abi=DexSignatures.cached(()->switch(args[0]){case "editor"->audit.editor().name();case "provider"->audit.provider().name();default->throw new IllegalArgumentException("Unknown role");});
         if(!abi.equals(args[1]))throw new AssertionError("Expected "+args[1]+", measured "+abi);
+        audit.drawOwners();
         System.out.println("PASS "+args[0]+" "+abi+" | "+String.join("; ",audit.details));
     }
+    private void drawOwners() {
+        for (String root : List.of(CLOCK, "Lcom/samsung/android/uniform/widget/ClockNonePaddingTextView;")) {
+            if (!classes.containsKey(root)) continue;
+            List<String> owners = new ArrayList<>();
+            String type = root;
+            while (type != null && classes.containsKey(type)) {
+                if (owners.contains(type)) throw new IllegalStateException("Cyclic draw hierarchy");
+                owners.add(type);
+                type = classes.get(type).getSuperclass();
+            }
+            List<String> writers = new ArrayList<>();
+            for (String owner : owners) {
+                for (String op : List.of("draw", "onDraw", "dispatchDraw")) {
+                    for (Method method : methods(owner, op, "V", List.of("Landroid/graphics/Canvas;"), false)) {
+                        boolean forwards = calls(method).stream().anyMatch(call ->
+                                call.endsWith("->" + op + "(Landroid/graphics/Canvas;)V"));
+                        writers.add(owner + op + (forwards ? "+" : ""));
+                    }
+                }
+            }
+            details.add((root.equals(CLOCK) ? "clockDraw=" : "glyphDraw=") + writers + " base=" + type);
+        }
+    }
+
     private EditorAbi editor() throws Exception {
         one(methods("Lcom/samsung/android/app/dressroom/data/profile/wallpaper/EditorData;", "getWhich", "I", List.of(), false).size(), "wallpaper HOME/LOCK target getter");
         var bodies=DexSignatures.read(apk,Set.of("onClockTypeChanged: ","panelView","Start save.","checkSaveCondition","save condition is false.","OnSaveListener Done. ","Save done. Finish the Activity.","Save completed = ","EnableWeatherInfoUseCase"));

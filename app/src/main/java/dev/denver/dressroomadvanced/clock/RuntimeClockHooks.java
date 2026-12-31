@@ -511,8 +511,7 @@ final class RuntimeClockHooks {
                                                 AodStretchExtras.mediaReturn(clock, true);
                                                 List<View> closed = closingMediaClocks.get();
                                                 if (closed != null) closed.add(clock);
-                                                clock.postOnAnimation(
-                                                        () -> restoreAfterMedia(clock));
+                                                queueMediaRestore(clock);
                                             }
                                             return result;
                                         }));
@@ -577,8 +576,7 @@ final class RuntimeClockHooks {
                                                                 && running.isStarted())
                                                             mediaPageReturns.put(pageClock, running);
                                                         MediaDepthTransition.update(pageClock, false);
-                                                        pageClock.postOnAnimation(
-                                                                () -> restoreAfterMedia(pageClock));
+                                                        queueMediaRestore(pageClock);
                                                     }
                                                 }
                                             } catch (ReflectiveOperationException | RuntimeException error) {
@@ -611,8 +609,7 @@ final class RuntimeClockHooks {
                                                     }
                                                     if (amt == 0f
                                                             && mediaRestorePending.contains(clock)) {
-                                                        clock.postOnAnimation(
-                                                                () -> restoreAfterMedia(clock));
+                                                        queueMediaRestore(clock);
                                                     }
                                                 }
                                                 return result;
@@ -700,6 +697,23 @@ final class RuntimeClockHooks {
         return new ProfileRead(identity, SettingsBridge.readRuntimeClock(view.getContext(), query));
     }
 
+    // Page, font and clock-state callbacks can all complete in one frame.
+    private final java.util.Map<View, Runnable> queuedRestores = new WeakHashMap<>();
+
+    private void queueMediaRestore(View clock) {
+        if (!mediaRestorePending.contains(clock) || queuedRestores.containsKey(clock)) return;
+        WeakReference<View> reference = new WeakReference<>(clock);
+        Runnable task = new Runnable() {
+            @Override public void run() {
+                View current = reference.get();
+                if (current != null && queuedRestores.remove(current, this))
+                    restoreAfterMedia(current);
+            }
+        };
+        queuedRestores.put(clock, task);
+        clock.postOnAnimation(task);
+    }
+
     private void restoreAfterMedia(View clock) {
         try {
             if (!mediaRestorePending.contains(clock)) return;
@@ -743,7 +757,7 @@ final class RuntimeClockHooks {
                     WeakReference<View> reference = new WeakReference<>(clock);
                     Runnable resume = () -> {
                         View view = reference.get();
-                        if (view != null) view.postOnAnimation(() -> restoreAfterMedia(view));
+                        if (view != null) queueMediaRestore(view);
                     };
                     // Samsung's page animator can still submit compact glyphs after the
                     // first return frame. Let it and the font spring finish before drawing
@@ -782,7 +796,7 @@ final class RuntimeClockHooks {
             WeakReference<View> reference = new WeakReference<>(clock);
             Runnable resume = () -> {
                 View view = reference.get();
-                if (view != null) view.postOnAnimation(() -> restoreAfterMedia(view));
+                if (view != null) queueMediaRestore(view);
             };
             if (MediaReturnCompletion.await(clock, mediaPageReturns.get(clock), resume)
                     || MediaReturnCompletion.await(clock, animation, resume)) return;
@@ -983,6 +997,8 @@ final class RuntimeClockHooks {
 
     private void finishMediaReturn(View clock) {
         mediaRestorePending.remove(clock);
+        Runnable pending = queuedRestores.remove(clock);
+        if (pending != null) clock.removeCallbacks(pending);
         mediaPageReturns.remove(clock);
         mediaReturnStarted.remove(clock);
         MediaReturnCompletion.cancel(clock);
