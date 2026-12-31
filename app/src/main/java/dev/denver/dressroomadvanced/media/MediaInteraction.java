@@ -55,7 +55,7 @@ final class MediaInteraction {
         boolean needed = touchActive && !targets.isEmpty() && hookModule != null;
         if (needed && touchUnhook == null) {
             DressroomModule module = hookModule;
-            try {
+            try (HookTransaction hooks = new HookTransaction()) {
                 Method dispatch =
                         ViewGroup.class.getDeclaredMethod("dispatchTouchEvent", MotionEvent.class);
                 var handle =
@@ -129,11 +129,13 @@ final class MediaInteraction {
                                                 target.outside = false;
                                             return true;
                                         });
+                hooks.add(handle::unhook);
                 if (!touchDeoptimized) {
                     module.deoptimize(dispatch);
                     touchDeoptimized = true;
                 }
                 touchUnhook = handle::unhook;
+                hooks.commit();
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 module.report("Media touch hook unavailable", error);
             }

@@ -616,7 +616,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockBlurSync.java",
-      "line": 39,
+      "line": 35,
       "kind": "declared-method",
       "target": "dispatchDraw"
     },
@@ -2860,49 +2860,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 170,
+      "line": 169,
       "kind": "declared-field",
       "target": "context"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 171,
+      "line": 170,
       "kind": "declared-field",
       "target": "artworkWidth"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 172,
+      "line": 171,
       "kind": "declared-field",
       "target": "artworkHeight"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 241,
+      "line": 253,
       "kind": "declared-field",
       "target": "artist"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 242,
+      "line": 254,
       "kind": "declared-field",
       "target": "song"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 243,
+      "line": 255,
       "kind": "declared-field",
       "target": "artworkIcon"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 244,
+      "line": 256,
       "kind": "declared-field",
       "target": "token"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 441,
+      "line": 454,
       "kind": "declared-method",
       "target": "getBitmap"
     },
@@ -3022,25 +3022,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaInteraction.java",
-      "line": 150,
+      "line": 152,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.utils.NowBarCardStackView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaInteraction.java",
-      "line": 174,
+      "line": 176,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.FaceWidgetViewModel"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaInteraction.java",
-      "line": 178,
+      "line": 180,
       "kind": "declared-method",
       "target": "isInContentBounds"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaInteraction.java",
-      "line": 179,
+      "line": 181,
       "kind": "declared-method",
       "target": "dispatchTouchEvent"
     },

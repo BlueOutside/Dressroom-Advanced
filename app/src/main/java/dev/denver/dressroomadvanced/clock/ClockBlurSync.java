@@ -15,7 +15,7 @@ final class ClockBlurSync {
             java.util.Collections.synchronizedMap(new WeakHashMap<>());
     private static final ThreadLocal<View> rebuilding = new ThreadLocal<>();
     private static DressroomModule hookModule;
-    private static Runnable drawUnhook;
+    private static volatile Runnable drawUnhook;
     private static boolean drawDeoptimized;
     private static boolean installed;
 
@@ -27,12 +27,8 @@ final class ClockBlurSync {
     }
 
     static synchronized void syncHook() {
-        boolean needed =
-                installed
-                        && hookModule != null
-                        && (!pending.isEmpty()
-                                || !after.isEmpty()
-                                || ClockBlurMotion.hasMovingClocks());
+        if (!installed || hookModule == null) return;
+        boolean needed = !pending.isEmpty() || !after.isEmpty() || ClockBlurMotion.hasMovingClocks();
         if (needed && drawUnhook == null) {
             try (HookTransaction hooks = new HookTransaction()) {
                 java.lang.reflect.Method draw =
@@ -82,9 +78,12 @@ final class ClockBlurSync {
             cancel(clock);
             return false;
         }
-        boolean wasEmpty = pending.isEmpty() && after.isEmpty();
         pending.put(clock, work);
-        if (wasEmpty) syncHook();
+        if (drawUnhook == null) syncHook();
+        if (drawUnhook == null) {
+            pending.remove(clock, work);
+            return false;
+        }
         clock.invalidate();
         return true;
     }
@@ -95,9 +94,12 @@ final class ClockBlurSync {
             if (pending.isEmpty() && after.isEmpty()) syncHook();
             return false;
         }
-        boolean wasEmpty = pending.isEmpty() && after.isEmpty();
         after.put(clock, work);
-        if (wasEmpty) syncHook();
+        if (drawUnhook == null) syncHook();
+        if (drawUnhook == null) {
+            after.remove(clock, work);
+            return false;
+        }
         clock.invalidate();
         return true;
     }

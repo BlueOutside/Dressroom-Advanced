@@ -59,6 +59,13 @@ public final class ClockBlurSyncProbe {
         int[] calls = {0};
         check(!ClockBlurSync.defer(view, v -> calls[0]++), "Detached clock accepted work");
         view.attached = true;
+        check(!ClockBlurSync.defer(view, v -> calls[0]++), "Unavailable hook accepted work");
+        check(!ClockBlurSync.deferAfter(view, v -> calls[0]++), "Unavailable hook accepted trailing work");
+        check(!ClockBlurSync.pending(view), "Failed hook left a pending clock");
+        var drawHook = ClockBlurSync.class.getDeclaredField("drawUnhook");
+        drawHook.setAccessible(true);
+        drawHook.set(null, (Runnable) () -> {});
+        installed.setBoolean(null, true);
         view.layoutPending = true;
         glyph.size = 24;
         glyph.invalidate();

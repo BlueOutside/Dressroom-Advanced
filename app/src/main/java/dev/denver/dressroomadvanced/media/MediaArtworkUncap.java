@@ -162,21 +162,23 @@ final class MediaArtworkUncap {
 
     private MediaArtworkUncap() {}
 
-    static void install(DressroomModule owner, ClassLoader loader) {
-        if (owner == null || loader == null || !installed.add(loader)) return;
-        MediaArtworkRefresh.install(owner, loader);
-        try {
+    static synchronized void install(DressroomModule owner, ClassLoader loader) {
+        if (owner == null || loader == null || installed.contains(loader)) return;
+        try (HookTransaction hooks = new HookTransaction()) {
             Class<?> loaderClass = Class.forName(LOADER_CLASS, false, loader);
             Field contextField = loaderClass.getDeclaredField("context");
             Field widthField = loaderClass.getDeclaredField("artworkWidth");
             Field heightField = loaderClass.getDeclaredField("artworkHeight");
+            if (!Context.class.isAssignableFrom(contextField.getType())
+                    || widthField.getType() != int.class || heightField.getType() != int.class)
+                throw new NoSuchFieldException("Unexpected media artwork loader fields");
             contextField.setAccessible(true);
             widthField.setAccessible(true);
             heightField.setAccessible(true);
 
             for (Constructor<?> ctor : loaderClass.getDeclaredConstructors()) {
                 ctor.setAccessible(true);
-                owner.hook(ctor)
+                hooks.add(owner.hook(ctor)
                         .setId("dressroom-advanced.media-artwork-uncap-init")
                         .intercept(
                                 chain -> {
@@ -188,7 +190,7 @@ final class MediaArtworkUncap {
                                             heightField,
                                             true);
                                     return result;
-                                });
+                                })::unhook);
             }
 
             int uriHooks = 0;
@@ -198,11 +200,12 @@ final class MediaArtworkUncap {
                     continue;
                 }
                 Class<?>[] params = method.getParameterTypes();
-                if (params.length < 2 || params[0] != Uri.class) continue;
+                if (params.length < 2 || params[0] != Uri.class
+                        || !method.getReturnType().isAssignableFrom(Bitmap.class)) continue;
                 method.setAccessible(true);
                 uriHooks++;
                 final int hookIndex = uriHooks;
-                owner.hook(method)
+                hooks.add(owner.hook(method)
                         .setId("dressroom-advanced.media-artwork-uncap-uri-" + hookIndex)
                         .intercept(
                                 chain -> {
@@ -225,18 +228,27 @@ final class MediaArtworkUncap {
                                         if (previous == null) activeTarget.remove();
                                         else activeTarget.set(previous);
                                     }
-                                });
+                                })::unhook);
             }
 
-            installResultUpgradeHook(owner, loader);
-            installImageLoaderFallback(owner, loader);
+            hooks.commit();
+            installed.add(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             owner.report("Media artwork uncap unavailable", error);
+            return;
+        }
+        MediaArtworkRefresh.install(owner, loader);
+        installResultUpgradeHook(owner, loader);
+        try (HookTransaction hooks = new HookTransaction()) {
+            installImageLoaderFallback(owner, loader, hooks);
+            hooks.commit();
+        } catch (RuntimeException | LinkageError error) {
+            owner.report("Optional image loader fallback unavailable", error);
         }
     }
 
     private static void installResultUpgradeHook(DressroomModule owner, ClassLoader loader) {
-        try {
+        try (HookTransaction hooks = new HookTransaction()) {
             Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
             Field artistField = resultClass.getDeclaredField("artist");
             Field songField = resultClass.getDeclaredField("song");
@@ -258,7 +270,7 @@ final class MediaArtworkUncap {
                 }
                 ctor.setAccessible(true);
                 final int hookIndex = ++count;
-                owner.hook(ctor)
+                hooks.add(owner.hook(ctor)
                         .setId("dressroom-advanced.media-artwork-result-upgrade-" + hookIndex)
                         .intercept(
                                 chain -> {
@@ -273,8 +285,9 @@ final class MediaArtworkUncap {
                                                 tokenField);
                                     }
                                     return result;
-                                });
+                                })::unhook);
             }
+            hooks.commit();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             DressroomModule.note("MediaDataLoaderResult upgrade hook unavailable", error);
         }
@@ -884,7 +897,7 @@ final class MediaArtworkUncap {
         }
     }
 
-    private static void installImageLoaderFallback(DressroomModule owner, ClassLoader loader) {
+    private static void installImageLoaderFallback(DressroomModule owner, ClassLoader loader, HookTransaction hooks) {
         int count = 0;
         for (String name : IMAGE_LOADER_CLASSES) {
             Class<?> imageLoaderClass;
@@ -905,7 +918,7 @@ final class MediaArtworkUncap {
                 method.setAccessible(true);
                 final int paramCount = params.length;
                 final int hookIndex = ++count;
-                owner.hook(method)
+                hooks.add(owner.hook(method)
                         .setId("dressroom-advanced.media-artwork-uncap-decode-" + hookIndex)
                         .intercept(
                                 chain -> {
@@ -921,7 +934,7 @@ final class MediaArtworkUncap {
                                     args[1] = Math.max(reqW, target);
                                     args[2] = Math.max(reqH, target);
                                     return chain.proceed(args);
-                                });
+                                })::unhook);
             }
         }
     }
