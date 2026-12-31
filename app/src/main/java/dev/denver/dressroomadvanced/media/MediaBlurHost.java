@@ -33,8 +33,8 @@ final class MediaBlurHost {
         syncHook();
     }
 
-    static boolean hasHeld() {
-        return !held.isEmpty();
+    static boolean tracksAlpha(View view) {
+        return !held.isEmpty() && held.containsKey(view);
     }
 
     static synchronized void syncHook() {

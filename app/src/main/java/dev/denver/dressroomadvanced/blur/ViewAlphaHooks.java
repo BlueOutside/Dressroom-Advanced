@@ -70,7 +70,7 @@ final class ViewAlphaHooks {
                                         View view = (View) chain.getThisObject();
                                         Object result;
                                         if (isWriting()
-                                                || (!MediaBlurHost.hasHeld()
+                                                || (!MediaBlurHost.tracksAlpha(view)
                                                         && !UnlockBlur.tracksClockAlpha(view)
                                                         && !MediaClockContrast.tracksWeatherAlpha(
                                                                 view))) {

@@ -64,7 +64,10 @@ final class NowBarStackLayers {
                     ViewGroup stackRoot = (ViewGroup) v;
                     if (!tails.containsKey(stackRoot)) {
                         tails.put(stackRoot, new WeakReference<>(null));
-                        stackRoot.post(() -> rebuild(stackRoot));
+                        stackRoot.post(() -> {
+                            if (stackRoot.isAttachedToWindow() && tail(stackRoot) == null)
+                                rebuild(stackRoot);
+                        });
                     }
                     position(stackRoot);
                 });
@@ -90,7 +93,11 @@ final class NowBarStackLayers {
         } else if (liveTails <= 0 && alphaLease != null) {
             Runnable lease = alphaLease;
             alphaLease = null;
-            lease.run();
+            try {
+                lease.run();
+            } catch (RuntimeException | LinkageError error) {
+                module.report("Now Bar rear opacity cleanup failed", error);
+            }
         }
     }
 
@@ -218,6 +225,8 @@ final class NowBarStackLayers {
                                                     layers.rebuild(root);
                                                     return result;
                                                 } finally {
+                                                    if (tail != null && tail.getChildCount() == 0)
+                                                        tail.trackCards(false);
                                                     if (completing)
                                                         layers.animationsEnabled.setBoolean(
                                                                 manager, enabled);
@@ -494,8 +503,7 @@ final class NowBarStackLayers {
         Tail tail = tail(root);
         tails.remove(root);
         if (tail != null) {
-            liveTails--;
-            syncAlphaHook();
+            tail.trackCards(false);
             tail.stop();
             if (tail.getParent() instanceof ViewGroup parent) parent.removeView(tail);
         }
@@ -507,16 +515,14 @@ final class NowBarStackLayers {
             // immediately through the existing Extras observer.
             if (!tails.containsKey(root)) tails.put(root, new WeakReference<>(null));
             int count = count(root);
-            if (count <= 3 || !root.isAttachedToWindow()) return;
             clear(root);
+            if (count <= 3 || !root.isAttachedToWindow()) return;
             if (!(root.getParent() instanceof FrameLayout parent)) return;
             Tail tail = tail(root);
             if (tail == null || tail.getParent() != parent) {
                 remove(root);
                 tail = new Tail(root);
                 tails.put(root, new WeakReference<>(tail));
-                liveTails++;
-                syncAlphaHook();
                 parent.addView(
                         tail, 0, new FrameLayout.LayoutParams(root.getWidth(), root.getHeight()));
             }
@@ -539,6 +545,9 @@ final class NowBarStackLayers {
                 tail.addView(card, new FrameLayout.LayoutParams(-1, -1));
                 hideRearContents(card, value);
             }
+            // Unsupported card styles can leave the entire rear stack empty.
+            // Avoid re-entering rebuild through sync for the same empty result.
+            if (tail.getChildCount() == 0) return;
             tail.cardMode = currentMode;
             tail.cardsDozing = dozing;
             position(root);
@@ -546,6 +555,10 @@ final class NowBarStackLayers {
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             clear(root);
             module.report("Extra Now Bar rear layers unavailable", error);
+        } finally {
+            // Keep the lease through synchronous clear/refill, never for an empty shell.
+            Tail current = tail(root);
+            if (current != null) current.trackCards(current.getChildCount() > 0);
         }
     }
 
@@ -636,7 +649,8 @@ final class NowBarStackLayers {
                 root.post(
                         () -> {
                             pending.rebuilding = false;
-                            if (root.isAttachedToWindow() && count(root) > 3) rebuild(root);
+                            if (tail(root) == pending && pending.getChildCount() == 0
+                                    && root.isAttachedToWindow() && count(root) > 3) rebuild(root);
                         });
             }
             if (!visible) tail.stop();
@@ -672,12 +686,21 @@ final class NowBarStackLayers {
         private final WeakReference<ViewGroup> root;
         final IdentityHashMap<View, Rank> ranks = new IdentityHashMap<>();
         boolean rebuilding;
+        private boolean trackingCards;
         Object cardMode;
         boolean cardsDozing;
         Release outgoing;
         ViewTreeObserver observer;
         float progress;
         final ViewTreeObserver.OnPreDrawListener advance = this::advanceFrame;
+
+        void trackCards(boolean populated) {
+            if (trackingCards != populated) {
+                trackingCards = populated;
+                liveTails += populated ? 1 : -1;
+            }
+            syncAlphaHook();
+        }
 
         private boolean advanceFrame() {
             if (outgoing == null) return true;

@@ -1702,37 +1702,37 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 102,
+      "line": 109,
       "kind": "declared-method",
       "target": "drawChild"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 281,
+      "line": 290,
       "kind": "declared-method",
       "target": "onTouchEvent"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 332,
+      "line": 341,
       "kind": "declared-method",
       "target": "onConfigurationChanged"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 356,
+      "line": 365,
       "kind": "declared-method",
       "target": "onDetachedFromWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 466,
+      "line": 475,
       "kind": "resource",
       "target": "now_bar_cardview_2nd_card_bottom_offset"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 469,
+      "line": 478,
       "kind": "resource",
       "target": "now_bar_cardview_3rd_card_bottom_offset"
     },

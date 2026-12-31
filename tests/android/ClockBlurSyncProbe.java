@@ -204,6 +204,8 @@ public final class ClockBlurSyncProbe {
         android.graphics.Rect originalBounds =
                 new android.graphics.Rect(nativeBackground.getBounds());
         MediaBlurHost.hold(blurHost);
+        check(MediaBlurHost.tracksAlpha(blurHost) && !MediaBlurHost.tracksAlpha(new View(context)),
+                "Holding a blur host must not intercept unrelated alpha writes");
         check(blurHost.getAlpha() == 0f, "Native blur host was not suppressed");
         check(
                 blurHost.getBackground() == nativeBackground,
@@ -218,6 +220,7 @@ public final class ClockBlurSyncProbe {
         nativeBackground.setAlpha(17);
         int updatedDrawableAlpha = nativeBackground.getAlpha();
         MediaBlurHost.release(blurHost);
+        check(!MediaBlurHost.tracksAlpha(blurHost), "Released host still intercepts alpha");
         check(blurHost.getAlpha() == .4f, "Latest native alpha was not restored");
         check(
                 nativeBackground.getAlpha() == updatedDrawableAlpha,
