@@ -1081,8 +1081,13 @@ public final class DepthContractsTest {
     }
 
     private static void drawLeases() throws Exception {
-        for (int first : new int[] {DrawHookLeases.DEPTH, DrawHookLeases.CLOCK}) {
-            int both = DrawHookLeases.CLOCK | DrawHookLeases.DEPTH;
+        verifyDrawOwners(DrawHookLeases.CLOCK);
+        verifyDrawOwners(DrawHookLeases.CAPTURE);
+    }
+
+    private static void verifyDrawOwners(int partner) throws Exception {
+        for (int first : new int[] {DrawHookLeases.DEPTH, partner}) {
+            int both = partner | DrawHookLeases.DEPTH;
             int second = both ^ first;
             DrawHookLeases leases = new DrawHookLeases();
             int[] calls = new int[2];

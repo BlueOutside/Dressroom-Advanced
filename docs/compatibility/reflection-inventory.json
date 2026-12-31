@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 367,
+  "sourceFiles": 368,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -991,6 +991,12 @@
       "line": 33,
       "kind": "public-method",
       "target": "getData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ViewDrawHooks.java",
+      "line": 16,
+      "kind": "declared-method",
+      "target": "draw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ViewGroupDrawHooks.java",
@@ -2086,43 +2092,37 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 189,
-      "kind": "declared-method",
-      "target": "draw"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 224,
+      "line": 227,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1132,
+      "line": 1105,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.widget.CropImageView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1136,
+      "line": 1109,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1168,
+      "line": 1141,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.editorcomponent.component.wallpaper.image.effects.weather.WeatherSurfaceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1176,
+      "line": 1149,
       "kind": "declared-method",
       "target": "surfaceCreated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1178,
+      "line": 1151,
       "kind": "declared-method",
       "target": "surfaceChanged"
     },
@@ -2344,19 +2344,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorBlurCapture.java",
-      "line": 233,
+      "line": 235,
       "kind": "declared-method",
       "target": "drawBlurEffect"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorBlurCapture.java",
-      "line": 234,
-      "kind": "declared-method",
-      "target": "draw"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/EditorBlurCapture.java",
-      "line": 481,
+      "line": 498,
       "kind": "public-method",
       "target": "getDrawableBounds"
     },

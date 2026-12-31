@@ -71,7 +71,7 @@ final class DepthEffects {
     private static java.lang.ref.WeakReference<View> editorWallpaper =
             new java.lang.ref.WeakReference<>(null);
     private static XposedModule hookModule;
-    private static final java.util.ArrayList<Runnable> drawUnhooks = new java.util.ArrayList<>();
+    private static Runnable groupRelease, clockRelease, textRelease;
     private static volatile boolean hasEntries;
     private static boolean installed;
 
@@ -132,6 +132,15 @@ final class DepthEffects {
     }
 
     static Object dispatchDraw(io.github.libxposed.api.XposedInterface.Chain chain) throws Throwable {
+        return drawOwner(chain, false);
+    }
+
+    static Object drawClock(io.github.libxposed.api.XposedInterface.Chain chain) throws Throwable {
+        return drawOwner(chain, true);
+    }
+
+    private static Object drawOwner(io.github.libxposed.api.XposedInterface.Chain chain,
+            boolean wholeClock) throws Throwable {
         if (!hasEntries) return chain.proceed();
         Object target = chain.getThisObject();
         if (!(target instanceof View))
@@ -142,7 +151,8 @@ final class DepthEffects {
                 || entry.mask == null
                 || !entry.enabled
                 || (entry.editor && sourcePending)
-                || (entry.nodeClip && !entry.ambientDraw && !transitioning(view))
+                || (wholeClock && !entry.wholeDraw)
+                || (!wholeClock && entry.nodeClip && !entry.ambientDraw && !transitioning(view))
                 || drawingClock.get()
                 || subjectSuppressed(view, entry))
             return chain.proceed();
@@ -167,105 +177,71 @@ final class DepthEffects {
         }
     }
 
-    private static void syncDrawHooks() {
-        boolean active;
+    private static Object drawText(io.github.libxposed.api.XposedInterface.Chain chain)
+            throws Throwable {
+        if (!hasEntries || drawingClock.get())
+            return chain.proceed();
+        View view = (View) chain.getThisObject();
+        Entry entry = textDrawEntry(view);
+        if (entry == null
+                || entry.mask == null
+                || !entry.enabled
+                || (entry.editor && sourcePending)
+                || subjectSuppressed(view, entry))
+            return chain.proceed();
+        Canvas canvas = (Canvas) chain.getArg(0);
+        Matrix mask =
+                visibleMask(canvas, view, entry);
+        if (mask == null) return chain.proceed();
+        int save = canvas.saveLayer(null, null);
+        try {
+            Object result = chain.proceed();
+            eraseSubject(canvas, view, entry, mask);
+            return result;
+        } finally {
+            canvas.restoreToCount(save);
+        }
+    }
+
+    private static synchronized void syncDrawHooks() {
+        boolean clock = false, group = false, text = false;
         synchronized (entries) {
             drawTargets = null;
-            active = !entries.isEmpty();
-            hasEntries = active;
-        }
-        if (active == !drawUnhooks.isEmpty()) return;
-        synchronized (DepthEffects.class) {
-            active = !entries.isEmpty();
-            hasEntries = active;
-            if (active && drawUnhooks.isEmpty() && hookModule != null) {
-                XposedModule module = hookModule;
-                try (HookTransaction hooks = new HookTransaction()) {
-                    java.util.ArrayList<Runnable> pending = new java.util.ArrayList<>(3);
-                    Runnable h1 = ViewGroupDrawHooks.acquire(module, DrawHookLeases.DEPTH);
-                    hooks.add(h1);
-                    pending.add(h1);
-                    Runnable h2 =
-                            module.hook(View.class.getDeclaredMethod("draw", Canvas.class))
-                                            .setId("dressroom-advanced.depth-whole-clock")
-                                            .intercept(
-                                                    chain -> {
-                                                        if (!hasEntries) return chain.proceed();
-                                                        View view = (View) chain.getThisObject();
-                                                        Entry entry = drawTargets().get(view);
-                                                        if (entry == null
-                                                                || entry.mask == null
-                                                                || !entry.enabled
-                                                                || (entry.editor && sourcePending)
-                                                                || !entry.wholeDraw
-                                                                || drawingClock.get()
-                                                                || subjectSuppressed(view, entry))
-                                                            return chain.proceed();
-                                                        Canvas canvas = (Canvas) chain.getArg(0);
-                                                        Matrix mask =
-                                                                visibleMask(canvas, view, entry);
-                                                        if (mask == null) return chain.proceed();
-                                                        int save = canvas.saveLayer(null, null);
-                                                        boolean previous = drawingClock.get();
-                                                        drawingClock.set(true);
-                                                        try {
-                                                            Object result = chain.proceed();
-                                                            eraseSubject(canvas, view, entry, mask);
-                                                            return result;
-                                                        } finally {
-                                                            drawingClock.set(previous);
-                                                            canvas.restoreToCount(save);
-                                                        }
-                                                    })
-                                    ::unhook;
-                    hooks.add(h2);
-                    pending.add(h2);
-                    Runnable h3 =
-                            module.hook(TextView.class.getDeclaredMethod("onDraw", Canvas.class))
-                                            .setId("dressroom-advanced.depth-digit-draw")
-                                            .intercept(
-                                                    chain -> {
-                                                        if (!hasEntries || drawingClock.get())
-                                                            return chain.proceed();
-                                                        View view = (View) chain.getThisObject();
-                                                        Entry entry = textDrawEntry(view);
-                                                        if (entry == null
-                                                                || entry.mask == null
-                                                                || !entry.enabled
-                                                                || (entry.editor && sourcePending)
-                                                                || subjectSuppressed(view, entry))
-                                                            return chain.proceed();
-                                                        Canvas canvas = (Canvas) chain.getArg(0);
-                                                        Matrix mask =
-                                                                visibleMask(canvas, view, entry);
-                                                        if (mask == null) return chain.proceed();
-                                                        int save = canvas.saveLayer(null, null);
-                                                        try {
-                                                            Object result = chain.proceed();
-                                                            eraseSubject(canvas, view, entry, mask);
-                                                            return result;
-                                                        } finally {
-                                                            canvas.restoreToCount(save);
-                                                        }
-                                                    })
-                                    ::unhook;
-                    hooks.add(h3);
-                    pending.add(h3);
-                    hooks.commit();
-                    drawUnhooks.addAll(pending);
-                } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-                    DressroomModule.note("Depth draw hooks unavailable", error);
-                }
-            } else if (!active && !drawUnhooks.isEmpty()) {
-                for (int i = drawUnhooks.size() - 1; i >= 0; i--) {
-                    try {
-                        drawUnhooks.get(i).run();
-                    } catch (RuntimeException | LinkageError ignored) {
-                    }
-                }
-                drawUnhooks.clear();
+            hasEntries = !entries.isEmpty();
+            for (var item : entries.entrySet()) {
+                View owner = item.getKey();
+                if (owner == null) continue;
+                clock |= item.getValue().wholeDraw;
+                group |= owner instanceof ViewGroup;
+                text |= owner instanceof TextView || owner instanceof ViewGroup;
+                if (clock && group && text) break;
             }
         }
+        if (hookModule == null) return;
+        // An unavailable digit fallback must not undo the group or whole-clock cut.
+        groupRelease = syncDrawHook(group, groupRelease, "group",
+                () -> ViewGroupDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
+        clockRelease = syncDrawHook(clock, clockRelease, "clock",
+                () -> ViewDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
+        textRelease = syncDrawHook(text, textRelease, "text",
+                () -> hookModule.hook(TextView.class.getDeclaredMethod("onDraw", Canvas.class))
+                        .setId("dressroom-advanced.depth-digit-draw")
+                        .intercept(DepthEffects::drawText)::unhook);
+    }
+
+    private interface DrawInstaller {
+        Runnable install() throws ReflectiveOperationException;
+    }
+
+    private static Runnable syncDrawHook(boolean needed, Runnable release, String name,
+            DrawInstaller installer) {
+        try {
+            if (needed) return release != null ? release : installer.install();
+            if (release != null) release.run();
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            DressroomModule.note("Depth " + name + " draw hook unavailable", error);
+        }
+        return null;
     }
 
     private static Matrix visibleMask(Canvas canvas, View view, Entry entry) {
@@ -341,6 +317,7 @@ final class DepthEffects {
                 return;
             }
             entry = new Entry(png, mask);
+            entry.wholeDraw = isClockView(view);
             entries.put(view, entry);
             syncDrawHooks();
         }
@@ -358,7 +335,6 @@ final class DepthEffects {
         }
         boolean aodChanged = entry.hideOnAod != hideOnAod || entry.aodView != aodView;
         entry.enabled = true;
-        entry.wholeDraw = isClockView(view);
         entry.nodeClip = false;
         entry.hideOnAod = hideOnAod;
         entry.aodView = aodView;
@@ -473,14 +449,12 @@ final class DepthEffects {
 
     private static Entry inheritedSubject(View view) {
         if (!hasEntries) return null;
-        synchronized (entries) {
-            if (entries.isEmpty()) return null;
-            for (View current = view; current != null; ) {
-                Entry entry = entries.get(current);
-                if (entry != null && entry.enabled) return entry;
-                android.view.ViewParent parent = current.getParent();
-                current = parent instanceof View up ? up : null;
-            }
+        DepthDrawTargets<View, Entry> snapshot = drawTargets();
+        for (View current = view; current != null; ) {
+            Entry entry = snapshot.get(current);
+            if (entry != null && entry.enabled) return entry;
+            android.view.ViewParent parent = current.getParent();
+            current = parent instanceof View up ? up : null;
         }
         return null;
     }
@@ -888,7 +862,6 @@ final class DepthEffects {
             boolean dynamic = currentGraphicalSource() || hasVideoTrackForCurrentSource();
             if(currentGraphicalSource() && entry.editorViewport.get()==null)
                 entry.editorViewport=new java.lang.ref.WeakReference<>(EditorWallpaperSource.findPreviewContainer(view.getRootView()));
-            entry.wholeDraw = isClockView(view);
             if(entry.wholeDraw) DepthViewMotion.watch(view, dynamic);
             entry.nodeClip = false;
             ClockContentClip.watch(view, false);

@@ -34,6 +34,8 @@ final class EditorBlurCapture {
     private static final Paint SNAPSHOT_PAINT = new Paint(Paint.FILTER_BITMAP_FLAG);
     private static WallpaperSnapshot snapshotCache;
     private static boolean installed;
+    private static DressroomModule hookModule;
+    private static Runnable drawRelease;
     private static boolean reported;
 
     private static final class LayerState {
@@ -231,7 +233,6 @@ final class EditorBlurCapture {
     static void install(DressroomModule module) throws ReflectiveOperationException {
         if (installed || !EditorWidgetBlur.canvasSupported()) return;
         Method blur = View.class.getDeclaredMethod("drawBlurEffect", Canvas.class);
-        Method draw = View.class.getDeclaredMethod("draw", Canvas.class);
         try (HookTransaction hooks = new HookTransaction()) {
             hooks.add(module.hook(blur)
                     .setId("dressroom-advanced.editor-canvas-blur-capture")
@@ -267,34 +268,33 @@ final class EditorBlurCapture {
                             else capturing.set(previous);
                         }
                     })::unhook);
-            hooks.add(module.hook(draw)
-                    .setId("dressroom-advanced.editor-canvas-blur-wallpaper")
-                    .intercept(chain -> {
-                        Capture capture = capturing.get();
-                        if (capture == null) return chain.proceed();
-                        View image = capture.image.get();
-                        if (image == null || chain.getThisObject() != image.getRootView()
-                                || ((Canvas) chain.getArg(0)).isHardwareAccelerated())
-                            return chain.proceed();
-                        try {
-                            drawWallpaper(
-                                    image,
-                                    capture.frame.get(),
-                                    capture.cropBounds(image),
-                                    (Canvas) chain.getArg(0));
-                        } catch (RuntimeException error) {
-                            if (!reported) {
-                                reported = true;
-                                DressroomModule.note("Editor wallpaper blur capture", error);
-                            }
-                        }
-                        return null;
-                    })::unhook);
             module.deoptimize(blur);
-            module.deoptimize(draw);
+            hookModule = module;
             hooks.commit();
             installed = true;
         }
+    }
+
+    static boolean drawRoot(io.github.libxposed.api.XposedInterface.Chain chain) {
+        Capture capture = capturing.get();
+        if (capture == null) return false;
+        View image = capture.image.get();
+        if (image == null || chain.getThisObject() != image.getRootView()
+                || ((Canvas) chain.getArg(0)).isHardwareAccelerated())
+            return false;
+        try {
+            drawWallpaper(
+                    image,
+                    capture.frame.get(),
+                    capture.cropBounds(image),
+                    (Canvas) chain.getArg(0));
+        } catch (RuntimeException error) {
+            if (!reported) {
+                reported = true;
+                DressroomModule.note("Editor wallpaper blur capture", error);
+            }
+        }
+        return true;
     }
 
     static boolean available() {
@@ -312,6 +312,14 @@ final class EditorBlurCapture {
         }
         capture = new Capture(view, clock);
         if (capture.wallpaper(view) == null) return false;
+        if (drawRelease == null) {
+            try {
+                drawRelease = ViewDrawHooks.acquire(hookModule, DrawHookLeases.CAPTURE);
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                DressroomModule.note("Editor wallpaper draw hook unavailable", error);
+                return false;
+            }
+        }
         targets.put(view, capture);
         capture.watch(view);
         return true;
@@ -325,6 +333,15 @@ final class EditorBlurCapture {
     static void clear(View view) {
         Capture capture = targets.remove(view);
         if (capture != null) capture.release(view);
+        if (drawRelease != null && targets.isEmpty()) {
+            Runnable release = drawRelease;
+            drawRelease = null;
+            try {
+                release.run();
+            } catch (RuntimeException | LinkageError error) {
+                DressroomModule.note("Editor wallpaper draw cleanup unavailable", error);
+            }
+        }
     }
 
     static void afterPlacement(View root) {
