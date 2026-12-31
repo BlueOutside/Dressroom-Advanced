@@ -2,6 +2,7 @@
 
 ## Overview
 
+- [Hook stability checklist](HOOK_PROGRESS.md) tracks implementation and device checks.
 - [Architecture](ARCHITECTURE.md): source folders and rendering ownership.
 - [Current validation](VALIDATION.md): what has been checked on each device.
 - [Test suites](../tests/README.md): JVM, Android, native glyph and integration checks.
