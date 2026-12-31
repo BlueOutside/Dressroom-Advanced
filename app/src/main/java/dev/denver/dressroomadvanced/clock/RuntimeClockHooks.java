@@ -43,9 +43,9 @@ final class RuntimeClockHooks {
     private final java.util.Map<View, android.animation.Animator> mediaPageReturns = new WeakHashMap<>();
     private final ThreadLocal<List<View>> closingMediaClocks = new ThreadLocal<>();
     private final ThreadLocal<Boolean> closingOrphanedMedia = ThreadLocal.withInitial(() -> false);
-    private final java.util.Map<View, Integer> settingsRetries =
+    private final java.util.Map<View, Retry> settingsRetries =
             Collections.synchronizedMap(new WeakHashMap<>());
-    private final java.util.Map<View, Integer> fontRetries =
+    private final java.util.Map<View, Retry> fontRetries =
             Collections.synchronizedMap(new WeakHashMap<>());
     private final DiscoveryBootstrap bootstrap = new DiscoveryBootstrap();
     private final java.util.Map<ClassLoader, Integer> discoveryRetries = new WeakHashMap<>();
@@ -1009,6 +1009,7 @@ final class RuntimeClockHooks {
                 profiles.remove(view);
                 missingProfiles.remove(view);
                 settingsRetries.remove(view);
+                fontRetries.remove(view);
                 BlurEffects.bindSettings(view, null);
                 if (effects.remove(view)) {
                     ShadowEffects.apply(view, false, 0, 0, 0, 0);
@@ -1035,6 +1036,7 @@ final class RuntimeClockHooks {
             }
             if (settings == null) {
                 profiles.remove(view);
+                fontRetries.remove(view);
                 if (!waitingForFont && identity != null) {
                     missingProfiles.put(
                             view,
@@ -1049,27 +1051,18 @@ final class RuntimeClockHooks {
                 BlurEffects.bindSettings(view, null);
                 if (effects.remove(view)) ShadowEffects.apply(view, false, 0, 0, 0, 0);
                 applyDepth(view, null);
-                int attempt = settingsRetries.getOrDefault(view, 0);
-                if (waitingForFont && attempt < 4 && view.isAttachedToWindow()) {
-                    settingsRetries.put(view, attempt + 1);
-                    WeakReference<View> reference = new WeakReference<>(view);
-                    main.postDelayed(
-                            () -> {
-                                View clock = reference.get();
-                                if (clock != null && clock.isAttachedToWindow()) apply(clock);
-                            },
-                            250L << attempt);
-                }
+                if (waitingForFont) retryApply(view, settingsRetries);
                 return;
             }
             missingProfiles.remove(view);
             profiles.put(view, settings);
             DateEffects.bindSettings(view, settings);
             BlurEffects.bindSettings(view, settings);
-            if (FontAxisSettings.stretchAllowed(view.getContext(), settings)
-                    && settings.getBoolean("manual")
+            boolean manual = settings.getBoolean("manual")
                     && settings.getFloatArray("manualHeights") != null
-                    && restoringFont.add(view)) {
+                    && FontAxisSettings.stretchAllowed(view.getContext(), settings);
+            if (!manual) fontRetries.remove(view);
+            if (manual && restoringFont.add(view)) {
                 try {
                     Object current = ClockBinding.of(view).font(view);
                     if (current != null) {
@@ -1078,16 +1071,8 @@ final class RuntimeClockHooks {
                         Object restored = SavedStretch.font(current, heights);
                         if (restored != current) Reflect.call(view, "setFontType", restored);
                         fontRetries.remove(view);
-                    } else if (fontRetries.getOrDefault(view, 0) < 4 && view.isAttachedToWindow()) {
-                        int attempt = fontRetries.getOrDefault(view, 0);
-                        fontRetries.put(view, attempt + 1);
-                        WeakReference<View> reference = new WeakReference<>(view);
-                        main.postDelayed(
-                                () -> {
-                                    View clock = reference.get();
-                                    if (clock != null && clock.isAttachedToWindow()) apply(clock);
-                                },
-                                250L << attempt);
+                    } else {
+                        retryApply(view, fontRetries);
                     }
                 } catch (Exception error) {
                     module.report("Saved runtime stretch restore unavailable", error);
@@ -1112,18 +1097,29 @@ final class RuntimeClockHooks {
             view.invalidate();
         } catch (Exception e) {
             module.report("Runtime settings apply deferred", e);
-            int attempt = settingsRetries.getOrDefault(view, 0);
-            if (!providerReady && attempt < 4 && view.isAttachedToWindow()) {
-                settingsRetries.put(view, attempt + 1);
-                WeakReference<View> reference = new WeakReference<>(view);
-                main.postDelayed(
-                        () -> {
-                            View clock = reference.get();
-                            if (clock != null && clock.isAttachedToWindow()) apply(clock);
-                        },
-                        250L << attempt);
-            }
+            if (!providerReady) retryApply(view, settingsRetries);
         }
+    }
+
+    private record Retry(int attempt, boolean pending) {}
+
+    private void retryApply(View view, java.util.Map<View, Retry> retries) {
+        if (!view.isAttachedToWindow()) return;
+        Retry previous = retries.get(view);
+        if (previous != null && (previous.pending || previous.attempt >= 4)) return;
+        Retry ticket = new Retry(previous == null ? 1 : previous.attempt + 1, true);
+        retries.put(view, ticket);
+        WeakReference<View> reference = new WeakReference<>(view);
+        main.postDelayed(() -> {
+            View clock = reference.get();
+            if (clock == null || retries.get(clock) != ticket) return;
+            if (!clock.isAttachedToWindow()) {
+                retries.remove(clock);
+                return;
+            }
+            retries.put(clock, new Retry(ticket.attempt, false));
+            apply(clock);
+        }, 250L << (ticket.attempt - 1));
     }
 
     private void track(View view) {
@@ -1151,14 +1147,14 @@ final class RuntimeClockHooks {
                             apply(clock);
                             applyBlur(clock);
                             DateEffects.apply(clock);
-                            profile = profiles.get(clock);
+                            return; // apply already synchronized depth for this layout.
                         }
                     } else if (profile.getInt(LayoutOrientation.FIELD) != orientation
                             || ScreenIdentity.value(profile) != screen) {
                         apply(clock);
                         applyBlur(clock);
                         DateEffects.apply(clock);
-                        profile = profiles.get(clock);
+                        return;
                     }
                     if (profile != null
                             && DepthBinding.provider(clock)

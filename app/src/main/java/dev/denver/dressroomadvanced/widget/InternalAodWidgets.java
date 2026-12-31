@@ -2079,18 +2079,8 @@ final class InternalAodWidgets {
                 // Continue with direct and supplier-backed providers.
             }
         }
-        for (Class<?> cursor = owner.getClass();
-                cursor != null && cursor != Object.class;
-                cursor = cursor.getSuperclass()) {
-            for (Field field : cursor.getDeclaredFields()) {
-                if (Modifier.isStatic(field.getModifiers()) || field.getType().isPrimitive()) continue;
-                try {
-                    field.setAccessible(true);
-                    if (field.get(owner) instanceof Context ctx) return ctx;
-                } catch (IllegalAccessException | RuntimeException ignored) {
-                }
-            }
-        }
+        Context direct = Reflect.firstInstance(owner, Context.class);
+        if (direct != null) return direct;
         try {
             Object unwrapped = NativeDependency.unwrapSupplier(owner, "context", Context.class);
             if (unwrapped instanceof Context ctx) return ctx;

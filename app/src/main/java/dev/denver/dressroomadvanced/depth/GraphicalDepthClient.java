@@ -33,7 +33,7 @@ final class GraphicalDepthClient {
     private static final Map<View, Key> targets = new WeakHashMap<>(); // main thread
     private static final Map<Key, Reader> readers = new HashMap<>(); // worker only
     private static final Map<Key,VideoDepthTrack.DecodedFrame> presented=new HashMap<>(); // main only
-    private static boolean scheduled;
+    private static boolean scheduled, tickPosted;
     private static final AtomicBoolean polling=new AtomicBoolean();
     private static final AtomicReference<Delivery> ready=new AtomicReference<>();
     private static volatile Work work=new Work(java.util.List.of(),null,250);
@@ -156,12 +156,9 @@ final class GraphicalDepthClient {
     }
 
     private static void requestTick() {
-        if (scheduled) {
-            main.removeCallbacks(deferredTick);
-            android.view.Choreographer.getInstance().removeFrameCallback(vsync);
-        }
-        scheduled = true;
-        main.post(deferredTick);
+        if (tickPosted) return;
+        if (scheduled) android.view.Choreographer.getInstance().removeFrameCallback(vsync);
+        tickPosted = scheduled = main.post(deferredTick);
     }
 
     private static void schedule() {
@@ -174,8 +171,14 @@ final class GraphicalDepthClient {
             requestTick();
         }
     }
+    private static boolean containsRequest(java.util.List<Request> requests, Key key) {
+        for (int i = 0; i < requests.size(); i++)
+            if (requests.get(i).key.equals(key)) return true;
+        return false;
+    }
+
     private static void tick() {
-        scheduled = false;
+        scheduled = tickPosted = false;
         // Presentation never waits for a new decode. As with prepared video mattes,
         // use the newest complete snapshot already available before this draw.
         Delivery latest=ready.getAndSet(null);
@@ -188,7 +191,7 @@ final class GraphicalDepthClient {
         else GraphicalDepthCadence.clear();
         for (var item : targets.entrySet()) {
             View view = item.getKey(); Key key = item.getValue();
-            if (drawable(view, key) && requests.stream().noneMatch(r -> r.key.equals(key)))
+            if (drawable(view, key) && !containsRequest(requests, key))
                 requests.add(new Request(key, view.getContext().getApplicationContext()));
         }
         Scan pending = scan;
@@ -206,12 +209,15 @@ final class GraphicalDepthClient {
                 }
                 if (SystemClock.uptimeMillis() >= scan.until) {
                     scan = null; visibilityDirty = true; pending.callback.done(null, "Native graphical frame is not ready. Reopen this wallpaper's preview and retry."); pending.finished.run();
-                } else if (requests.stream().noneMatch(r -> r.key.equals(pending.key))) requests.add(new Request(pending.key, clock.getContext().getApplicationContext()));
+                } else if (!containsRequest(requests, pending.key)) requests.add(new Request(pending.key, clock.getContext().getApplicationContext()));
             }
         }
         timing.update(SystemClock.uptimeMillis(), !requests.isEmpty(),
                 requests.stream().anyMatch(r -> r.key.editor), WallpaperMotion.interactive());
-        work=new Work(java.util.List.copyOf(requests),scan,timing.readDelayMs());
+        Work previous = work;
+        if (previous.scan != scan || previous.delayMs != timing.readDelayMs()
+                || !previous.requests.equals(requests))
+            work = new Work(java.util.List.copyOf(requests), scan, timing.readDelayMs());
         if (visibilityDirty) {
             visibilityDirty = false;
             ArrayList<View> watched = new ArrayList<>(targets.keySet());
@@ -228,9 +234,11 @@ final class GraphicalDepthClient {
     private static void startPolling() {
         if(!work.requests.isEmpty() && polling.compareAndSet(false,true))worker.execute(GraphicalDepthClient::poll);
     }
+    private static Work previousPoll;
     private static void poll() {
         Work snapshot=work;
         if(snapshot.requests.isEmpty()) {
+            previousPoll = null;
             for(Reader reader:readers.values())reader.close();readers.clear();
             encodedScan=null;encodedSeed=null;ready.set(null);polling.set(false);
             // A new main-thread request may have raced the stop boundary.
@@ -238,10 +246,15 @@ final class GraphicalDepthClient {
             return;
         }
         try {
-            readers.entrySet().removeIf(item->{
-                if(snapshot.requests.stream().anyMatch(r->r.key.equals(item.getKey())))return false;
-                item.getValue().close();return true;
-            });
+            // The producer polls faster than VSYNC. Reconcile only on a new request set.
+            if (snapshot != previousPoll) {
+                readers.entrySet().removeIf(item -> {
+                    if (containsRequest(snapshot.requests, item.getKey())) return false;
+                    item.getValue().close();
+                    return true;
+                });
+                previousPoll = snapshot;
+            }
             boolean changed=false;
             for(Request request:snapshot.requests) {
                 Reader reader=readers.computeIfAbsent(request.key,ignored->new Reader());
@@ -286,7 +299,12 @@ final class GraphicalDepthClient {
             Bundle result = request.context.getContentResolver().call(SettingsProvider.URI, GraphicalDepthBroker.READ, null, query);
             SharedMemory memory = result == null ? null : result.getParcelable("memory", SharedMemory.class);
             String channel = result == null ? "" : result.getString("channel", "");
-            if (memory == null) { reader.close(); return null; }
+            if (memory == null) {
+                reader.close();
+                // Editor registration can trail the first request. Avoid a two-second blank cut.
+                if (key.editor) reader.queryAt = now + 250;
+                return null;
+            }
             if (!channel.equals(reader.channel) || reader.memory == null) {
                 reader.close(); reader.memory = memory; reader.data = memory.mapReadWrite().order(ByteOrder.nativeOrder()); reader.channel = channel;
             } else memory.close();

@@ -27,6 +27,38 @@ final class Reflect {
             };
     private static final Object[] NO_ARGUMENTS = new Object[0];
 
+    // Cache the lookup only. A host can replace its context on configuration changes.
+    private static final ClassValue<Field[]> objectFields = new ClassValue<>() {
+        @Override protected Field[] computeValue(Class<?> type) {
+            List<Field> fields = new ArrayList<>();
+            for (Class<?> c = type; c != null && c != Object.class; c = c.getSuperclass()) {
+                for (Field field : c.getDeclaredFields()) {
+                    if (java.lang.reflect.Modifier.isStatic(field.getModifiers())
+                            || field.getType().isPrimitive()) continue;
+                    try {
+                        field.setAccessible(true);
+                        fields.add(field);
+                    } catch (RuntimeException inaccessible) {
+                        // Other fields on the same host may still be accessible.
+                    }
+                }
+            }
+            return fields.toArray(new Field[0]);
+        }
+    };
+
+    static <T> T firstInstance(Object owner, Class<T> target) {
+        if (owner == null) return null;
+        for (Field field : objectFields.get(owner.getClass())) {
+            try {
+                Object value = field.get(owner);
+                if (target.isInstance(value)) return target.cast(value);
+            } catch (IllegalAccessException | RuntimeException ignored) {
+            }
+        }
+        return null;
+    }
+
     static Field findField(Class<?> type, String name) throws NoSuchFieldException {
         Members cache = members.get(type);
         Field cached = cache.fields.get(name);

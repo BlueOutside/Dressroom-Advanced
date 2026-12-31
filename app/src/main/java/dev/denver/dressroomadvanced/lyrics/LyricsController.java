@@ -107,7 +107,7 @@ public final class LyricsController {
     private boolean isVisible = false;
     private boolean trackingActive = false;
     private String currentTrackKey = "";
-    private long trackGeneration;
+    private volatile long trackGeneration;
     private final LyricsPlaybackClock playbackClock = new LyricsPlaybackClock();
     private WeakReference<ViewGroup> boundPage = new WeakReference<>(null);
     private WeakReference<ViewGroup> boundControls = new WeakReference<>(null);
@@ -1447,7 +1447,8 @@ public final class LyricsController {
             // Reset lyrics view with loading state
             lyricsView.setLyrics(null);
 
-            LyricsBridge.requestLyrics(context, displayArtist, displayTitle, album, durationMs, entry -> {
+            LyricsBridge.requestLyrics(context, displayArtist, displayTitle, album, durationMs,
+                    () -> requestGeneration == trackGeneration, entry -> {
                 if (requestGeneration == trackGeneration && trackKey.equals(currentTrackKey)) {
                     lyricsView.setLyrics(entry);
                     refreshCoverOnly();

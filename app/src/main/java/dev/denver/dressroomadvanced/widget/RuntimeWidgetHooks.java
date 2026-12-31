@@ -666,7 +666,8 @@ final class RuntimeWidgetHooks {
         synchronized (controllers) {
             current = new ArrayList<>(controllers.keySet());
         }
-        for (Object controller : current) refresh(controller, force);
+        // One invalidation per batch. WidgetEngine keys snapshots by screen and orientation.
+        for (Object controller : current) refresh(controller, force, false);
     }
 
     private io.github.libxposed.api.XposedInterface.HookHandle watchWallpaper(Class<?> provider)
@@ -786,6 +787,10 @@ final class RuntimeWidgetHooks {
     }
 
     private void refresh(Object controller, boolean force) {
+        refresh(controller, force, force);
+    }
+
+    private void refresh(Object controller, boolean force, boolean invalidateSettings) {
         if (!needsRefresh(controller, force)) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             WeakReference<Object> reference = new WeakReference<>(controller);
@@ -798,6 +803,7 @@ final class RuntimeWidgetHooks {
             return;
         }
         try {
+            if (invalidateSettings) module.widgetEngine.invalidate();
             if (legacyControllers.contains(controller.getClass())) {
                 refreshLegacy(controller, force);
                 return;
@@ -862,7 +868,6 @@ final class RuntimeWidgetHooks {
                     throw error;
                 }
             }
-            if (force) module.widgetEngine.invalidate();
             Bundle widgets = module.widgetEngine.settings(root.getContext());
             boolean alignChanged = false;
             if (widgets.getBoolean("layout") || state.layout.startsWith("true:")) {
@@ -1012,7 +1017,6 @@ final class RuntimeWidgetHooks {
                 throw error;
             }
         }
-        if (force) module.widgetEngine.invalidate();
         Bundle settings = module.widgetEngine.settings(root.getContext());
         if (earlyControllers.contains(controller.getClass()) && !module.widgetEngine.earlyCapacity(grid)) {
             float scale = settings.getFloat("scale", 1f);

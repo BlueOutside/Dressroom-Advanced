@@ -119,6 +119,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     private final List<Chronometer> activeChronos = new ArrayList<>();
     private final List<ValueAnimator> activeRowAnimators = new ArrayList<>();
     private final List<SwipeableRowLayout> magneticRows = new ArrayList<>();
+    private final Map<String, Long> visibleClearable = new LinkedHashMap<>();
     private final List<View> clearableRowViews = new ArrayList<>();
     private final Map<String, CachedRow> rowCache = new LinkedHashMap<>();
     private final Map<String, LiveContent> liveContents = new LinkedHashMap<>();
@@ -205,11 +206,42 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     private record ScrollAnchor(List<RowPosition> rows, int fallbackY) {}
 
     private final Runnable onNotificationsChanged = this::handleLiveNotificationsUpdate;
-    private final Runnable expireDismissals = () -> {
-        optimisticDismissals.entrySet().removeIf(entry -> entry.getValue().until <= SystemClock.uptimeMillis());
+    private final Runnable expireDismissals = this::expirePendingDismissals;
+    private long nextExpiry = Long.MAX_VALUE;
+
+    private void expirePendingDismissals() {
+        nextExpiry = Long.MAX_VALUE;
+        long now = SystemClock.uptimeMillis();
+        boolean expired = optimisticDismissals.values().removeIf(item -> item.until <= now);
+        for (Dismissal pending : optimisticDismissals.values()) scheduleExpiry(pending.until);
+        if (!expired) return;
         if (hasExternalSnapshot) requestExternalSnapshot();
         rebuildIfNeeded();
-    };
+    }
+
+    private void scheduleExpiry(long until) {
+        if (until >= nextExpiry) return;
+        nextExpiry = until;
+        handler.removeCallbacks(expireDismissals);
+        handler.postAtTime(expireDismissals, until);
+    }
+
+    private void resetDismissals() {
+        if (pendingClear != null) {
+            handler.removeCallbacks(pendingClear);
+            pendingClear = null;
+            for (CachedRow cached : rowCache.values()) {
+                cached.view.animate().cancel();
+                cached.view.animate().setStartDelay(0);
+                cached.view.setAlpha(1f);
+                cached.view.setTranslationX(0f);
+            }
+        }
+        handler.removeCallbacks(expireDismissals);
+        nextExpiry = Long.MAX_VALUE;
+        optimisticDismissals.clear();
+        dismissingKeys.clear();
+    }
 
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
@@ -346,7 +378,8 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     }
 
     private void handleLiveNotificationsUpdate() {
-        if (!previewOnly && isAttachedToWindow() && screenInteractive && isShown()) {
+        if (!previewOnly && isAttachedToWindow() && screenInteractive && isShown()
+                && getWindowVisibility() == VISIBLE) {
             rebuildIfNeeded();
         }
     }
@@ -370,6 +403,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         String nextId = cardId == null ? "" : cardId;
         if (!this.cardId.equals(nextId)) {
             rememberPresentation();
+            resetDismissals();
             selectedPkgFilter = "";
             expandedKeys.clear();
             cancelScrollRestore();
@@ -550,8 +584,17 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         }
     }
 
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        if (activeChronos == null) return;
+        syncChronometers();
+        if (visibility == VISIBLE && isAttachedToWindow() && !previewOnly && screenInteractive)
+            post(onNotificationsChanged);
+    }
+
     private void syncChronometers() {
-        boolean run = !pausedForAod && screenInteractive && isAttachedToWindow();
+        boolean run = !pausedForAod && screenInteractive && isAttachedToWindow() && isShown()
+                && getWindowVisibility() == VISIBLE;
         for (Chronometer c : activeChronos) {
             if (c == null) continue;
             if (run) c.start();
@@ -560,7 +603,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     }
 
     private List<DiyNowBarNotifications.NotiItem> resolveSourceItems() {
-        List<DiyNowBarNotifications.NotiItem> items = new ArrayList<>(resolveRawItems());
+        List<DiyNowBarNotifications.NotiItem> items = resolveRawItems();
+        if (optimisticDismissals.isEmpty()) return items;
+        items = new ArrayList<>(items);
         long now = SystemClock.uptimeMillis();
         items.removeIf(item -> {
             Dismissal pending = optimisticDismissals.get(item.key);
@@ -571,6 +616,8 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             }
             return true;
         });
+        if (!previewOnly && !hasExternalSnapshot && items.size() > maxItems)
+            items.subList(maxItems, items.size()).clear();
         return items;
     }
 
@@ -595,7 +642,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             }
             return filtered;
         }
-        return DiyNowBarNotifications.queryForCard(filterMode, packages, includeOngoing, maxItems);
+        // Reserve replacements before filtering pending dismissals to avoid a resize gap.
+        return DiyNowBarNotifications.queryForCard(filterMode, packages, includeOngoing,
+                maxItems + optimisticDismissals.size());
     }
 
     private void rebuildIfNeeded() {
@@ -626,6 +675,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
             cancelActiveRowAnimators();
             dismissingKeys.clear();
             for (View row : magneticRows) row.animate().cancel();
+            rowCache.clear();
+            liveContents.clear();
+            lastRenderedSig = "";
         }
 
         if (!groupByApp) selectedPkgFilter = "";
@@ -667,11 +719,11 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         }
 
         List<DiyNowBarNotifications.NotiItem> visibleItems = new ArrayList<>(allItems.size());
-        int clearableVisible = 0;
+        visibleClearable.clear();
         for (DiyNowBarNotifications.NotiItem item : allItems) {
             if (selectedPkgFilter.isEmpty() || selectedPkgFilter.equals(item.packageName)) {
                 visibleItems.add(item);
-                if (canDismiss(item)) clearableVisible++;
+                if (canDismiss(item)) visibleClearable.put(item.key, item.postTime);
             }
         }
         currentItemCount = visibleItems.size();
@@ -703,7 +755,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                                 getContext(), R.string.nowbar_noti_clear_all_full, "Clear all")
                         : ModuleStrings.getOrFallback(
                                 getContext(), R.string.nowbar_noti_clear_all, "Clear"));
-        clearAllBtn.setVisibility(clearableVisible > 0 ? VISIBLE : GONE);
+        clearAllBtn.setVisibility(!visibleClearable.isEmpty() ? VISIBLE : GONE);
 
         String chipSig = appCounts + "|" + appLabels + "|" + selectedPkgFilter + "|"
                 + groupByApp + "|" + lockedMasked + "|" + iconMode + "|" + accentColor;
@@ -2095,6 +2147,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
 
     private void completeSingleDismiss(DiyNowBarNotifications.NotiItem item) {
         dismissingKeys.remove(item.key);
+        // A collapsed swipe row is no longer reusable, including on rejected dismissals.
+        rowCache.remove(item.key);
+        liveContents.remove(item.key);
         if (previewOnly) {
             previewSamplePool.remove(item);
             lastRenderedSig = "";
@@ -2120,9 +2175,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     }
 
     private void holdDismissedItem(DiyNowBarNotifications.NotiItem item) {
-        optimisticDismissals.put(item.key, new Dismissal(item.postTime, SystemClock.uptimeMillis()+1200L));
-        handler.removeCallbacks(expireDismissals);
-        handler.postDelayed(expireDismissals,1200L);
+        long until = SystemClock.uptimeMillis() + 1200L;
+        optimisticDismissals.put(item.key, new Dismissal(item.postTime, until));
+        scheduleExpiry(until);
     }
 
     private void restoreDismissedItem(DiyNowBarNotifications.NotiItem item) {
@@ -2133,9 +2188,16 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         rebuildIfNeeded();
     }
 
+    private Runnable pendingClear;
+
     private void onClearAllClicked() {
+        if (pendingClear != null || !dismissingKeys.isEmpty()) return;
+        // Freeze the rows the user actually saw. The chip, ranking and even a
+        // notification's post time may change during the staggered exit.
+        boolean allApps = selectedPkgFilter.isEmpty();
+        Map<String, Long> targets = new LinkedHashMap<>(visibleClearable);
+        if (targets.isEmpty()) return;
         performOneUiHaptic(clearAllBtn, HAPTIC_SEM_EXPAND, HapticFeedbackConstants.CONFIRM);
-        List<DiyNowBarNotifications.NotiItem> items = resolveSourceItems();
         List<View> animateTargets = new ArrayList<>(clearableRowViews);
         int step = 50;
         long accumDelay = 0L;
@@ -2157,64 +2219,50 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
                         ? 0L
                         : Math.min(360L, accumDelay + DISMISS_SLIDE_DURATION_MS - 20L);
 
-        Runnable commitClear =
-                () -> {
-                    if (previewOnly) {
-                        previewSamplePool.removeIf(
-                                i ->
-                                        canDismiss(i)
-                                                && (selectedPkgFilter.isEmpty()
-                                                        || selectedPkgFilter.equals(
-                                                                i.packageName)));
-                        lastRenderedSig = "";
-                        rebuildIfNeeded();
-                        return;
-                    }
-                    if (hasExternalSnapshot) {
-                        if (selectedPkgFilter.isEmpty() && externalClearAllPi != null) {
-                              DiyNowBarNotifications.fireDismissCapability(
-                                      getContext(), externalClearAllPi, accepted -> requestExternalSnapshot());
-                        } else {
-                            for (DiyNowBarNotifications.NotiItem item : items) {
-                                if (canDismiss(item)
-                                        && (selectedPkgFilter.isEmpty()
-                                                || selectedPkgFilter.equals(item.packageName))) {
-                                      DiyNowBarNotifications.fireDismissCapability(
-                                            getContext(),
-                                            externalDismissIntents.get(item.key),
-                                              accepted -> requestExternalSnapshot());
-                                }
-                            }
-                        }
-                        externalSnapshot.removeIf(
-                                i ->
-                                        canDismiss(i)
-                                                && (selectedPkgFilter.isEmpty()
-                                                        || selectedPkgFilter.equals(
-                                                                i.packageName)));
-                        lastRenderedSig = "";
-                        rebuildIfNeeded();
-                        return;
-                    }
-                    List<String> keys = new ArrayList<>();
-                    for (DiyNowBarNotifications.NotiItem item : items) {
-                        if (canDismiss(item)
-                                && (selectedPkgFilter.isEmpty()
-                                        || selectedPkgFilter.equals(item.packageName))) {
-                            keys.add(item.key);
-                              holdDismissedItem(item);
+        pendingClear = () -> {
+            pendingClear = null;
+            // A rejected dismissal or a repost must not inherit an invisible row.
+            for (View row : animateTargets) {
+                row.animate().cancel();
+                row.animate().setStartDelay(0);
+                row.setAlpha(1f);
+                row.setTranslationX(0f);
+            }
+            if (previewOnly) {
+                previewSamplePool.removeIf(item -> Objects.equals(targets.get(item.key), item.postTime));
+            } else {
+                List<String> keys = new ArrayList<>();
+                for (var item : resolveSourceItems()) {
+                    if (!canDismiss(item) || !Objects.equals(targets.get(item.key), item.postTime))
+                        continue;
+                    keys.add(item.key);
+                    holdDismissedItem(item);
+                }
+                if (hasExternalSnapshot) {
+                    if (allApps && externalClearAllPi != null && keys.size() == targets.size()
+                            && targets.keySet().equals(externalDismissIntents.keySet())) {
+                        DiyNowBarNotifications.fireDismissCapability(getContext(), externalClearAllPi,
+                                accepted -> {
+                                    if (!accepted) optimisticDismissals.keySet().removeAll(keys);
+                                });
+                    } else {
+                        for (String key : keys) {
+                            DiyNowBarNotifications.fireDismissCapability(getContext(),
+                                    externalDismissIntents.get(key), accepted -> {
+                                        if (!accepted) optimisticDismissals.remove(key);
+                                    });
                         }
                     }
+                    requestExternalSnapshot();
+                } else {
                     DiyNowBarNotifications.dismissAll(keys);
-                      lastRenderedSig = "";
-                      rebuildIfNeeded();
-                };
-
-        if (delayMs > 0L) {
-            handler.postDelayed(commitClear, delayMs);
-        } else {
-            commitClear.run();
-        }
+                }
+            }
+            lastRenderedSig = "";
+            rebuildIfNeeded();
+        };
+        if (delayMs > 0L) handler.postDelayed(pendingClear, delayMs);
+        else pendingClear.run();
     }
 
     @Override
@@ -2255,6 +2303,7 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
     @Override
     protected void onDetachedFromWindow() {
         rememberPresentation();
+        resetDismissals();
         externalRequestGeneration++;
         if (externalPolicyReceiver != null) {
             getContext().unregisterReceiver(externalPolicyReceiver);
@@ -2281,11 +2330,9 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         cancelMagneticSprings();
         magneticRows.clear();
         clearableRowViews.clear();
-        dismissingKeys.clear();
-        handler.removeCallbacks(expireDismissals);
+        visibleClearable.clear();
         removeCallbacks(outerResize);
         outerResizeQueued = resizeAfterMotion = rebuildAfterMotion = false;
-        optimisticDismissals.clear();
         cancelScrollRestore();
         super.onDetachedFromWindow();
     }

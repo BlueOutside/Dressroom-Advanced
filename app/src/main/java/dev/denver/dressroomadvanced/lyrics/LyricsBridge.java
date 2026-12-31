@@ -8,6 +8,7 @@ import android.os.Looper;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /**
@@ -25,13 +26,23 @@ public final class LyricsBridge {
         return t;
     });
 
-    private static volatile LyricsEntry inMemoryCachedEntry;
-    private static volatile String inMemoryCacheKey = "";
+    private record Cached(String key, LyricsEntry entry) {}
+    private static volatile Cached cached;
+
+    private static LyricsEntry lookup(String key, long durationMs) {
+        Cached snapshot = cached;
+        if (snapshot == null || !snapshot.key.equals(key)) return null;
+        LyricsEntry entry = snapshot.entry;
+        if (entry.notFound() && entry.isExpired(System.currentTimeMillis(), LyricsCache.NEGATIVE_TTL_MS))
+            return null;
+        return entry.matchesDuration(durationMs) ? entry : null;
+    }
 
     private LyricsBridge() {}
 
     public static LyricsEntry inMemoryCurrent() {
-        return inMemoryCachedEntry;
+        Cached snapshot = cached;
+        return snapshot == null ? null : snapshot.entry;
     }
 
     public static void requestLyrics(
@@ -41,6 +52,12 @@ public final class LyricsBridge {
             String album,
             long durationMs,
             Consumer<LyricsEntry> callback) {
+        requestLyrics(context, artist, title, album, durationMs, () -> true, callback);
+    }
+
+    static void requestLyrics(
+            Context context, String artist, String title, String album, long durationMs,
+            BooleanSupplier currentTrack, Consumer<LyricsEntry> callback) {
 
         if (context == null) {
             if (callback != null) callback.accept(null);
@@ -48,13 +65,20 @@ public final class LyricsBridge {
         }
 
         String requestKey = LyricsCache.cacheKey(artist, title) + "|" + album + "|" + durationMs;
-        LyricsEntry current = inMemoryCachedEntry;
-        if (current != null && requestKey.equals(inMemoryCacheKey) && current.matchesDuration(durationMs)) {
+        LyricsEntry current = lookup(requestKey, durationMs);
+        if (current != null) {
             if (callback != null) callback.accept(current);
             return;
         }
 
         WORKER.execute(() -> {
+            // A fast skip may have superseded a queued IPC or filled the cache.
+            if (!currentTrack.getAsBoolean()) return;
+            LyricsEntry hit = lookup(requestKey, durationMs);
+            if (hit != null) {
+                if (callback != null) Main.HANDLER.post(() -> callback.accept(hit));
+                return;
+            }
             LyricsEntry result = null;
             try {
                 Bundle query = new Bundle();
@@ -64,7 +88,7 @@ public final class LyricsBridge {
                 query.putLong("durationMs", durationMs);
 
                 Bundle response = context.getContentResolver().call(SETTINGS_URI, "getLyrics", null, query);
-                if (response != null) {
+                if (response != null && !response.isEmpty()) {
                     result = LyricsEntry.fromBundle(response);
                 }
             } catch (Exception e) {
@@ -75,8 +99,9 @@ public final class LyricsBridge {
                     ? result
                     : LyricsEntry.notFound(artist, title, album, durationMs);
 
-            inMemoryCachedEntry = finalResult;
-            inMemoryCacheKey = requestKey;
+            if (!currentTrack.getAsBoolean()) return;
+            // A provider restart is not a negative result for this song.
+            if (result != null) cached = new Cached(requestKey, result);
 
             if (callback != null) {
                 Main.HANDLER.post(() -> callback.accept(finalResult));
@@ -85,7 +110,6 @@ public final class LyricsBridge {
     }
 
     public static void clearInMemory() {
-        inMemoryCachedEntry = null;
-        inMemoryCacheKey = "";
+        cached = null;
     }
 }

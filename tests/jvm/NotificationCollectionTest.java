@@ -20,11 +20,13 @@ public final class NotificationCollectionTest {
         check(!state.items.containsKey("stale"), "Full sync retained a missing system notification");
         long a = state.order("download-a"), b = state.order("download-b");
         check(a < b, "Initial snapshot order was not retained");
+        var slots = state.orderSnapshot();
         for (int i = 0; i < 100; i++) {
             state.put(i % 2 == 0 ? "download-a" : "download-b", i + "%");
             check(state.order("download-a") == a && state.order("download-b") == b,
                     "Progress update changed a live notification's slot");
         }
+        check(state.orderSnapshot() == slots, "Progress updates copied the order map");
         var older = state.beginRead();
         state.put("download-a", "finished");
         state.put("download-b", null);
@@ -55,6 +57,15 @@ public final class NotificationCollectionTest {
         state.reconcile(newRead, Map.of(), null);
         state.reconcile(oldRead, Map.of("key", "out of order"), null);
         check(state.items.isEmpty(), "Out-of-order read resurrected a removal confirmed by a newer read");
+        oldRead = state.beginRead(); newRead = state.beginRead();
+        state.reconcile(newRead, Map.of(), null);
+        state.reconcile(oldRead, Map.of("unknown", "gone"), Set.of("unknown"));
+        check(state.items.isEmpty(), "Late partial snapshot resurrected an unseen notification");
+        oldRead = state.beginRead(); newRead = state.beginRead();
+        state.reconcile(newRead, Map.of(), Set.of("unrelated"));
+        state.reconcile(oldRead, Map.of("added", "still active"), null);
+        check(state.orderSnapshot().containsKey("added"), "Partial read blocked unrelated keys");
+        check(slots.size() == 2 && !slots.containsKey("added"), "Published order changed in place");
         System.out.println("Notification collection races and stable live ordering: " + checks + " checks passed");
     }
 }

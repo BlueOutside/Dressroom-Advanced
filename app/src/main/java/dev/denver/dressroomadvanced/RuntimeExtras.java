@@ -18,7 +18,15 @@ public final class RuntimeExtras {
     private static Context context;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ArrayList<Runnable> listeners = new ArrayList<>();
-    private static boolean observing, retryPending;
+    private static boolean observing;
+    private static final Runnable retry = () -> {
+        synchronized (RuntimeExtras.class) {
+            if (cached != null) return;
+            load();
+            if (cached == null) return;
+        }
+        changed();
+    };
     private static long retryAt;
     private static int failures;
 
@@ -34,18 +42,21 @@ public final class RuntimeExtras {
         if (!foldObserved) {
             foldObserved = true;
             ScreenIdentity.observe(() -> main.post(() -> {
-                synchronized (RuntimeExtras.class) { switchScreen(); load(); }
+                synchronized (RuntimeExtras.class) { load(); }
                 changed();
             }));
         }
-        switchScreen();
+        boolean retrying = failures > 0;
         load();
+        // An ordinary settings read can beat the scheduled retry to recovery.
+        if (retrying && cached != null) main.post(RuntimeExtras::changed);
         return cached != null ? cached : lastKnown != null ? lastKnown : defaults;
     }
 
     private static void switchScreen() {
         int next = ScreenIdentity.current();
         if (next == screen) return;
+        main.removeCallbacks(retry);
         screen = next;
         cached = null;
         lastKnown = committed.get(next);
@@ -66,6 +77,7 @@ public final class RuntimeExtras {
                                     @Override
                                     public void onChange(boolean selfChange) {
                                         synchronized (RuntimeExtras.class) {
+                                            main.removeCallbacks(retry);
                                             cached = null;
                                             retryAt = 0;
                                             failures = 0;
@@ -76,7 +88,8 @@ public final class RuntimeExtras {
                                 });
                 observing = true;
             }
-            Bundle value = ExtrasPreferences.read(context);
+            Bundle value = ExtrasPreferences.read(context, true);
+            if (failures != 0) main.removeCallbacks(retry);
             cached = value;
             lastKnown = value;
             committed.put(screen, value);
@@ -91,18 +104,10 @@ public final class RuntimeExtras {
                         DressroomModule.TAG,
                         "Extra provider restarting; retaining committed settings",
                         error);
-            if (!retryPending && cached == null) {
-                retryPending = true;
-                main.postDelayed(
-                        () -> {
-                            synchronized (RuntimeExtras.class) {
-                                retryPending = false;
-                                load();
-                            }
-                            changed();
-                        },
-                        delay);
-            }
+            // Always replace the previous deadline. Fold changes and provider
+            // notifications can reset the backoff while a retry is pending.
+            main.removeCallbacks(retry);
+            main.postAtTime(retry, retryAt);
         }
     }
 

@@ -43,17 +43,34 @@ public final class DiyFullscreenCardActivity extends Activity {
     private DiyNowBarCard card;
     private boolean rootEnabled;
 
-    private final Runnable clockTick =
-            new Runnable() {
-                @Override
-                public void run() {
-                    if (isDestroyed() || isFinishing() || card == null) return;
-                    if (card.type == DiyNowBarCard.TYPE_TIMER) {
-                        renderCard();
-                        handler.postDelayed(this, 1000L);
-                    }
-                }
-            };
+    private TextView timerReadout;
+    private boolean started;
+    private final Runnable clockTick = this::updateTimer;
+
+    private void updateTimer() {
+        handler.removeCallbacks(clockTick);
+        if (timerReadout == null || card == null || isDestroyed() || isFinishing()) return;
+        long now = System.currentTimeMillis();
+        long remaining = card.countdownRemainingMs(now);
+        timerReadout.setText(card.timerMode == DiyNowBarCard.TIMER_STOPWATCH
+                ? DiyNowBarCard.formatDuration(card.stopwatchElapsedMs(now))
+                : remaining == 0 ? ModuleStrings.get(this, R.string.nowbar_timer_completed)
+                : DiyNowBarCard.formatDuration(remaining));
+        long delay = card.timerTickDelay(now);
+        if (started && delay > 0) handler.postDelayed(clockTick, delay);
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        started = true;
+        updateTimer();
+    }
+
+    @Override protected void onStop() {
+        started = false;
+        handler.removeCallbacks(clockTick);
+        super.onStop();
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -113,11 +130,9 @@ public final class DiyFullscreenCardActivity extends Activity {
             finish();
             return;
         }
+        timerReadout = null;
         renderCard();
-        handler.removeCallbacks(clockTick);
-        if (card.type == DiyNowBarCard.TYPE_TIMER) {
-            handler.postDelayed(clockTick, 1000L);
-        }
+        updateTimer();
     }
 
     private void renderCard() {
@@ -265,7 +280,6 @@ public final class DiyFullscreenCardActivity extends Activity {
     }
 
     private void buildInteractiveBody(LinearLayout content) {
-        long now = System.currentTimeMillis();
 
         // Header
         LinearLayout header = new LinearLayout(this);
@@ -301,15 +315,8 @@ public final class DiyFullscreenCardActivity extends Activity {
 
         switch (card.type) {
             case DiyNowBarCard.TYPE_TIMER -> {
-                String readout =
-                        card.timerMode == DiyNowBarCard.TIMER_STOPWATCH
-                                ? DiyNowBarCard.formatDuration(card.stopwatchElapsedMs(now))
-                                : (card.countdownRemainingMs(now) <= 0L
-                                        ? ModuleStrings.get(this, R.string.nowbar_timer_completed)
-                                        : DiyNowBarCard.formatDuration(
-                                                card.countdownRemainingMs(now)));
                 TextView big = new TextView(this);
-                big.setText(readout);
+                timerReadout = big;
                 big.setTextColor(Color.WHITE);
                 big.setTextSize(TypedValue.COMPLEX_UNIT_SP, 42);
                 big.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));

@@ -13,7 +13,18 @@ final class NotificationCollection<T> {
     private final Map<String, Long> snapshotVersions = new HashMap<>();
     private final Map<String, Long> arrivalOrder = new HashMap<>();
     private final Map<Long, Long> reads = new HashMap<>();
-    private long revision, readId, nextOrder;
+    private long revision, readId, nextOrder, lastFullRead;
+    private Map<String, Long> cachedOrder;
+
+    private void assignSlot(String key) {
+        if (arrivalOrder.containsKey(key)) return;
+        arrivalOrder.put(key, ++nextOrder);
+        cachedOrder = null;
+    }
+
+    private void removeSlot(String key) {
+        if (arrivalOrder.remove(key) != null) cachedOrder = null;
+    }
 
     record Read(long id, long revision) {}
 
@@ -21,16 +32,20 @@ final class NotificationCollection<T> {
         versions.put(key, ++revision);
         if (item == null) {
             items.remove(key);
-            arrivalOrder.remove(key);
+            removeSlot(key);
         } else {
             items.put(key, item);
-            arrivalOrder.computeIfAbsent(key, ignored -> ++nextOrder);
+            assignSlot(key);
         }
-        if (item == null) pruneRemovedVersions();
+        if (item == null && reads.isEmpty()) {
+            versions.remove(key);
+            snapshotVersions.remove(key);
+        }
     }
 
     synchronized Map<String, Long> orderSnapshot() {
-        return Map.copyOf(arrivalOrder);
+        if (cachedOrder == null) cachedOrder = Map.copyOf(arrivalOrder);
+        return cachedOrder;
     }
 
     synchronized long order(String key) {
@@ -46,6 +61,12 @@ final class NotificationCollection<T> {
     /** A null key set denotes an authoritative full collection, including removals. */
     synchronized void reconcile(Read read, Map<String, T> snapshot, Set<String> keys) {
         if (!reads.containsKey(read.id)) return;
+        // A newer full read also rules out keys we have never seen locally.
+        if (read.id < lastFullRead) {
+            endRead(read);
+            return;
+        }
+        if (keys == null) lastFullRead = read.id;
         Set<String> affected = keys;
         if (affected == null) {
             affected = new HashSet<>(items.keySet());
@@ -54,13 +75,13 @@ final class NotificationCollection<T> {
         // Assign initial slots in the system's snapshot order, rather than HashMap order.
         for (String key : snapshot.keySet())
             if (affected.contains(key) && canApply(read, key))
-                arrivalOrder.computeIfAbsent(key, ignored -> ++nextOrder);
+                assignSlot(key);
         for (String key : affected) {
             if (!canApply(read, key)) continue;
             T item = snapshot.get(key);
             if (item == null) {
                 items.remove(key);
-                arrivalOrder.remove(key);
+                removeSlot(key);
             } else items.put(key, item);
             // Snapshot application is not a newer listener event. A later read
             // already in flight must still be allowed to correct this snapshot.

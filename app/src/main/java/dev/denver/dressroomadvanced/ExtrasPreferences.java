@@ -122,11 +122,16 @@ public final class ExtrasPreferences {
     }
 
     static Bundle read(Context context) {
+        return read(context, false);
+    }
+
+    static Bundle read(Context context, boolean requireProvider) {
         Bundle query = new Bundle();
         ScreenIdentity.stamp(query);
         Bundle result =
                 context.getContentResolver()
                         .call(SettingsProvider.URI, "readExtras", null, query);
+        if (requireProvider && result == null) throw new IllegalStateException("Extras provider unavailable");
         return clean(result);
     }
 

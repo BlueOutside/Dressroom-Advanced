@@ -10,6 +10,8 @@ public final class ReflectContractTest {
     }
 
     static final class Model extends Parent {
+        static String ignored = "static";
+        Object replacement;
         boolean adaptive;
         int color;
         float scale;
@@ -41,6 +43,11 @@ public final class ReflectContractTest {
 
     public static void main(String[] args) throws Exception {
         Model model = new Model();
+        require("inherited".equals(Reflect.firstInstance(model, String.class)), "Inherited context");
+        model.replacement = "new";
+        require("new".equals(Reflect.firstInstance(model, String.class)), "Replaced context");
+        require("inherited".equals(Reflect.firstInstance(new Model(), String.class)), "No owner leak");
+        require(Reflect.firstInstance(model, Runnable.class) == null, "Missing field");
         Reflect.call(model, "setAdaptiveColor", true);
         Reflect.call(model, "setAdaptiveColor", 0xff123456);
         Reflect.call(model, "setScale", 1.25f);

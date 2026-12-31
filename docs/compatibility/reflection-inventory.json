@@ -2860,49 +2860,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 136,
+      "line": 170,
       "kind": "declared-field",
       "target": "context"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 137,
+      "line": 171,
       "kind": "declared-field",
       "target": "artworkWidth"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 138,
+      "line": 172,
       "kind": "declared-field",
       "target": "artworkHeight"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 207,
+      "line": 241,
       "kind": "declared-field",
       "target": "artist"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 208,
+      "line": 242,
       "kind": "declared-field",
       "target": "song"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 209,
+      "line": 243,
       "kind": "declared-field",
       "target": "artworkIcon"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 210,
+      "line": 244,
       "kind": "declared-field",
       "target": "token"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaArtworkUncap.java",
-      "line": 407,
+      "line": 441,
       "kind": "declared-method",
       "target": "getBitmap"
     },
@@ -3556,13 +3556,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 2464,
+      "line": 2511,
       "kind": "public-method",
       "target": "semGetVibrationIndex"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 2470,
+      "line": 2517,
       "kind": "declared-method",
       "target": "hidden_semGetVibrationIndex"
     },
@@ -4114,19 +4114,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 685,
+      "line": 686,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.WallpaperLocalColor"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 1058,
+      "line": 1062,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 1159,
+      "line": 1163,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetAlignType"
     },

@@ -90,24 +90,58 @@ final class MediaArtworkUncap {
     private static final Set<ClassLoader> installed =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static final ThreadLocal<Integer> activeTarget = new ThreadLocal<>();
-    private static final Map<String, Bitmap> httpCache =
-            Collections.synchronizedMap(
-                    new LinkedHashMap<>(CACHE_ENTRIES + 2, 0.75f, true) {
-                        @Override
-                        protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
-                            return size() > CACHE_ENTRIES;
-                        }
-                    });
-    private static final Set<String> negativeLookupCache =
-            Collections.synchronizedSet(
-                    Collections.newSetFromMap(
-                            new LinkedHashMap<String, Boolean>(32, 0.75f, true) {
-                                @Override
-                                protected boolean removeEldestEntry(
-                                        Map.Entry<String, Boolean> eldest) {
-                                    return size() > 24;
-                                }
-                            }));
+    // Bound decoded memory in SystemUI even when all ten covers are 2048px.
+    // Eviction only drops our reference. Samsung can still be drawing the bitmap.
+    static final class ArtworkCache<T> {
+        private record Entry<T>(T value, int bytes) {}
+        private final LinkedHashMap<String, Entry<T>> images = new LinkedHashMap<>(16, .75f, true);
+        private final int budget;
+        private long bytes;
+
+        ArtworkCache(int budget) {
+            this.budget = budget;
+        }
+
+        synchronized T get(String key) {
+            Entry<T> entry = images.get(key);
+            return entry == null ? null : entry.value;
+        }
+
+        synchronized void remove(String key, T expected) {
+            Entry<T> entry = images.get(key);
+            if (entry != null && entry.value == expected) {
+                images.remove(key);
+                bytes -= entry.bytes;
+            }
+        }
+
+        synchronized void put(String key, T value, int allocation) {
+            // Record size once. A recycled bitmap can report zero at eviction.
+            if (allocation <= 0 || allocation > budget) return;
+            Entry<T> previous = images.put(key, new Entry<>(value, allocation));
+            if (previous != null) bytes -= previous.bytes;
+            bytes += allocation;
+            var oldest = images.values().iterator();
+            while (bytes > budget || images.size() > CACHE_ENTRIES) {
+                bytes -= oldest.next().bytes;
+                oldest.remove();
+            }
+        }
+    }
+
+    private static final ArtworkCache<Bitmap> httpCache = new ArtworkCache<>(48 * 1024 * 1024);
+
+    private static final Map<String, Long> negativeLookupCache =
+            Collections.synchronizedMap(new LinkedHashMap<>(32, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+                    return size() > 24;
+                }
+            });
+
+    private static void remember(String key, Bitmap bitmap) {
+        httpCache.put(key, bitmap, bitmap.getAllocationByteCount());
+    }
+
     private static final ExecutorService httpPool =
             Executors.newFixedThreadPool(
                     3,
@@ -456,7 +490,7 @@ final class MediaArtworkUncap {
             return cached;
         }
         if (cached != null) {
-            httpCache.remove(key);
+            httpCache.remove(key, cached);
         }
         return null;
     }
@@ -478,7 +512,7 @@ final class MediaArtworkUncap {
         return requests.request(key, () -> {
             if (!online(lastLoaderContext.get())) return null;
             Bitmap bitmap = downloadAndDecodeWithUpgrade(key, targetPx);
-            if (bitmap != null && !bitmap.isRecycled()) httpCache.put(key, bitmap);
+            if (bitmap != null && !bitmap.isRecycled()) remember(key, bitmap);
             return bitmap;
         });
     }
@@ -500,14 +534,16 @@ final class MediaArtworkUncap {
                 && Math.max(cached.getWidth(), cached.getHeight()) > minSideExclusive) {
             return CompletableFuture.completedFuture(cached);
         }
-        if (negativeLookupCache.contains(searchKey)) {
+        Long retryAt = negativeLookupCache.get(searchKey);
+        if (retryAt != null && android.os.SystemClock.elapsedRealtime() < retryAt) {
             return CompletableFuture.completedFuture(null);
         }
         return requests.request(searchKey, () -> {
             if (!online(lastLoaderContext.get())) return null;
             Bitmap bitmap = fetchCatalogArtwork(artist, song, album, targetPx, minSideExclusive);
-            if (bitmap != null && !bitmap.isRecycled()) httpCache.put(searchKey, bitmap);
-            else negativeLookupCache.add(searchKey);
+            if (bitmap != null && !bitmap.isRecycled()) remember(searchKey, bitmap);
+            else if (online(lastLoaderContext.get()))
+                negativeLookupCache.put(searchKey, android.os.SystemClock.elapsedRealtime() + 60_000L);
             return bitmap;
         });
     }
@@ -755,6 +791,7 @@ final class MediaArtworkUncap {
         try {
             URL url = new URL(urlString);
             if (!"https".equalsIgnoreCase(url.getProtocol())) return null;
+            if (!online(lastLoaderContext.get())) return null;
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(true);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
@@ -790,6 +827,7 @@ final class MediaArtworkUncap {
             if (!"https".equalsIgnoreCase(protocol) && !"http".equalsIgnoreCase(protocol)) {
                 return null;
             }
+            if (!online(lastLoaderContext.get())) return null;
             conn = (HttpURLConnection) url.openConnection();
             conn.setInstanceFollowRedirects(true);
             conn.setConnectTimeout(CONNECT_TIMEOUT_MS);

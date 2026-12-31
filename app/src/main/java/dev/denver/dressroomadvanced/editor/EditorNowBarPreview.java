@@ -31,6 +31,10 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
     private Bundle source, settings;
     private boolean ready, dirty = true, blurred;
     private int generation;
+    private final Matrix inverseFrame = new Matrix();
+    private final android.graphics.Rect visibleArea = new android.graphics.Rect();
+    private boolean showingUnavailable;
+    private long retryDrawAt;
 
     EditorNowBarPreview(android.content.Context context, Supplier<View> scene, Bundle settings) {
         super(context);
@@ -51,7 +55,7 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
                     int saved = canvas.save();
                     try { canvas.concat(mapping); canvas.drawRenderNode(node); }
                     finally { canvas.restoreToCount(saved); }
-                } catch (ReflectiveOperationException | RuntimeException unavailable) { unavailable(); }
+                } catch (ReflectiveOperationException | RuntimeException unavailable) { drawFailed(); }
             }
         };
         addView(paper, new LayoutParams(-1, -1));
@@ -86,6 +90,12 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
         View scope = scene.get();
         ViewTreeObserver tree = scope == null ? getViewTreeObserver() : scope.getViewTreeObserver();
         observer = new WeakReference<>(tree); tree.addOnPreDrawListener(this);
+        source = null;
+        retryDrawAt = 0;
+        showingUnavailable = false;
+        pill.setVisibility(INVISIBLE);
+        message.setVisibility(VISIBLE);
+        message.setText(ModuleStrings.get(getContext(), R.string.extras_blur_now_bar_preview_wait));
         int token = ++generation;
         Bundle screen = new Bundle(); ScreenIdentity.stamp(screen);
         LayoutOrientation.stamp(getContext(), screen);
@@ -114,8 +124,13 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
     }
 
     @Override public boolean onPreDraw() {
-        if (!isShown()) { clearBlur(); dirty = true; return true; }
         if (source == null || getWidth() <= 0) return true;
+        if (!isShown() || getWindowVisibility() != VISIBLE || !getLocalVisibleRect(visibleArea)) {
+            clearBlur();
+            dirty = true;
+            return true;
+        }
+        if (android.os.SystemClock.uptimeMillis() < retryDrawAt) return true;
         View scope = scene.get();
         View image = wallpaper.get();
         if (image == null || !image.isAttachedToWindow() || !image.isShown()
@@ -132,13 +147,14 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
         if (Math.abs(frame.getWidth() / (float) Math.max(1, frame.getHeight()) - aspect) > .08f) {
             unavailable(); return true;
         }
-        if (!map(mapping, parent, frame, getWidth(), getHeight(),
+        if (!map(mapping, inverseFrame, parent, frame, getWidth(), getHeight(),
                 (source.getFloat("top") + source.getFloat("bottom")) / 2)) return true;
         boolean changed = dirty || !ready || image != wallpaper.get() || !mapping.equals(previousMapping);
         boolean redraw = changed || image.isDirty() || parent.isDirty()
                 || image instanceof android.view.TextureView;
-        previousMapping.set(mapping); wallpaper = new WeakReference<>(image); ready = true;
-        message.setVisibility(GONE); pill.setVisibility(VISIBLE);
+        if (image != wallpaper.get()) wallpaper = new WeakReference<>(image);
+        previousMapping.set(mapping);
+        ready = true;
         int left = Math.round(source.getFloat("left") * getWidth());
         int width = Math.round((source.getFloat("right") - source.getFloat("left")) * getWidth());
         float scale = getWidth() / (float) source.getInt("width");
@@ -153,23 +169,33 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
         if (changed || !blurred) {
             try {
                 Object info = BlurAppearance.nowBarPreviewInfo(source, settings, height / 2f, scale);
-                if (info != null) {
-                    pill.tint.setColor(BlurAppearance.nowBarPreviewTint(info));
-                    BlurAppearance.submitNowBarPreview(pill, BlurAppearance.nowBarPreviewCanvas(info));
-                }
-                blurred = info != null;
+                if (info == null) { drawFailed(); return true; }
+                pill.tint.setColor(BlurAppearance.nowBarPreviewTint(info));
+                BlurAppearance.submitNowBarPreview(pill, BlurAppearance.nowBarPreviewCanvas(info));
+                blurred = true;
                 int tint = settings.getBoolean("nowBarBlurCustom") ? settings.getInt("nowBarBlurTint") : 0;
                 pill.setTextColor(tint == 2 ? Color.BLACK : Color.WHITE);
                 dirty = false;
-            } catch (ReflectiveOperationException | RuntimeException unavailable) { unavailable(); }
+            } catch (ReflectiveOperationException | RuntimeException unavailable) {
+                drawFailed();
+                return true;
+            }
         }
+        message.setVisibility(GONE);
+        pill.setVisibility(VISIBLE);
         if (redraw) { paper.invalidate(); pill.invalidate(); }
         return true;
     }
 
     static boolean map(Matrix result, View wallpaperParent, View frame, int width, int height, float centerY) {
+        return map(result, new Matrix(), wallpaperParent, frame, width, height, centerY);
+    }
+
+    private static boolean map(Matrix result, Matrix inverse, View wallpaperParent, View frame,
+            int width, int height, float centerY) {
         if (frame.getWidth() <= 0 || frame.getHeight() <= 0 || width <= 0) return false;
-        Matrix inverse = new Matrix(); frame.transformMatrixToGlobal(inverse);
+        inverse.reset();
+        frame.transformMatrixToGlobal(inverse);
         if (!inverse.invert(inverse)) return false;
         result.reset(); wallpaperParent.transformMatrixToGlobal(result); result.postConcat(inverse);
         float scale = width / (float) frame.getWidth();
@@ -189,10 +215,20 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
         return null;
     }
 
+    private void drawFailed() {
+        // Avoid alternating the pill and the fallback on every failed render.
+        retryDrawAt = android.os.SystemClock.uptimeMillis() + 1000;
+        unavailable();
+        postInvalidateDelayed(1000);
+    }
+
     private void unavailable() {
         if (ready) paper.invalidate();
         ready = false; clearBlur(); pill.setVisibility(INVISIBLE); message.setVisibility(VISIBLE);
-        if (source != null) message.setText(ModuleStrings.get(getContext(), R.string.extras_blur_now_bar_preview_unavailable));
+        if (!showingUnavailable) {
+            showingUnavailable = true;
+            message.setText(ModuleStrings.get(getContext(), R.string.extras_blur_now_bar_preview_unavailable));
+        }
     }
 
     private void clearBlur() {
@@ -221,7 +257,7 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
             try {
                 canvas.clipPath(clip);
                 blur.drawMapped(this, image, canvas, mapping);
-            } catch (ReflectiveOperationException | RuntimeException unavailable) { preview.unavailable(); }
+            } catch (ReflectiveOperationException | RuntimeException unavailable) { preview.drawFailed(); }
             finally { canvas.restoreToCount(saved); }
         }
         @Override protected void onDraw(Canvas canvas) {

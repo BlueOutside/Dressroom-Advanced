@@ -46,17 +46,12 @@ final class DiyNowBarPreviewView extends LinearLayout {
     private boolean asyncStatsInFlight;
     private long cachedStatsAtMs;
 
-    private final Runnable liveClockTick =
-            new Runnable() {
-                @Override
-                public void run() {
-                    if (!isAttachedToWindow() || card == null) return;
-                    if (needsLiveTick()) {
-                        renderContent();
-                        postDelayed(this, 1000L);
-                    }
-                }
-            };
+    private final Runnable liveClockTick = () -> {
+        if (!isAttachedToWindow() || !isShown() || getWindowVisibility() != VISIBLE || card == null) return;
+        // Render completion before deciding whether another tick is due.
+        renderContent();
+        scheduleTick();
+    };
 
     /** Measures content first, then sizes background shader/glow overlays to exact content bounds. */
     private static final class CardOverlayLayout extends FrameLayout {
@@ -1217,15 +1212,20 @@ final class DiyNowBarPreviewView extends LinearLayout {
         return snap;
     }
 
-    private boolean needsLiveTick() {
-        return card != null && card.useLiveChronometer(System.currentTimeMillis());
-    }
-
     private void scheduleTick() {
         removeCallbacks(liveClockTick);
-        if (isAttachedToWindow() && needsLiveTick()) {
-            postDelayed(liveClockTick, 1000L);
-        }
+        if (card == null || !isAttachedToWindow() || !isShown() || getWindowVisibility() != VISIBLE) return;
+        long delay = card.timerTickDelay(System.currentTimeMillis());
+        if (delay > 0L) postDelayed(liveClockTick, delay);
+    }
+
+    @Override public void onVisibilityAggregated(boolean visible) {
+        super.onVisibilityAggregated(visible);
+        if (liveClockTick == null) return;
+        removeCallbacks(liveClockTick);
+        // Visibility is dispatched while Android is walking the child hierarchy.
+        if (visible && card != null && card.type == DiyNowBarCard.TYPE_TIMER)
+            post(liveClockTick);
     }
 
     @Override

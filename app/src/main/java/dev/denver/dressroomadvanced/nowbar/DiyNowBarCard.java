@@ -899,6 +899,17 @@ final class DiyNowBarCard {
         return clamp((int) Math.round((done * 100.0) / span), 0, 100);
     }
 
+    /** Delay until the formatted readout changes. Zero means no tick is needed. */
+    long timerTickDelay(long now) {
+        if (type != TYPE_TIMER) return 0L;
+        boolean stopwatch = timerMode == TIMER_STOPWATCH;
+        if (stopwatch && !timerRunning) return 0L;
+        long value = stopwatch ? stopwatchElapsedMs(now) : countdownRemainingMs(now);
+        if (!stopwatch && value == 0L) return 0L;
+        long unit = value >= 86_400_000L ? 60_000L : 1000L;
+        return stopwatch ? unit - value % unit : Math.min(value, value % unit + 1L);
+    }
+
     boolean useLiveChronometer(long nowEpochMs) {
         if (type != TYPE_TIMER) return false;
         if (timerMode == TIMER_STOPWATCH) return timerRunning;

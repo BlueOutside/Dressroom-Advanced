@@ -89,14 +89,23 @@ public final class LyricsRepository {
         String fetchKey = LyricsCache.cacheKey(cleanArtist, cleanTitle)
                 + "|" + album + "|" + durationMs;
         try {
-            Future<LyricsEntry> future = activeFetches.computeIfAbsent(
-                    fetchKey,
-                    k -> fetchPool.submit(() -> fetchFromNetwork(artist, title, cleanArtist, cleanTitle, album, durationMs)));
-            LyricsEntry result = future.get();
-            activeFetches.remove(fetchKey);
-            return result;
+            var task = new java.util.concurrent.FutureTask<LyricsEntry>(
+                    () -> fetchFromNetwork(artist, title, cleanArtist, cleanTitle, album, durationMs)) {
+                @Override protected void done() {
+                    activeFetches.remove(fetchKey, this);
+                }
+            };
+            Future<LyricsEntry> existing = activeFetches.putIfAbsent(fetchKey, task);
+            if (existing != null) return existing.get();
+            try {
+                fetchPool.execute(task);
+            } catch (RuntimeException rejected) {
+                task.cancel(false);
+                throw rejected;
+            }
+            return task.get();
         } catch (Exception e) {
-            activeFetches.remove(fetchKey);
+            if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             Log.w(TAG, "Failed resolving lyrics for " + artist + " - " + title, e);
             return LyricsEntry.notFound(cleanArtist, cleanTitle, album, durationMs);
         }

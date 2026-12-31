@@ -929,6 +929,22 @@ public final class MediaContractsTest {
     }
 
     private static void verifyArtworkUrlUpgrades() {
+        var cache = new MediaArtworkUncap.ArtworkCache<String>(48);
+        cache.put("a", "first", 16);
+        cache.put("b", "second", 16);
+        cache.put("c", "third", 16);
+        check("first".equals(cache.get("a")), "Read promotes cover");
+        cache.put("d", "fourth", 16);
+        check(cache.get("b") == null && cache.get("a") != null, "Evict least recently used");
+        cache.put("a", "replacement", 8);
+        cache.remove("a", "first");
+        cache.put("e", "fifth", 8);
+        check("replacement".equals(cache.get("a")) && cache.get("c") != null,
+                "Replacements release the old allocation and survive stale cleanup");
+        cache.put("huge", "too large", 49);
+        check(cache.get("huge") == null && cache.get("c") != null, "Oversize preserves hot covers");
+        for (int i = 0; i < 11; i++) cache.put("small" + i, "icon", 1);
+        check(cache.get("small0") == null && cache.get("small1") != null, "Ten entry cap");
         String apple512 =
                 "https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/c5/df/dd/"
                         + "c5dfdd9c-24f2-de01-246c-fcc5e028f705/12UMGIM53864.rgb.jpg/512x512bb.jpg";

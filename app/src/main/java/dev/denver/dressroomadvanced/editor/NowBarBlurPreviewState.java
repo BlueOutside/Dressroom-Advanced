@@ -127,12 +127,16 @@ final class NowBarBlurPreviewState {
             value.putFloat("bottom", bounds.bottom / (float) root.getHeight());
             ScreenIdentity.stamp(value); LayoutOrientation.stamp(view.getContext(), value);
             String encoded = encode(value);
-            if (encoded == null || encoded.equals(last)) return;
+            if (encoded == null) return;
+            // The same native view can move between display profiles on a Fold.
+            String identity = ScreenIdentity.draft(value) + ":" + encoded;
+            if (identity.equals(last)) return;
             Context context = view.getContext().getApplicationContext();
             WORKER.execute(() -> {
-                try { context.getContentResolver().call(SettingsProvider.URI, WRITE, null, value); }
-                catch (RuntimeException unavailable) { return; }
-                last = encoded;
+                try {
+                    if (context.getContentResolver().call(SettingsProvider.URI, WRITE, null, value) != null)
+                        last = identity;
+                } catch (RuntimeException unavailable) { /* Retry on the next settled layout. */ }
             });
         }
         @Override public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) { schedule(); }

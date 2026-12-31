@@ -1698,19 +1698,7 @@ final class AllLockscreenWidgets {
     }
 
     private static Context extractManagerContext(AppWidgetManager manager) {
-        for (Class<?> cursor = manager.getClass();
-                cursor != null && cursor != Object.class;
-                cursor = cursor.getSuperclass()) {
-            for (Field f : cursor.getDeclaredFields()) {
-                if (Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-                try {
-                    f.setAccessible(true);
-                    if (f.get(manager) instanceof Context c) return c;
-                } catch (IllegalAccessException | RuntimeException ignored) {
-                }
-            }
-        }
-        return null;
+        return Reflect.firstInstance(manager, Context.class);
     }
 
     private static Object defaultReturnValue(Class<?> returnType) {

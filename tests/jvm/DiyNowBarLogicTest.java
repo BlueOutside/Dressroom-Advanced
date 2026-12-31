@@ -90,10 +90,13 @@ public final class DiyNowBarLogicTest {
         check(cd.countdownProgress(t0 + 1_800_000L) == 50, "Halfway countdown progress is 50%");
         check(!cd.useLiveChronometer(t0 + 3_600_001L), "Finished countdown stops live chronometer");
 
+        check(cd.timerTickDelay(t0 + 3_599_600L) == 400L, "Refresh at completion");
+        check(cd.timerTickDelay(t0 + 3_600_000L) == 0L, "Completed timer sleeps");
         // Multi-day countdown disables live chronometer (>24h)
         cd.timerTargetAtMs = t0 + 3 * 86_400_000L;
         check(!cd.useLiveChronometer(t0), "3-day countdown must not use 24h chronometer");
 
+        check(cd.timerTickDelay(t0 + 1L) == 60_000L, "Multi-day readout ticks by minute");
         // Finished countdown toggle adds +15m
         cd.timerTargetAtMs = t0 - 1000L;
         check(cd.applyMutation(DiyNowBarCard.MUTATE_TIMER_TOGGLE, -1, t0), "Finished countdown toggle extends");
@@ -102,6 +105,7 @@ public final class DiyNowBarLogicTest {
         // Stopwatch lifecycle
         DiyNowBarCard sw = DiyNowBarCard.defaultForType(DiyNowBarCard.TYPE_TIMER, t0);
         sw.timerMode = DiyNowBarCard.TIMER_STOPWATCH;
+        check(sw.timerTickDelay(t0) == 0L, "Paused stopwatch sleeps");
         check(!sw.useLiveChronometer(t0), "Paused stopwatch not live");
         check(sw.applyMutation(DiyNowBarCard.MUTATE_TIMER_TOGGLE, -1, t0), "Start stopwatch");
         check(sw.timerRunning && sw.useLiveChronometer(t0), "Running stopwatch is live");
