@@ -15,8 +15,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 final class TextColorHooks {
     private static final Set<Object> leases =
             Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Set<Method> deoptimized =
-            Collections.newSetFromMap(new WeakHashMap<>());
     private static Runnable activeUnhook;
 
     private TextColorHooks() {}
@@ -42,7 +40,7 @@ final class TextColorHooks {
                                         return color == null ? chain.proceed() : color;
                                     });
             try {
-                if (deoptimized.add(getter)) module.deoptimize(getter);
+                HookPreparation.deoptimize(getter, module::deoptimize);
             } catch (RuntimeException | Error error) {
                 handle.unhook();
                 throw error;

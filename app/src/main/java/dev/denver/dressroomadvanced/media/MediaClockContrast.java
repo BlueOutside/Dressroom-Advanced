@@ -376,56 +376,51 @@ final class MediaClockContrast {
         HookPreparation.deoptimize(method, module::deoptimize);
     }
 
+    static Object drawText(io.github.libxposed.api.XposedInterface.Chain chain) throws Throwable {
+        if (colors.isEmpty()) return chain.proceed();
+        TextView view = (TextView) chain.getThisObject();
+        Saved saved = colors.get(view);
+        if (saved == null || !saved.initialized || saved.custom)
+            return chain.proceed();
+        android.text.TextPaint paint = view.getPaint();
+        float radius = paint.getShadowLayerRadius();
+        float dx = paint.getShadowLayerDx(),
+                dy = paint.getShadowLayerDy();
+        int color = paint.getShadowLayerColor();
+        Shader shader = paint.getShader();
+        int textColor = paint.getColor();
+        try {
+            paint.setShader(null);
+            Canvas canvas = (Canvas) chain.getArg(0);
+            ViewGroup root = saved.root.get();
+            paint.setColor(saved.color | 0xff000000);
+            if (hasArtwork(root, canvas))
+                paint.clearShadowLayer();
+            else shadow(view, saved);
+            return drawArtworkGlyph(
+                    canvas,
+                    view,
+                    root,
+                    saved.emphasis,
+                    saved.color,
+                    target ->
+                            chain.proceed(
+                                    new Object[] {target}));
+        } finally {
+            paint.setShader(shader);
+            paint.setColor(textColor);
+            paint.setShadowLayer(radius, dx, dy, color);
+        }
+    }
+
     private static synchronized void ensureActiveHooks() {
         if (activeHooksInstalled || hookModule == null) return;
         DressroomModule module = hookModule;
         try (HookTransaction hooks = new HookTransaction()) {
             ArrayList<Runnable> unhooks = new ArrayList<>();
-            Method textDraw = TextView.class.getDeclaredMethod("onDraw", Canvas.class);
-            Runnable textDrawUnhook =
-                    module.hook(textDraw)
-                                    .setId("dressroom-advanced.media-clock-soft-shadow")
-                                    .intercept(
-                                            chain -> {
-                                                if (colors.isEmpty()) return chain.proceed();
-                                                TextView view = (TextView) chain.getThisObject();
-                                                Saved saved = colors.get(view);
-                                                if (saved == null || !saved.initialized || saved.custom)
-                                                    return chain.proceed();
-                                                android.text.TextPaint paint = view.getPaint();
-                                                float radius = paint.getShadowLayerRadius();
-                                                float dx = paint.getShadowLayerDx(),
-                                                        dy = paint.getShadowLayerDy();
-                                                int color = paint.getShadowLayerColor();
-                                                Shader shader = paint.getShader();
-                                                int textColor = paint.getColor();
-                                                try {
-                                                    paint.setShader(null);
-                                                    Canvas canvas = (Canvas) chain.getArg(0);
-                                                    ViewGroup root = saved.root.get();
-                                                    paint.setColor(saved.color | 0xff000000);
-                                                    if (hasArtwork(root, canvas))
-                                                        paint.clearShadowLayer();
-                                                    else shadow(view, saved);
-                                                    return drawArtworkGlyph(
-                                                            canvas,
-                                                            view,
-                                                            root,
-                                                            saved.emphasis,
-                                                            saved.color,
-                                                            target ->
-                                                                    chain.proceed(
-                                                                            new Object[] {target}));
-                                                } finally {
-                                                    paint.setShader(shader);
-                                                    paint.setColor(textColor);
-                                                    paint.setShadowLayer(radius, dx, dy, color);
-                                                }
-                                            })
-                            ::unhook;
+            Runnable textDrawUnhook = TextDrawHooks.acquireMedia(module);
             hooks.add(textDrawUnhook);
             unhooks.add(textDrawUnhook);
-            deoptimizeOnce(module, textDraw);
 
             Runnable colorLease = TextColorHooks.acquire(module);
             hooks.add(colorLease);

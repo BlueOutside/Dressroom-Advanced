@@ -8,6 +8,7 @@ final class DrawHookLeases {
     static final int CLOCK = 1;
     static final int DEPTH = 2;
     static final int CAPTURE = 4;
+    static final int MEDIA = 8;
 
     private volatile int active;
     private Runnable unhook;
@@ -17,7 +18,7 @@ final class DrawHookLeases {
     }
 
     synchronized Runnable acquire(int owner, Supplier<Runnable> install) {
-        if (owner != CLOCK && owner != DEPTH && owner != CAPTURE)
+        if (owner != CLOCK && owner != DEPTH && owner != CAPTURE && owner != MEDIA)
             throw new IllegalArgumentException("Invalid owner");
         if ((active & owner) != 0) throw new IllegalStateException("Draw lease already held");
         if (unhook == null) unhook = Objects.requireNonNull(install.get());

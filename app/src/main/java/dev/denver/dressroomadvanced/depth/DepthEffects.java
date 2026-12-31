@@ -177,10 +177,10 @@ final class DepthEffects {
         }
     }
 
-    private static Object drawText(io.github.libxposed.api.XposedInterface.Chain chain)
+    static Object drawText(io.github.libxposed.api.XposedInterface.Chain chain, boolean media)
             throws Throwable {
         if (!hasEntries || drawingClock.get())
-            return chain.proceed();
+            return TextDrawHooks.drawContent(chain, media);
         View view = (View) chain.getThisObject();
         Entry entry = textDrawEntry(view);
         if (entry == null
@@ -188,14 +188,14 @@ final class DepthEffects {
                 || !entry.enabled
                 || (entry.editor && sourcePending)
                 || subjectSuppressed(view, entry))
-            return chain.proceed();
+            return TextDrawHooks.drawContent(chain, media);
         Canvas canvas = (Canvas) chain.getArg(0);
         Matrix mask =
                 visibleMask(canvas, view, entry);
-        if (mask == null) return chain.proceed();
+        if (mask == null) return TextDrawHooks.drawContent(chain, media);
         int save = canvas.saveLayer(null, null);
         try {
-            Object result = chain.proceed();
+            Object result = TextDrawHooks.drawContent(chain, media);
             eraseSubject(canvas, view, entry, mask);
             return result;
         } finally {
@@ -224,9 +224,7 @@ final class DepthEffects {
         clockRelease = syncDrawHook(clock, clockRelease, "clock",
                 () -> ViewDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
         textRelease = syncDrawHook(text, textRelease, "text",
-                () -> hookModule.hook(TextView.class.getDeclaredMethod("onDraw", Canvas.class))
-                        .setId("dressroom-advanced.depth-digit-draw")
-                        .intercept(DepthEffects::drawText)::unhook);
+                () -> TextDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
     }
 
     private interface DrawInstaller {

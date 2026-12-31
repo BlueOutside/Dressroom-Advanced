@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 368,
+  "sourceFiles": 370,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -976,7 +976,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/TextColorHooks.java",
-      "line": 35,
+      "line": 33,
       "kind": "declared-method",
       "target": "getCurrentTextColor"
     },
@@ -993,14 +993,20 @@
       "target": "getData"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/TextDrawHooks.java",
+      "line": 21,
+      "kind": "declared-method",
+      "target": "onDraw"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ViewDrawHooks.java",
-      "line": 16,
+      "line": 17,
       "kind": "declared-method",
       "target": "draw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ViewGroupDrawHooks.java",
-      "line": 16,
+      "line": 17,
       "kind": "declared-method",
       "target": "dispatchDraw"
     },
@@ -2092,37 +2098,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 227,
-      "kind": "declared-method",
-      "target": "onDraw"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1105,
+      "line": 1103,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.widget.CropImageView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1109,
+      "line": 1107,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1141,
+      "line": 1139,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.editorcomponent.component.wallpaper.image.effects.weather.WeatherSurfaceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1149,
+      "line": 1147,
       "kind": "declared-method",
       "target": "surfaceCreated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1151,
+      "line": 1149,
       "kind": "declared-method",
       "target": "surfaceChanged"
     },
@@ -2908,49 +2908,43 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 384,
-      "kind": "declared-method",
-      "target": "onDraw"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 435,
+      "line": 430,
       "kind": "declared-method",
       "target": "setTextColor"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 495,
+      "line": 490,
       "kind": "declared-method",
       "target": "setColorFilter"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 514,
+      "line": 509,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 577,
+      "line": 572,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.ClockNonePaddingTextView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 601,
+      "line": 596,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 1654,
+      "line": 1649,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 1702,
+      "line": 1697,
       "kind": "declared-method",
       "target": "setTextColor"
     },

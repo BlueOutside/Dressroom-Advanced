@@ -1083,6 +1083,7 @@ public final class DepthContractsTest {
     private static void drawLeases() throws Exception {
         verifyDrawOwners(DrawHookLeases.CLOCK);
         verifyDrawOwners(DrawHookLeases.CAPTURE);
+        verifyDrawOwners(DrawHookLeases.MEDIA);
     }
 
     private static void verifyDrawOwners(int partner) throws Exception {
