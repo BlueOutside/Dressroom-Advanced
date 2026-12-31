@@ -1080,7 +1080,39 @@ public final class DepthContractsTest {
         check(new DepthDrawTargets<>(owners).get(key) == null, "Removed depth owner remained active");
     }
 
+    private static void drawLeases() throws Exception {
+        for (int first : new int[] {DrawHookLeases.DEPTH, DrawHookLeases.CLOCK}) {
+            int both = DrawHookLeases.CLOCK | DrawHookLeases.DEPTH;
+            int second = both ^ first;
+            DrawHookLeases leases = new DrawHookLeases();
+            int[] calls = new int[2];
+            java.util.function.Supplier<Runnable> install = () -> {
+                calls[0]++;
+                return () -> calls[1]++;
+            };
+            fails(() -> leases.acquire(first, () -> { throw new IllegalStateException(); }),
+                    IllegalStateException.class, "Install failure swallowed");
+            check(leases.active() == 0, "Failed install published an owner");
+            Runnable release = leases.acquire(first, install);
+            try (HookTransaction rollback = new HookTransaction()) {
+                rollback.add(leases.acquire(second, install));
+                check(leases.active() == both, "Missing concurrent draw owner");
+            }
+            check(leases.active() == first && calls[1] == 0, "Rollback detached existing owner");
+            Runnable other = leases.acquire(second, install);
+            release.run();
+            check(leases.active() == second && calls[1] == 0, "Early unhook");
+            Runnable again = leases.acquire(first, install);
+            release.run();
+            check(leases.active() == both, "Stale release removed new lease");
+            other.run();
+            again.run();
+            check(leases.active() == 0 && calls[0] == 1 && calls[1] == 1, "Hook lifetime mismatch");
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        drawLeases();
         drawTargets();
         Path tempRoot = Files.createTempDirectory("depth-contracts-");
         try {

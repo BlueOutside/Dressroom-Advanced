@@ -131,6 +131,42 @@ final class DepthEffects {
         }
     }
 
+    static Object dispatchDraw(io.github.libxposed.api.XposedInterface.Chain chain) throws Throwable {
+        if (!hasEntries) return chain.proceed();
+        Object target = chain.getThisObject();
+        if (!(target instanceof View))
+            return chain.proceed();
+        View view = (View) target;
+        Entry entry = drawTargets().get(view);
+        if (entry == null
+                || entry.mask == null
+                || !entry.enabled
+                || (entry.editor && sourcePending)
+                || (entry.nodeClip && !entry.ambientDraw && !transitioning(view))
+                || drawingClock.get()
+                || subjectSuppressed(view, entry))
+            return chain.proceed();
+        Canvas canvas = (Canvas) chain.getArg(0);
+        Matrix mask =
+                visibleMask(canvas, view, entry);
+        if (mask == null) return chain.proceed();
+        // Grid children can extend beyond the
+        // native one-row host during unlock. Keep
+        // the incoming canvas clip, not the host's
+        // old bounds.
+        int save = canvas.saveLayer(null, null);
+        boolean previous = drawingClock.get();
+        drawingClock.set(true);
+        try {
+            Object result = chain.proceed();
+            eraseSubject(canvas, view, entry, mask);
+            return result;
+        } finally {
+            drawingClock.set(previous);
+            canvas.restoreToCount(save);
+        }
+    }
+
     private static void syncDrawHooks() {
         boolean active;
         synchronized (entries) {
@@ -146,47 +182,7 @@ final class DepthEffects {
                 XposedModule module = hookModule;
                 try (HookTransaction hooks = new HookTransaction()) {
                     java.util.ArrayList<Runnable> pending = new java.util.ArrayList<>(3);
-                    Method draw = ViewGroup.class.getDeclaredMethod("dispatchDraw", Canvas.class);
-                    Runnable h1 =
-                            module.hook(draw)
-                                            .setId("dressroom-advanced.depth-clock-draw")
-                                            .intercept(
-                                                    chain -> {
-                                                        if (!hasEntries) return chain.proceed();
-                                                        Object target = chain.getThisObject();
-                                                        if (!(target instanceof View))
-                                                            return chain.proceed();
-                                                        View view = (View) target;
-                                                        Entry entry = drawTargets().get(view);
-                                                        if (entry == null
-                                                                || entry.mask == null
-                                                                || !entry.enabled
-                                                                || (entry.editor && sourcePending)
-                                                                || (entry.nodeClip && !entry.ambientDraw && !transitioning(view))
-                                                                || drawingClock.get()
-                                                                || subjectSuppressed(view, entry))
-                                                            return chain.proceed();
-                                                        Canvas canvas = (Canvas) chain.getArg(0);
-                                                        Matrix mask =
-                                                                visibleMask(canvas, view, entry);
-                                                        if (mask == null) return chain.proceed();
-                                                        // Grid children can extend beyond the
-                                                        // native one-row host during unlock. Keep
-                                                        // the incoming canvas clip, not the host's
-                                                        // old bounds.
-                                                        int save = canvas.saveLayer(null, null);
-                                                        boolean previous = drawingClock.get();
-                                                        drawingClock.set(true);
-                                                        try {
-                                                            Object result = chain.proceed();
-                                                            eraseSubject(canvas, view, entry, mask);
-                                                            return result;
-                                                        } finally {
-                                                            drawingClock.set(previous);
-                                                            canvas.restoreToCount(save);
-                                                        }
-                                                    })
-                                    ::unhook;
+                    Runnable h1 = ViewGroupDrawHooks.acquire(module, DrawHookLeases.DEPTH);
                     hooks.add(h1);
                     pending.add(h1);
                     Runnable h2 =

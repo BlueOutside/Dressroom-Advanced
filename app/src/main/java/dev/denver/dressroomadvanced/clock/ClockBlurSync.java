@@ -1,8 +1,6 @@
 package dev.denver.dressroomadvanced;
 
-import android.graphics.Canvas;
 import android.view.View;
-import android.view.ViewGroup;
 
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -16,7 +14,6 @@ final class ClockBlurSync {
     private static final ThreadLocal<View> rebuilding = new ThreadLocal<>();
     private static DressroomModule hookModule;
     private static volatile Runnable drawUnhook;
-    private static boolean drawDeoptimized;
     private static boolean installed;
 
     static synchronized void install(DressroomModule module) throws ReflectiveOperationException {
@@ -30,31 +27,8 @@ final class ClockBlurSync {
         if (!installed || hookModule == null) return;
         boolean needed = !pending.isEmpty() || !after.isEmpty() || ClockBlurMotion.hasMovingClocks();
         if (needed && drawUnhook == null) {
-            try (HookTransaction hooks = new HookTransaction()) {
-                java.lang.reflect.Method draw =
-                        ViewGroup.class.getDeclaredMethod("dispatchDraw", Canvas.class);
-                var handle =
-                        hookModule
-                                .hook(draw)
-                                .setId("dressroom-advanced.media-clock-glyph-drawn")
-                                .intercept(
-                                        chain -> {
-                                            ClockBlurContinuity.beforeDraw(
-                                                    (View) chain.getThisObject());
-                                            Object result = chain.proceed();
-                                            if (!pending.isEmpty() || !after.isEmpty())
-                                                drawn((View) chain.getThisObject());
-                                            return result;
-                                        });
-                // A failed deoptimization must not leave an untracked global
-                // dispatchDraw hook behind for the next retry to duplicate.
-                hooks.add(handle::unhook);
-                if (!drawDeoptimized) {
-                    hookModule.deoptimize(draw);
-                    drawDeoptimized = true;
-                }
-                drawUnhook = handle::unhook;
-                hooks.commit();
+            try {
+                drawUnhook = ViewGroupDrawHooks.acquire(hookModule, DrawHookLeases.CLOCK);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 hookModule.report("Clock blur draw synchronization unavailable", error);
             }

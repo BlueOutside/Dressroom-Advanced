@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 364,
+  "sourceFiles": 366,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -615,12 +615,6 @@
       "target": "setClockTextBlur"
     },
     {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockBlurSync.java",
-      "line": 35,
-      "kind": "declared-method",
-      "target": "dispatchDraw"
-    },
-    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockInlineSeconds.java",
       "line": 169,
       "kind": "declared-method",
@@ -997,6 +991,12 @@
       "line": 33,
       "kind": "public-method",
       "target": "getData"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ViewGroupDrawHooks.java",
+      "line": 17,
+      "kind": "declared-method",
+      "target": "dispatchDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/oneui80/OneUi80Clock.java",
@@ -2086,49 +2086,43 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 149,
-      "kind": "declared-method",
-      "target": "dispatchDraw"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 193,
+      "line": 189,
       "kind": "declared-method",
       "target": "draw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 228,
+      "line": 224,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1136,
+      "line": 1132,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.widget.CropImageView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1140,
+      "line": 1136,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1172,
+      "line": 1168,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.editorcomponent.component.wallpaper.image.effects.weather.WeatherSurfaceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1180,
+      "line": 1176,
       "kind": "declared-method",
       "target": "surfaceCreated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1182,
+      "line": 1178,
       "kind": "declared-method",
       "target": "surfaceChanged"
     },
