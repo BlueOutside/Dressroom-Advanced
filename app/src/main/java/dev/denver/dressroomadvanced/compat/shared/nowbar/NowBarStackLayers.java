@@ -37,7 +37,6 @@ final class NowBarStackLayers {
     private volatile int liveTails;
     private Runnable alphaLease;
     private Runnable drawChildUnhook;
-    private boolean drawChildDeoptimized;
     private int activeReleases;
     private final WeakHashMap<android.content.res.Resources, float[]> offsets = new WeakHashMap<>();
 
@@ -98,7 +97,7 @@ final class NowBarStackLayers {
     private synchronized void acquireDrawChildHook() {
         activeReleases++;
         if (drawChildUnhook != null) return;
-        try {
+        try (HookTransaction hooks = new HookTransaction()) {
             Method drawChild =
                     ViewGroup.class.getDeclaredMethod(
                             "drawChild", Canvas.class, View.class, long.class);
@@ -117,11 +116,10 @@ final class NowBarStackLayers {
                                         }
                                         return chain.proceed();
                                     });
-            if (!drawChildDeoptimized) {
-                module.deoptimize(drawChild);
-                drawChildDeoptimized = true;
-            }
+            hooks.add(handle::unhook);
+            HookPreparation.deoptimize(drawChild, module::deoptimize);
             drawChildUnhook = handle::unhook;
+            hooks.commit();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             module.report("Now Bar rear release draw hook unavailable", error);
         }

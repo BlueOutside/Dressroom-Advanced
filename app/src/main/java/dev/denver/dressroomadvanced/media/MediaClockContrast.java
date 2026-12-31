@@ -213,8 +213,6 @@ final class MediaClockContrast {
     private static final ArrayList<Runnable> activeUnhooks = new ArrayList<>();
     private static final Set<Class<?>> hookedCustomClasses =
             Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Set<Method> deoptimizedMethods =
-            Collections.newSetFromMap(new WeakHashMap<>());
     private static Field customOutlineColor, customPathMode;
     private static final ThreadLocal<TextView> drawing = new ThreadLocal<>();
 
@@ -375,7 +373,7 @@ final class MediaClockContrast {
     }
 
     private static void deoptimizeOnce(DressroomModule module, Method method) {
-        if (deoptimizedMethods.add(method)) module.deoptimize(method);
+        HookPreparation.deoptimize(method, module::deoptimize);
     }
 
     private static synchronized void ensureActiveHooks() {
@@ -566,11 +564,11 @@ final class MediaClockContrast {
             if (outlineColor != null) customOutlineColor = outlineColor;
             if (pathMode != null) customPathMode = pathMode;
             customClasses.add(custom);
-            if (activeHooksInstalled && module != null && !hookedCustomClasses.contains(custom)) {
-                Runnable unhook = hookCustomGlyphDraw(module, custom);
-                activeUnhooks.add(unhook);
-                hookedCustomClasses.add(custom);
-            }
+        }
+        if (activeHooksInstalled && module != null && !hookedCustomClasses.contains(custom)) {
+            Runnable unhook = hookCustomGlyphDraw(module, custom);
+            activeUnhooks.add(unhook);
+            hookedCustomClasses.add(custom);
         }
     }
 
@@ -638,8 +636,12 @@ final class MediaClockContrast {
                                             }
                                         })
                         ::unhook;
-        deoptimizeOnce(module, draw);
-        return unhook;
+        try (HookTransaction hooks = new HookTransaction()) {
+            hooks.add(unhook);
+            deoptimizeOnce(module, draw);
+            hooks.commit();
+            return unhook;
+        }
     }
 
     static Palette computePalette(ArtworkSamples.Stats stats) {

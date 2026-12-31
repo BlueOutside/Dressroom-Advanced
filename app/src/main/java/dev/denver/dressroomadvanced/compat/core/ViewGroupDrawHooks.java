@@ -9,7 +9,6 @@ import java.lang.reflect.Method;
 
 final class ViewGroupDrawHooks {
     private static final DrawHookLeases leases = new DrawHookLeases();
-    private static boolean deoptimized;
     private static Method draw;
 
     static synchronized Runnable acquire(XposedModule module, int owner)
@@ -20,10 +19,8 @@ final class ViewGroupDrawHooks {
                     .setId("dressroom-advanced.group-draw")
                     .intercept(ViewGroupDrawHooks::dispatch)::unhook);
             hooks.add(release);
-            if (owner == DrawHookLeases.CLOCK && !deoptimized) {
-                module.deoptimize(draw);
-                deoptimized = true;
-            }
+            if (owner == DrawHookLeases.CLOCK)
+                HookPreparation.deoptimize(draw, module::deoptimize);
             hooks.commit();
             return release;
         }

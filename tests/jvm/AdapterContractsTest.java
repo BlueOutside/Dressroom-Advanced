@@ -174,6 +174,20 @@ public final class AdapterContractsTest {
                         == void.class,
                 "Exact method rejected");
 
+        var target = Reference.class.getDeclaredMethod("update", String.class);
+        int[] attempts = {0};
+        HookPreparation.deoptimize(target, method -> { attempts[0]++; return false; });
+        try {
+            HookPreparation.deoptimize(target, method -> { throw new LinkageError("bridge"); });
+            throw new AssertionError("Refusal cached or bridge failure ignored");
+        } catch (LinkageError expected) {
+            check("bridge".equals(expected.getMessage()), "Unexpected preparation failure");
+        }
+        HookPreparation.deoptimize(target, method -> { attempts[0]++; return true; });
+        HookPreparation.deoptimize(Reference.class.getDeclaredMethod("update", String.class),
+                method -> { throw new AssertionError("Repeated successful preparation"); });
+        check(attempts[0] == 2, "Failed preparation did not retry");
+
         List<Integer> removed = new ArrayList<>();
         try (HookTransaction hooks = new HookTransaction()) {
             hooks.add(() -> removed.add(1));

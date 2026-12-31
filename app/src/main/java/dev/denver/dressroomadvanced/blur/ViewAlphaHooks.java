@@ -17,8 +17,6 @@ final class ViewAlphaHooks {
     private static final ThreadLocal<Boolean> writing = new ThreadLocal<>();
     private static final Set<Object> leases =
             Collections.newSetFromMap(new WeakHashMap<>());
-    private static final Set<Method> deoptimized =
-            Collections.newSetFromMap(new WeakHashMap<>());
     private static final java.util.concurrent.CopyOnWriteArrayList<java.util.function.Consumer<View>>
             afterListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
     private static Runnable activeUnhook;
@@ -93,7 +91,7 @@ final class ViewAlphaHooks {
                                         return result;
                                     });
             try {
-                if (deoptimized.add(alpha)) module.deoptimize(alpha);
+                HookPreparation.deoptimize(alpha, module::deoptimize);
             } catch (RuntimeException | Error error) {
                 handle.unhook();
                 throw error;

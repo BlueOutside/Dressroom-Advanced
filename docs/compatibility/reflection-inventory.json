@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 366,
+  "sourceFiles": 367,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -556,7 +556,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/blur/ViewAlphaHooks.java",
-      "line": 66,
+      "line": 64,
       "kind": "declared-method",
       "target": "setAlpha"
     },
@@ -994,7 +994,7 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/core/ViewGroupDrawHooks.java",
-      "line": 17,
+      "line": 16,
       "kind": "declared-method",
       "target": "dispatchDraw"
     },
@@ -1702,37 +1702,37 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 103,
+      "line": 102,
       "kind": "declared-method",
       "target": "drawChild"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 283,
+      "line": 281,
       "kind": "declared-method",
       "target": "onTouchEvent"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 334,
+      "line": 332,
       "kind": "declared-method",
       "target": "onConfigurationChanged"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 358,
+      "line": 356,
       "kind": "declared-method",
       "target": "onDetachedFromWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 468,
+      "line": 466,
       "kind": "resource",
       "target": "now_bar_cardview_2nd_card_bottom_offset"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/compat/shared/nowbar/NowBarStackLayers.java",
-      "line": 471,
+      "line": 469,
       "kind": "resource",
       "target": "now_bar_cardview_3rd_card_bottom_offset"
     },
@@ -2914,49 +2914,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 386,
+      "line": 384,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 437,
+      "line": 435,
       "kind": "declared-method",
       "target": "setTextColor"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 473,
+      "line": 471,
       "kind": "declared-method",
       "target": "setColorFilter"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 492,
+      "line": 490,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 559,
+      "line": 557,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.ClockNonePaddingTextView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 583,
+      "line": 581,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 1631,
+      "line": 1633,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/media/MediaClockContrast.java",
-      "line": 1679,
+      "line": 1681,
       "kind": "declared-method",
       "target": "setTextColor"
     },
