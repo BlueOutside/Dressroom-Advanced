@@ -468,6 +468,30 @@ final class MediaClockContrast {
                 unhooks.add(setterUnhook);
                 deoptimizeOnce(module, setter);
             }
+            hookedCustomClasses.clear();
+            for (Class<?> custom : new ArrayList<>(customClasses)) {
+                Runnable customUnhook = hookCustomGlyphDraw(module, custom);
+                hooks.add(customUnhook);
+                unhooks.add(customUnhook);
+                hookedCustomClasses.add(custom);
+            }
+            hooks.commit();
+            activeUnhooks.clear();
+            activeUnhooks.addAll(unhooks);
+            activeHooksInstalled = true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            module.report("Media clock contrast hooks unavailable", error);
+        }
+    }
+
+    // A clock without weather must not intercept every ImageView in SystemUI.
+    private static final ArrayList<Runnable> weatherUnhooks = new ArrayList<>();
+
+    private static synchronized void ensureWeatherHooks() {
+        if (!weatherUnhooks.isEmpty() || hookModule == null) return;
+        DressroomModule module = hookModule;
+        try (HookTransaction hooks = new HookTransaction()) {
+            ArrayList<Runnable> unhooks = new ArrayList<>(2);
             Method filter = ImageView.class.getDeclaredMethod("setColorFilter", ColorFilter.class);
             Runnable filterUnhook =
                     module.hook(filter)
@@ -512,41 +536,37 @@ final class MediaClockContrast {
             unhooks.add(iconDrawUnhook);
             deoptimizeOnce(module, iconDraw);
 
-            hookedCustomClasses.clear();
-            for (Class<?> custom : new ArrayList<>(customClasses)) {
-                Runnable customUnhook = hookCustomGlyphDraw(module, custom);
-                hooks.add(customUnhook);
-                unhooks.add(customUnhook);
-                hookedCustomClasses.add(custom);
-            }
+            weatherUnhooks.addAll(unhooks);
             hooks.commit();
-            activeUnhooks.clear();
-            activeUnhooks.addAll(unhooks);
-            activeHooksInstalled = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            module.report("Media clock contrast hooks unavailable", error);
+            module.report("Media weather rendering hooks unavailable", error);
         }
     }
 
     private static synchronized void releaseHooksIfIdle() {
         MediaBlurHost.syncHook();
+        if (icons.isEmpty() && !weatherUnhooks.isEmpty()) releaseHooks(weatherUnhooks);
         if (!activeHooksInstalled || hooksWanted) return;
         if (!colors.isEmpty()
                 || !icons.isEmpty()
                 || !samples.isEmpty()
                 || !pendingSamples.isEmpty()) return;
+        releaseHooks(activeUnhooks);
+        hookedCustomClasses.clear();
+        activeHooksInstalled = false;
+    }
+
+    private static void releaseHooks(ArrayList<Runnable> unhooks) {
         Throwable failure = null;
-        for (int i = activeUnhooks.size() - 1; i >= 0; i--) {
+        for (int i = unhooks.size() - 1; i >= 0; i--) {
             try {
-                activeUnhooks.get(i).run();
+                unhooks.get(i).run();
             } catch (RuntimeException | LinkageError error) {
                 if (failure == null) failure = error;
                 else if (failure != error) failure.addSuppressed(error);
             }
         }
-        activeUnhooks.clear();
-        hookedCustomClasses.clear();
-        activeHooksInstalled = false;
+        unhooks.clear();
         if (failure != null && hookModule != null)
             hookModule.report("Media clock contrast hook cleanup failed", failure);
     }
@@ -1402,6 +1422,7 @@ final class MediaClockContrast {
             Icon saved = icons.get(view);
             if (saved == null) {
                 saved = new Icon(root, view);
+                ensureWeatherHooks();
                 icons.put(view, saved);
                 MediaBlurHost.syncHook();
             }
