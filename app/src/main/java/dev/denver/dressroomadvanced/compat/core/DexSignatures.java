@@ -474,7 +474,7 @@ final class DexSignatures {
                 Source source = new Session().source(file, false);
                 for (Reader reader : source.readers) {
                     if (canceled) return;
-                    reader.ensureAnchorIndex();
+                    reader.ensureAnchorIndex(true);
                 }
                 synchronized (warming) {
                     if (!canceled && warming.get(key) == this && source.matches(file)) ready = source;
@@ -820,6 +820,37 @@ final class DexSignatures {
         } catch (IndexOutOfBoundsException | IllegalArgumentException | ArithmeticException error) {
             throw new IOException("Invalid DEX while resolving editor signatures", error);
         }
+    }
+
+    // Uses arrive in method ordinal order. A stable operand bucket pass preserves that
+    // order within each ID, including repeated calls, without comparison sorting large DEXes.
+    static long[] orderedUses(long[] uses, int count) {
+        if (count >= 4096) {
+            int[] offsets = new int[65536];
+            int i = 0;
+            for (; i < count; i++) {
+                int id = (int) (uses[i] >>> 32);
+                if ((id & ~0xffff) != 0) break; // Jumbo string, use the general sorter.
+                offsets[id]++;
+            }
+            if (i == count) {
+                int next = 0;
+                for (int id = 0; id < offsets.length; id++) {
+                    int size = offsets[id];
+                    offsets[id] = next;
+                    next += size;
+                }
+                long[] sorted = new long[count];
+                for (i = 0; i < count; i++) {
+                    long use = uses[i];
+                    sorted[offsets[(int) (use >>> 32)]++] = use;
+                }
+                return sorted;
+            }
+        }
+        long[] sorted = java.util.Arrays.copyOf(uses, count);
+        java.util.Arrays.sort(sorted);
+        return sorted;
     }
 
     private static final class Reader {
@@ -1586,9 +1617,7 @@ final class DexSignatures {
                     pc += span;
                 }
             }
-            long[] sorted = java.util.Arrays.copyOf(uses, count);
-            java.util.Arrays.sort(sorted);
-            callUses = sorted;
+            callUses = orderedUses(uses, count);
             int bytes = count * Long.BYTES;
             anchorBytes += bytes;
             anchorBudget.remaining -= bytes;
@@ -1597,6 +1626,10 @@ final class DexSignatures {
 
         /** Index instruction operands, never raw byte matches or rendered method bodies. */
         private boolean ensureAnchorIndex() {
+            return ensureAnchorIndex(false);
+        }
+
+        private boolean ensureAnchorIndex(boolean prepareCallers) {
             if (anchorIndexAttempted) return stringUses != null;
             anchorIndexAttempted = true;
             // A large/unusual DEX falls back to the original scanner. Keep both retained
@@ -1607,6 +1640,12 @@ final class DexSignatures {
             if (methodCount > methodLimit || useLimit < 256) return false;
             int[] entries = new int[methodLimit * 3];
             long[] uses = new long[Math.min(1024, useLimit)];
+            // Only the runtime provider worker expects caller queries. Reserve space for
+            // strings first. If the optional buffer overflows, keep normal lazy discovery.
+            int callLimit = prepareCallers ? Math.min(262144,
+                    (anchorBudget.remaining - methodBytes) / Long.BYTES - useLimit) : 0;
+            long[] calls = callLimit >= 256 ? new long[Math.min(1024, callLimit)] : null;
+            int callCount = 0;
             int entryCount = 0, useCount = 0;
             for (int i = 0; i < classCount; i++) {
                 int offset = u32(classDefs + i * 32 + 24);
@@ -1643,6 +1682,16 @@ final class DexSignatures {
                                 if (useCount == uses.length)
                                     uses = java.util.Arrays.copyOf(uses, Math.min(useLimit, uses.length * 2));
                                 uses[useCount++] = (((long) id) << 32) | entryCount;
+                            } else if (calls != null && (op >= 0x6e && op <= 0x72
+                                    || op >= 0x74 && op <= 0x78)) {
+                                if (callCount == callLimit) {
+                                    calls = null;
+                                } else {
+                                    if (callCount == calls.length)
+                                        calls = java.util.Arrays.copyOf(calls, Math.min(callLimit, callCount * 2));
+                                    int id = u16(base + pc * 2 + 2);
+                                    calls[callCount++] = (((long) id) << 32) | entryCount;
+                                }
                             }
                             pc += span;
                         }
@@ -1650,11 +1699,15 @@ final class DexSignatures {
                     }
                 }
             }
-            long[] sorted = java.util.Arrays.copyOf(uses, useCount);
-            java.util.Arrays.sort(sorted);
+            long[] sorted = orderedUses(uses, useCount);
             anchoredMethods = java.util.Arrays.copyOf(entries, entryCount * 3);
             stringUses = sorted;
             anchorBytes = useCount * Long.BYTES + anchoredMethods.length * Integer.BYTES;
+            if (calls != null) {
+                callUses = orderedUses(calls, callCount);
+                callIndexAttempted = true;
+                anchorBytes += callCount * Long.BYTES;
+            }
             anchorBudget.remaining -= anchorBytes;
             return true;
         }

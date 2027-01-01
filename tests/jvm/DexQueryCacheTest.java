@@ -50,6 +50,20 @@ public final class DexQueryCacheTest {
                 withCode(0x0300,1,6,0,0x006e,0,0,0x001a,1,0x000e))) {
             Files.write(file,bytes);
             var linear=callers(file.toFile());
+            Path prepared = Files.createTempFile("prepared-callers", ".dex");
+            try {
+                Files.write(prepared, bytes);
+                DexSignatures.prewarm(prepared.toFile(), Runnable::run);
+                DexSignatures.cached(() -> {
+                    check(callers(prepared.toFile()).equals(linear),
+                            "Prepared caller index differs from linear discovery");
+                    check(DexSignatures.sessionStats().warmSources() == 1,
+                            "Prepared caller test used the foreground scanner");
+                    return null;
+                });
+            } finally {
+                Files.deleteIfExists(prepared);
+            }
             DexSignatures.cached(()->{
                 check(callers(file.toFile()).equals(linear),
                         "Indexed virtual/static/range calls and payload bytes match the original scanner");
@@ -109,6 +123,16 @@ public final class DexQueryCacheTest {
         });
     }
     public static void main(String[] args) throws Exception {
+        long[] uses = new long[10001];
+        for (int i = 0; i < uses.length; i++)
+            uses[i] = ((long) ((i * 331) & 65535) << 32) | (i / 3);
+        for (int id : new int[]{0, 65535, 70000}) {
+            for (int i = 0; i < uses.length; i += 5) uses[i] = ((long) id << 32) | (i / 3);
+            long[] expected = java.util.Arrays.copyOf(uses, 10000);
+            java.util.Arrays.sort(expected);
+            check(java.util.Arrays.equals(expected, DexSignatures.orderedUses(uses, 10000)),
+                    "Operand index lost ordering for ID " + id);
+        }
         Path directory=Files.createTempDirectory("dex-query-contract");
         try {
             Path file=directory.resolve("source.dex");Files.write(file,fixture("first_anchor"));
@@ -256,6 +280,7 @@ public final class DexQueryCacheTest {
         DexSignatures.cached(() -> {
             check(DexSignatures.read(ready.toFile(),Set.of("prepared_anchor")).size()==1,
                     "Prepared source changed query results");
+            check(DexSignatures.sessionStats().callerIndexes()>0, "Missing prepared caller index");
             check(DexSignatures.sessionStats().warmSources()==1,
                     "Prepared readers were not transferred into the install session");
             return null;
