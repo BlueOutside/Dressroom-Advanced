@@ -12,7 +12,9 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
+import java.util.concurrent.CompletableFuture;
 
 final class WidgetPanel {
     private final Context context;
@@ -1115,18 +1117,31 @@ final class WidgetPanel {
     }
 
     private void renderLyricsCacheSection() {
-        int count = 0;
-        String formattedSize = "0 B";
-        try {
-            Bundle info = context.getContentResolver()
-                    .call(SettingsProvider.URI, "getLyricsCacheInfo", null, null);
-            if (info != null) {
-                count = info.getInt("count", 0);
-                formattedSize = info.getString("formattedSize", "0 B");
-            }
-        } catch (Exception ignored) {}
-
         TextView clearBtn = label(str(R.string.extras_lyrics_clear_cache));
+        PanelRows.action(clearBtn, str(R.string.extras_lyrics_clear_cache), "");
+        clearBtn.setEnabled(false);
+        // The provider walks the cache directory. Never retain the editor while waiting for it.
+        WeakReference<WidgetPanel> panel = new WeakReference<>(this);
+        WeakReference<TextView> row = new WeakReference<>(clearBtn);
+        Context app = context.getApplicationContext();
+        CompletableFuture.supplyAsync(() -> app.getContentResolver()
+                        .call(SettingsProvider.URI, "getLyricsCacheInfo", null, null))
+                .whenCompleteAsync((info, failure) -> {
+                    WidgetPanel owner = panel.get();
+                    TextView button = row.get();
+                    if (owner == null || button == null) return;
+                    // Initial rendering can precede nativeHost.show().
+                    button.post(() -> {
+                        if (button.isAttachedToWindow()) owner.bindLyricsCache(button, info);
+                    });
+                }, app.getMainExecutor());
+    }
+
+    private void bindLyricsCache(TextView clearBtn, Bundle result) {
+        Bundle info = result == null ? Bundle.EMPTY : result;
+        int count = info.getInt("count", 0);
+        String formattedSize = info.getString("formattedSize", "0 B");
+        clearBtn.setEnabled(true);
         PanelRows.action(
                 clearBtn,
                 str(R.string.extras_lyrics_clear_cache),

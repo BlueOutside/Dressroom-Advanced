@@ -143,12 +143,12 @@ Check a task after recording evidence. Keep device checks open when only source 
 
 - [ ] Separate glyph setup costs and investigate the 59 ms startup sample.
 - [ ] Check blur reconstruction during interaction and minute changes.
-- [ ] Review animation and render callback ownership.
+- [x] Review animation and render callback ownership.
 
 ### 3. Memory and lifecycle
 
 - [x] Inspect editor activity and detached view retention.
-- [ ] Audit artwork bitmap and wallpaper mask lifetimes.
+- [x] Audit artwork bitmap and wallpaper mask lifetimes.
 - [ ] Check cleanup across repeated editor and player sessions on device.
 
 ### 4. Idle battery use
@@ -181,3 +181,10 @@ On the SM-S948B with One UI 9, Dressroom reported 22 ms internal and 7 ms all-wi
 Dressroom trace sections measured 22.67 ms for Advanced, 22.25 ms for Extras, 68.85 ms for Media, 30.10 and 36.47 ms for Blur and 7.93 ms for More. Across 27 change callbacks the median was 0.22 ms and the peak was 0.52 ms. These timings exclude subsequent frame rendering.
 
 Extras builds the selected page only. Pending editor refreshes merge layout requests and cancel on detach. The shortcut editor retains application context, and direct font file cache keys include file size and modification time. All 57 JVM suites, 30 APK checks and four Android probes passed, including repeated edits and detach/reattach in DateRefreshProbe.
+
+### Preview 18 review
+
+- Media now queries lyrics cache totals asynchronously. The provider scans cached files. Only the attached row receives the result. Repeat the Media timing before estimating savings.
+- Editor reset drops the last PNG, decoded mask, outline and bounds. Saving recycles only a private decode. The artwork cache already has a 48 MiB budget and evicts by dropping references. Compact artwork uses weak card keys and checks frame generations. Repeated sessions still need device memory sampling.
+- ClockBlurRetries cancels pending draw work, alignment and motion on cancellation paths. Active transition retention can skip cancellation, so check handoffs during the upcoming glyph and interaction trace. The Android synchronization probe passed 72 checks.
+- Validation passed for 57 JVM suites, four Android suites and 30 APK signature checks. This covers the preview build only.

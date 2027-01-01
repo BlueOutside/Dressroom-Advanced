@@ -807,6 +807,11 @@ final class DepthEffects {
         editorWallpaper.clear();
         if (activeSubject != null) activeSubject.stop();
         activeSubject = null;
+        // Detached previews may still draw their last frame. Drop ownership without recycling.
+        cachedPng = null;
+        cachedMask = null;
+        cachedSubject = null;
+        cachedAlphaBounds = null;
         localPaths.clear();
         synchronized (entries) {
             entries.entrySet()
@@ -1969,16 +1974,14 @@ final class DepthEffects {
         if (activeSubject != null && activeSubject.matches(png)) {
             sourceMetadata(copy);
             png = activeSubject.png;
-            Bitmap bitmap =
-                    Arrays.equals(cachedPng, png)
-                            ? cachedMask
-                            : BitmapFactory.decodeByteArray(png, 0, png.length);
+            Bitmap shared = Arrays.equals(cachedPng, png) ? cachedMask : null;
+            Bitmap bitmap = shared != null ? shared : BitmapFactory.decodeByteArray(png, 0, png.length);
             try {
                 copy.putByteArray("depthMask", activeSubject.bake(bitmap));
             } catch (Exception e) {
                 throw new IllegalStateException("Could not save wallpaper depth crop", e);
             } finally {
-                if (bitmap != cachedMask && bitmap != null) bitmap.recycle();
+                if (shared == null && bitmap != null) bitmap.recycle();
             }
         }
         return copy;
