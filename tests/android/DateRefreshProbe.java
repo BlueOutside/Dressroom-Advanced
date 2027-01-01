@@ -9,6 +9,18 @@ import java.util.ArrayDeque;
 public final class DateRefreshProbe {
     public static final class Clock extends View {
         boolean attached, reject;
+        OnAttachStateChangeListener refreshListener;
+
+        @Override public void addOnAttachStateChangeListener(OnAttachStateChangeListener listener) {
+            super.addOnAttachStateChangeListener(listener);
+            if (listener.getClass().getEnclosingClass() == EditorClockRefresh.class)
+                refreshListener = listener;
+        }
+
+        @Override public void removeOnAttachStateChangeListener(OnAttachStateChangeListener listener) {
+            super.removeOnAttachStateChangeListener(listener);
+            if (listener == refreshListener) refreshListener = null;
+        }
         int blurs;
         public void setClockTextBlur() { blurs++; }
 
@@ -73,7 +85,10 @@ public final class DateRefreshProbe {
         clock.queue.remove().run();
         android.os.Handler main = new android.os.Handler(Looper.getMainLooper());
         int[] completed = {0};
+        EditorClockRefresh.request(clock, () -> completed[0] += 100);
+        var original = clock.refreshListener;
         EditorClockRefresh.request(clock, () -> completed[0]++);
+        check(original != null && clock.refreshListener == original, "Repeated layout replaced pending task");
         for (int i = 0; i < 100; i++) EditorClockRefresh.requestBlur(clock);
         main.post(() -> {
             while (!clock.queue.isEmpty()) clock.queue.remove().run();
@@ -88,8 +103,20 @@ public final class DateRefreshProbe {
                     EditorClockRefresh.cancel(clock);
                     main.post(() -> {
                         check(clock.blurs == 1, "Retired renderer refreshed");
-                        System.out.println("Date refresh lifecycle: " + checks + " checks passed");
-                        System.exit(0);
+                        check(clock.refreshListener == null, "Cancelled clock retained listener");
+                        EditorClockRefresh.request(clock, () -> completed[0]++);
+                        main.post(() -> {
+                            clock.attached = false;
+                            clock.refreshListener.onViewDetachedFromWindow(clock);
+                            check(clock.refreshListener == null, "Detached clock retained listener");
+                            clock.attached = true;
+                            clock.animations.remove().run();
+                            main.post(() -> {
+                                check(clock.blurs == 1 && completed[0] == 1, "Detached clock ran stale work");
+                                System.out.println("Date refresh lifecycle: " + checks + " checks passed");
+                                System.exit(0);
+                            });
+                        });
                     });
                 });
             });

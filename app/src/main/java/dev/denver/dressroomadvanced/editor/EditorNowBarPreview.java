@@ -77,12 +77,10 @@ final class EditorNowBarPreview extends FrameLayout implements ViewTreeObserver.
 
     private int dp(int value) { return PanelRows.dp(getContext(), value); }
 
-    static void refresh(View view, Bundle settings) {
-        if (view instanceof EditorNowBarPreview preview) {
-            preview.settings = new Bundle(settings); preview.dirty = true; preview.invalidate();
-        } else if (view instanceof ViewGroup group) {
-            for (int i = 0; i < group.getChildCount(); i++) refresh(group.getChildAt(i), settings);
-        }
+    void updateSettings(Bundle next) {
+        settings = new Bundle(next);
+        dirty = true;
+        invalidate();
     }
 
     @Override protected void onAttachedToWindow() {

@@ -196,8 +196,9 @@ final class NativeClockPanel {
                                 boolean advanced = position == 2;
                                 stock.setVisibility(advanced ? View.GONE : View.VISIBLE);
                                 this.advanced.setVisibility(advanced ? View.VISIBLE : View.GONE);
-                                if (advanced) refresh();
-                                else flush();
+                                if (advanced) {
+                                    if (!ready || !method.getName().equals("onTabReselected")) refresh();
+                                } else flush();
                                 root.requestLayout();
                             }
                             return null;

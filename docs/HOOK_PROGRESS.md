@@ -129,6 +129,43 @@ Use two observations from the same process, before and after repeated player tra
 
 The first successful provider install includes more than DEX work. DEX query time covers cached session searches including source loading and can include earlier work in a shared session. Neither measurement is the full time to the first lockscreen frame. An absent report does not imply a successful installation.
 
+## Next performance and stability pass
+
+Check a task after recording evidence. Keep device checks open when only source or synthetic tests are available.
+
+### 1. Dressroom editor performance
+
+- [x] Profile opening Advanced, changing tabs and dragging sliders.
+- [x] Coalesce redundant preview work and layout passes without losing the last edit.
+- [x] Review widget and font discovery caches, including invalidation.
+
+### 2. Clock rendering
+
+- [ ] Separate glyph setup costs and investigate the 59 ms startup sample.
+- [ ] Check blur reconstruction during interaction and minute changes.
+- [ ] Review animation and render callback ownership.
+
+### 3. Memory and lifecycle
+
+- [x] Inspect editor activity and detached view retention.
+- [ ] Audit artwork bitmap and wallpaper mask lifetimes.
+- [ ] Check cleanup across repeated editor and player sessions on device.
+
+### 4. Idle battery use
+
+- [ ] Trace recurring work with visible idle AOD.
+- [ ] Verify screen-off suspension and wake recovery.
+
+### 5. Compatibility hardening
+
+- [ ] Audit silent failures and ambiguous signature matches.
+- [ ] Check recovery after provider replacement.
+
+### 6. Release readiness
+
+- [ ] Run the supported APK matrix and regression suites against the release candidate.
+- [ ] Record device coverage, remaining risks and the 3.0.0 release decision.
+
 ## Device checks
 
 - [ ] Check editor wallpaper alignment with blur and depth toggled independently. Close and reopen the editor.
@@ -136,3 +173,11 @@ The first successful provider install includes more than DEX work. DEX query tim
 - [ ] Open and close fullscreen media with and without weather. Check title taps, outside taps, swipes and screen-off/wake.
 - [ ] Switch the rear stack from eight cards to three and back. Check the last swipe and empty card list.
 - [ ] Compare cold startup and animation frame times on a Samsung build.
+
+### Preview 17 observations
+
+On the SM-S948B with One UI 9, Dressroom reported 22 ms internal and 7 ms all-widget catalog setup with shared discovery, compared with 603 and 363 ms in the earlier sample. These are individual runs with different cache states.
+
+Dressroom trace sections measured 22.67 ms for Advanced, 22.25 ms for Extras, 68.85 ms for Media, 30.10 and 36.47 ms for Blur and 7.93 ms for More. Across 27 change callbacks the median was 0.22 ms and the peak was 0.52 ms. These timings exclude subsequent frame rendering.
+
+Extras builds the selected page only. Pending editor refreshes merge layout requests and cancel on detach. The shortcut editor retains application context, and direct font file cache keys include file size and modification time. All 57 JVM suites, 30 APK checks and four Android probes passed, including repeated edits and detach/reattach in DateRefreshProbe.

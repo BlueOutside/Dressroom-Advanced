@@ -808,6 +808,9 @@ public final class VariableFonts {
         String value = path == null ? "" : path.trim();
         if (value.isEmpty() && (type == 700 || type == 0)) value = themeFont(context);
         if (value.isEmpty()) return null;
+        // The outer path-only lookup used to bypass the file's modification stamp.
+        // Resolve direct files by the same identity used for the derived typefaces.
+        if (value.startsWith("/") && !value.endsWith(".apk")) return resolve(context, value);
         String key = type + "|" + value;
         Source cached = sources.get(key);
         if (cached != null) return cached;
@@ -837,9 +840,10 @@ public final class VariableFonts {
             Source cached = sources.get(key);
             if (cached != null) return cached;
             byte[] data = read(file);
-            return data == null
-                    ? null
-                    : new Source(key, file, null, null, parse(data), createBaseFont(data));
+            if (data == null) return null;
+            Source source = new Source(key, file, null, null, parse(data), createBaseFont(data));
+            sources.put(key, source);
+            return source;
         }
         if (value.indexOf('/') < 0 && value.indexOf(':') < 0 && value.contains("."))
             return packageSource(context, value);

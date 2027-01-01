@@ -42,6 +42,12 @@ final class ShortcutMonochromeEditor {
 
     private ShortcutMonochromeEditor() {}
 
+    private static void rememberContext(Context context) {
+        if (context == null) return;
+        Context app = context.getApplicationContext();
+        if (app != null) capturedContext = app;
+    }
+
     static int currentMode(Context context) {
         Integer draft = draftMode;
         if (draft != null) return ShortcutMonochrome.clampMode(draft);
@@ -79,8 +85,7 @@ final class ShortcutMonochromeEditor {
                                             if (self != null) themeRepos.add(self);
                                             for (Object arg : chain.getArgs()) {
                                                 if (arg instanceof Context c) {
-                                                    capturedContext = c.getApplicationContext();
-                                                    if (capturedContext == null) capturedContext = c;
+                                                    rememberContext(c);
                                                     break;
                                                 }
                                             }
@@ -162,7 +167,7 @@ final class ShortcutMonochromeEditor {
                                     chain -> {
                                         Object self = chain.getThisObject();
                                         Context ctx = (Context) iconRepoCtxField.get(self);
-                                        if (ctx != null) capturedContext = ctx;
+                                        rememberContext(ctx);
                                         Object data = chain.getArg(0);
 
                                         Boolean prev = READ_REAL_ICON_THEME.get();
@@ -222,7 +227,7 @@ final class ShortcutMonochromeEditor {
                                     chain -> {
                                         Object self = chain.getThisObject();
                                         Context ctx = (Context) decoCtxField.get(self);
-                                        if (ctx != null) capturedContext = ctx;
+                                        rememberContext(ctx);
                                         int mode = currentMode(ctx);
                                         Object data = chain.getArg(0);
                                         if (mode == ShortcutMonochrome.MODE_OFF || data == null) {
@@ -286,10 +291,7 @@ final class ShortcutMonochromeEditor {
     }
 
     static void onDraftChanged(Context context, Bundle draft) {
-        if (context != null) {
-            Context app = context.getApplicationContext();
-            capturedContext = app != null ? app : context;
-        }
+        rememberContext(context);
         Integer next = draft == null ? null : ShortcutMonochrome.mode(draft);
         if (Objects.equals(draftMode, next)) return;
         draftMode = next;
