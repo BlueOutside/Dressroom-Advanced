@@ -87,7 +87,7 @@ final class NowBriefFill {
                         return result;
                     }
                 });
-        module.deoptimize(update);
+        HookPreparation.deoptimize(update, module::deoptimize);
     }
 
     private static void installBetaFill(DressroomModule module, OneUi95BriefFill binding)
@@ -107,7 +107,7 @@ final class NowBriefFill {
                     }
                     return result;
                 });
-        module.deoptimize(binding.update);
+        HookPreparation.deoptimize(binding.update, module::deoptimize);
     }
 
     static Method resolveStyleBoxUpdateBlur(ClassLoader loader, Class<?> style)
@@ -148,9 +148,9 @@ final class NowBriefFill {
                                 return withUpdateBlur(view, chain::proceed);
                             })
                             ::unhook);
-            module.deoptimize(updateBlur);
+            HookPreparation.deoptimize(updateBlur, module::deoptimize);
             for (var caller : DexSignatures.callers(updateBlur)) {
-                if (!caller.name().equals("<init>")) module.deoptimize(caller.method(loader));
+                if (!caller.name().equals("<init>")) HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             }
             hooks.commit();
         } catch (ReflectiveOperationException

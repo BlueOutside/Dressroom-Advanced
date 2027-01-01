@@ -24,7 +24,9 @@ final class BlurEffects {
             Collections.newSetFromMap(new WeakHashMap<>());
     private static final Set<ClassLoader> glyphSyncInstalled =
             Collections.newSetFromMap(new WeakHashMap<>());
-    private static boolean radiusHooked;
+    private static volatile boolean radiusHooked;
+    private static volatile long retryRadiusAt;
+    private static volatile DressroomModule radiusModule;
 
     private BlurEffects() {}
 
@@ -35,7 +37,6 @@ final class BlurEffects {
         if (installed.contains(loader)) return;
         java.util.List<io.github.libxposed.api.XposedInterface.HookHandle> handles =
                 new java.util.ArrayList<>();
-        boolean addedRadius = false;
         try {
             ClockBlurBinding blur = ClockBlurBinding.resolve(base);
             Method draw = blur.render;
@@ -51,7 +52,8 @@ final class BlurEffects {
                                                 Bundle settings = read(clock);
                                                 int radius = settings == null
                                                         ? 200 : settings.getInt("blurRadius", 200);
-                                                if (radius != 200)
+                                                prepareRadius(radius);
+                                                if (radius != 200 && radiusHooked)
                                                     radiusForDraw.set(clamp(radius, 1, 300));
                                                 else radiusForDraw.remove();
                                             } catch (Exception ignored) {
@@ -103,9 +105,9 @@ final class BlurEffects {
                                                             Math.max(0f, Math.min(1f, visibility))
                                                         });
                                     }));
-            module.deoptimize(collect);
-            module.deoptimize(submit);
-            module.deoptimize(ClockGlassBinding.of(base).refresh);
+            HookPreparation.deoptimize(collect, module::deoptimize);
+            HookPreparation.deoptimize(submit, module::deoptimize);
+            HookPreparation.deoptimize(ClockGlassBinding.of(base).refresh, module::deoptimize);
             Method unsupported = resolveUnsupported(base);
             handles.add(
                     module.hook(unsupported)
@@ -117,29 +119,39 @@ final class BlurEffects {
                                                 ? null
                                                 : chain.proceed();
                                     }));
-            if (!radiusHooked) {
-                Class<?> builder = Class.forName("android.view.SemBlurInfo$Builder");
-                Method setRadius = builder.getDeclaredMethod("setRadius", int.class);
-                handles.add(
-                        module.hook(setRadius)
-                                .setId("dressroom-advanced.blur-radius")
-                                .intercept(
-                                        chain -> {
-                                            Integer radius = radiusForDraw.get();
-                                            return radius == null
-                                                    ? chain.proceed()
-                                                    : chain.proceed(new Object[] {radius});
-                                        }));
-                radiusHooked = true;
-                addedRadius = true;
-            }
+            radiusModule = module;
             installed.add(loader);
             Log.i(DressroomModule.TAG, "Provider blur controls installed");
         } catch (Exception | LinkageError e) {
             for (io.github.libxposed.api.XposedInterface.HookHandle handle : handles)
                 handle.unhook();
-            if (addedRadius) radiusHooked = false;
             module.report("Optional provider blur controls unavailable", e);
+        }
+    }
+
+    // The builder is shared by every SemBlur surface. Leave it untouched until a
+    // non-default clock actually needs the override. Keep it across clock replacements.
+    private static void prepareRadius(int radius) {
+        if (radius == 200 || radiusHooked || radiusModule == null
+                || android.os.SystemClock.uptimeMillis() < retryRadiusAt) return;
+        installRadius(radiusModule);
+    }
+
+    private static synchronized void installRadius(DressroomModule module) {
+        if (radiusHooked || android.os.SystemClock.uptimeMillis() < retryRadiusAt) return;
+        try {
+            Class<?> builder = Class.forName("android.view.SemBlurInfo$Builder");
+            Method setRadius = builder.getDeclaredMethod("setRadius", int.class);
+            module.hook(setRadius)
+                    .setId("dressroom-advanced.blur-radius")
+                    .intercept(chain -> {
+                        Integer radius = radiusForDraw.get();
+                        return radius == null ? chain.proceed() : chain.proceed(new Object[] {radius});
+                    });
+            radiusHooked = true;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            retryRadiusAt = android.os.SystemClock.uptimeMillis() + 60_000L;
+            module.report("Optional clock blur radius unavailable", error);
         }
     }
 
@@ -193,6 +205,7 @@ final class BlurEffects {
         value.putBoolean("forceBlur", enable);
         value.putInt("blurRadius", radius);
         value.putFloat("blurVisibility", visibility);
+        prepareRadius(radius);
         previews.put(clock, value);
         if (!"com.samsung.android.app.dressroom".equals(clock.getContext().getOpPackageName()))
             apply(clock);
@@ -206,6 +219,7 @@ final class BlurEffects {
 
     static void bindSettings(View clock, Bundle settings) {
         if (clock == null) return;
+        if (settings != null) prepareRadius(settings.getInt("blurRadius", 200));
         runtimeSettings.put(clock, settings == null ? NO_SETTINGS : settings);
     }
 

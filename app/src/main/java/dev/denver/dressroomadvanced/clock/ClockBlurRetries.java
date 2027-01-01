@@ -186,13 +186,13 @@ final class ClockBlurRetries {
                         return chain.proceed();
                     })::unhook);
 
-            module.deoptimize(binding.entry);
-            module.deoptimize(binding.submit);
-            module.deoptimize(binding.collect);
-            module.deoptimize(NativeContract.findMethod(
-                    base, null, void.class, int.class, android.widget.TextView[].class));
-            if (binding.run != null) module.deoptimize(binding.run);
-            module.deoptimize(base.getDeclaredMethod("setClockTextBlur"));
+            HookPreparation.deoptimize(binding.entry, module::deoptimize);
+            HookPreparation.deoptimize(binding.submit, module::deoptimize);
+            HookPreparation.deoptimize(binding.collect, module::deoptimize);
+            HookPreparation.deoptimize(NativeContract.findMethod(
+                    base, null, void.class, int.class, android.widget.TextView[].class), module::deoptimize);
+            if (binding.run != null) HookPreparation.deoptimize(binding.run, module::deoptimize);
+            HookPreparation.deoptimize(base.getDeclaredMethod("setClockTextBlur"), module::deoptimize);
             hooks.commit();
         }
         try { ClockBlurContinuity.install(module, binding); }

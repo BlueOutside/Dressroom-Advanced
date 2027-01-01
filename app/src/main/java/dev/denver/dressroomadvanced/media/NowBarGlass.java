@@ -227,15 +227,15 @@ final class NowBarGlass {
                         }
                         return result;
                     })::unhook);
-            module.deoptimize(background);
-            module.deoptimize(gradient);
+            HookPreparation.deoptimize(background, module::deoptimize);
+            HookPreparation.deoptimize(gradient, module::deoptimize);
             for (var caller : DexSignatures.callers(background)) {
                 if (caller.owner().equals(DexSignatures.descriptor(card)))
-                    module.deoptimize(caller.method(loader));
+                    HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             }
             for (var caller : DexSignatures.callers(gradient)) {
                 if (caller.owner().equals(DexSignatures.descriptor(media)))
-                    module.deoptimize(caller.method(loader));
+                    HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             }
             hooks.commit();
             installed.put(media, true);
@@ -279,9 +279,9 @@ final class NowBarGlass {
                         }
                         return result;
                     })::unhook);
-            module.deoptimize(menu);
+            HookPreparation.deoptimize(menu, module::deoptimize);
             for (var caller : DexSignatures.callers(menu))
-                if (!caller.name().equals("<init>")) module.deoptimize(caller.method(loader));
+                if (!caller.name().equals("<init>")) HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             hooks.commit();
         } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError unavailable) {
             module.report("Optional Now Bar media menu glass unavailable", unavailable);
@@ -327,9 +327,9 @@ final class NowBarGlass {
                         // the model and restyle the actual window request when it is submitted.
                         return state.untinted && !binding.beta ? 0 : chain.proceed();
                     })::unhook);
-            module.deoptimize(tint);
+            HookPreparation.deoptimize(tint, module::deoptimize);
             for (var caller : DexSignatures.callers(tint))
-                if (!caller.name().equals("<init>")) module.deoptimize(caller.method(loader));
+                if (!caller.name().equals("<init>")) HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             hooks.commit();
         } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError unavailable) {
             module.report("Optional Now Brief glass tint unavailable", unavailable);

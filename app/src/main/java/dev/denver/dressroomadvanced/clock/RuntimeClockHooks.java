@@ -200,6 +200,7 @@ final class RuntimeClockHooks {
                 OneUi9FoldProfiles.install(module, loader);
             timing.mark("binding");
             DepthEffects.install(module);
+            timing.mark("depth");
             if (binding.early) {
                 try {
                     record(OneUi80NowBarText.install(module, loader));
@@ -214,6 +215,7 @@ final class RuntimeClockHooks {
                 }
             } else {
                 NowBarGlass.install(module, loader);
+                timing.mark("glass");
                 NowBarAodOption.install(module, loader);
             }
             timing.mark("cards");
@@ -224,11 +226,14 @@ final class RuntimeClockHooks {
             timing.mark("extras");
             ShadowEffects.install(module);
             DigitAlignmentFix.install(module, loader);
+            timing.mark("alignment");
             if (!binding.legacy) {
                 if (!binding.clockStyle) {
                     ClockBlurSync.install(module);
                     BlurEffects.install(module, base);
+                    timing.mark("clockBlur");
                     BlurEffects.installGlyphSync(module, base);
+                    timing.mark("glyphSync");
                     GlyphFontCache.install(module, base);
                     GlyphDrawReuse.install(module, loader);
                 }

@@ -446,7 +446,7 @@ final class AllLockscreenWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(updateOptions);
+            HookPreparation.deoptimize(updateOptions, module::deoptimize);
 
             Method createView =
                     AppWidgetHost.class.getDeclaredMethod(
@@ -477,10 +477,11 @@ final class AllLockscreenWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(createView);
+            HookPreparation.deoptimize(createView, module::deoptimize);
 
             hooks.commit();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            platformHooksInstalled.set(false);
             DressroomModule.note("Optional platform AppWidget hooks unavailable", error);
         }
     }
@@ -529,7 +530,7 @@ final class AllLockscreenWidgets {
                                             getTileInfo);
                                 })
                         ::unhook);
-        module.deoptimize(getWidgetList);
+        HookPreparation.deoptimize(getWidgetList, module::deoptimize);
 
         Method enableTile = NativeContract.method(sharedFacade, "enable", int.class, tileIface);
         Method enableName = NativeContract.method(sharedFacade, "enable", int.class, String.class);
@@ -548,7 +549,7 @@ final class AllLockscreenWidgets {
                                     return chain.proceed();
                                 })
                         ::unhook);
-        module.deoptimize(enableTile);
+        HookPreparation.deoptimize(enableTile, module::deoptimize);
 
         installConfigActivityHook(module, hooks, loader, sharedFacade);
         try {
@@ -581,7 +582,7 @@ final class AllLockscreenWidgets {
                                         return result;
                                     })
                             ::unhook);
-            module.deoptimize(getHostView);
+            HookPreparation.deoptimize(getHostView, module::deoptimize);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
         }
     }
@@ -666,7 +667,7 @@ final class AllLockscreenWidgets {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
                 break;
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -698,7 +699,7 @@ final class AllLockscreenWidgets {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(method);
+                    HookPreparation.deoptimize(method, module::deoptimize);
                 } else if (name.equals("updateWidgetPreviewBgColor")
                         && params[0].getName().equals(WIDGET_DIM_INFO)
                         && View.class.isAssignableFrom(params[1])) {
@@ -714,7 +715,7 @@ final class AllLockscreenWidgets {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(method);
+                    HookPreparation.deoptimize(method, module::deoptimize);
                 }
             }
         } catch (ClassNotFoundException | RuntimeException error) {
@@ -745,7 +746,7 @@ final class AllLockscreenWidgets {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(method);
+                    HookPreparation.deoptimize(method, module::deoptimize);
                 } else if (body.anchors().containsKey("setAppWidgetColorFilter: color=")) {
                     if (!isStatic
                             && AppWidgetHostView.class.isAssignableFrom(method.getDeclaringClass())
@@ -764,7 +765,7 @@ final class AllLockscreenWidgets {
                                                     return chain.proceed();
                                                 })
                                         ::unhook);
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                     } else if (isStatic
                             && params.length >= 2
                             && AppWidgetHostView.class.isAssignableFrom(params[0])
@@ -781,7 +782,7 @@ final class AllLockscreenWidgets {
                                                     return chain.proceed();
                                                 })
                                         ::unhook);
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                     }
                 }
             }
@@ -811,7 +812,7 @@ final class AllLockscreenWidgets {
                                             }
                                         })
                                 ::unhook);
-                module.deoptimize(create);
+                HookPreparation.deoptimize(create, module::deoptimize);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
             for (Method method : factory.getDeclaredMethods()) {
@@ -842,7 +843,7 @@ final class AllLockscreenWidgets {
                                             }
                                         })
                                 ::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
         } catch (ClassNotFoundException | RuntimeException ignored) {
         }
@@ -897,7 +898,7 @@ final class AllLockscreenWidgets {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(staticSpec);
+                HookPreparation.deoptimize(staticSpec, module::deoptimize);
                 return;
             } catch (ReflectiveOperationException ignored) {
             }
@@ -943,7 +944,7 @@ final class AllLockscreenWidgets {
                                             return specCtor.newInstance(s[0], s[1], s[2], s[3]);
                                         })
                                 ::unhook);
-                module.deoptimize(legacySpec);
+                HookPreparation.deoptimize(legacySpec, module::deoptimize);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
             DressroomModule.note("Optional unlocked widget sizing spec unavailable", error);

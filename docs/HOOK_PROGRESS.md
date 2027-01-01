@@ -79,6 +79,22 @@ The video frame loop stops when the owning display is off or its wallpaper is hi
 
 Both 25-second collapsed-player samples started and ended in Dozing with a static wallpaper. SystemUI process / main thread / AOD service CPU ticks were 21 / 18 / 0 on preview 10 and 25 / 21 / 1 on preview 11. Main thread ticks are included in process ticks. These samples include unrelated work and do not establish idle savings or exercise video playback.
 
+### Preview 12 and 13 provider startup
+
+Runtime DEX preparation collects caller and string references in one pass. Large operand sets use stable buckets for 16-bit IDs. Jumbo operands retain comparison sorting. The foreground fallback still builds caller indexes on demand. Clock, card and widget installers now share successful ART preparation. Preview 13 also waits for a custom clock radius before hooking the global Samsung builder.
+
+Single update restarts on the same phone, in milliseconds. Use the same group boundaries when comparing log formats.
+
+| Interval | Preview 11 | Preview 12 | Preview 13 |
+| --- | ---: | ---: | ---: |
+| SystemUI provider install | 297 | 250 | 246 |
+| Depth and cards (depth + glass + cards) | 84 | 18 | 17 |
+| Combined blur (alignment + clockBlur + glyphSync + blur) | 69 | 93 | 66 |
+| AOD provider process install | 284 | 274 | 264 |
+| AOD service install | 342 | 195 | 189 |
+
+SystemUI used one prepared source in each run, with 178 scans and 31 hits. Preview 13 spent 33 of the 46 clockBlur milliseconds in WidgetDepthBlur, already included in the combined figure. The runtime data and seconds phase varied from 19 to 47 ms. These observations measure installation only. Repeat across boots before attributing changes in lockscreen latency to any one hook.
+
 ## 5. Failure isolation
 
 - [x] Isolate optional weather hooks from clock text hooks.

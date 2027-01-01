@@ -246,7 +246,7 @@ final class WidgetDepthBlur {
                                     UnlockBlur.submitted(view, submitted != null, surface);
                                     return result;
                                 })::unhook);
-                    module.deoptimize(submit);
+                    HookPreparation.deoptimize(submit, module::deoptimize);
                     hooks.commit();
                     installed = true;
                 }
@@ -256,7 +256,7 @@ final class WidgetDepthBlur {
             if (!deoptimized.contains(loader)) {
                 if (early) {
                     for (Method method : OneUi80WidgetRuntime.blurSubmissions(loader))
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                 } else if (ClockBinding.of(
                                 Class.forName(
                                         "com.samsung.android.uniform.widget.clock.AbsClockView",
@@ -264,10 +264,10 @@ final class WidgetDepthBlur {
                                         loader))
                         .legacy) {
                     for (Method method : OneUi85AodBlur.submissions(loader))
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                 } else {
                     for (Method method : OneUi9AodBlur.submissions(loader))
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                 }
                 deoptimized.add(loader);
             }

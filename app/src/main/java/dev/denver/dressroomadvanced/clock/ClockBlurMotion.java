@@ -322,12 +322,12 @@ final class ClockBlurMotion {
                             }
                             return result;
                         })::unhook);
-                module.deoptimize(setDozing);
+                HookPreparation.deoptimize(setDozing, module::deoptimize);
             }
-            module.deoptimize(apply);
-            module.deoptimize(clear);
-            module.deoptimize(amount);
-            module.deoptimize(enable);
+            HookPreparation.deoptimize(apply, module::deoptimize);
+            HookPreparation.deoptimize(clear, module::deoptimize);
+            HookPreparation.deoptimize(amount, module::deoptimize);
+            HookPreparation.deoptimize(enable, module::deoptimize);
             hooks.commit();
         }
         android.util.Log.i(DressroomModule.TAG, "Native clock motion blur installed");
@@ -416,7 +416,7 @@ final class ClockBlurMotion {
                         ClockBlurContinuity.syncLiveTextAlpha(clock, state.binding);
                     return result;
                 })::unhook);
-        module.deoptimize(callback);
+        HookPreparation.deoptimize(callback, module::deoptimize);
         hooks.commit();
         }
     }
@@ -678,11 +678,11 @@ final class ClockBlurMotion {
                             clearReturning(transition.clock(transitionState, transition.target(), base));
                         }
                     })::unhook);
-            if (tracksBoundClock) module.deoptimize(bind);
-            module.deoptimize(configure);
-            module.deoptimize(transitionBlock);
+            if (tracksBoundClock) HookPreparation.deoptimize(bind, module::deoptimize);
+            HookPreparation.deoptimize(configure, module::deoptimize);
+            HookPreparation.deoptimize(transitionBlock, module::deoptimize);
             for (var caller : DexSignatures.callers(configure))
-                module.deoptimize(caller.method(loader));
+                HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             hooks.commit();
         }
         android.util.Log.i(DressroomModule.TAG,
@@ -728,12 +728,12 @@ final class ClockBlurMotion {
                             outgoingClocks.remove(from, handoff);
                         }
                     })::unhook);
-            module.deoptimize(attach);
-            module.deoptimize(finish);
-            module.deoptimize(transition.update());
+            HookPreparation.deoptimize(attach, module::deoptimize);
+            HookPreparation.deoptimize(finish, module::deoptimize);
+            HookPreparation.deoptimize(transition.update(), module::deoptimize);
             for (var caller : DexSignatures.callers(attach))
                 if (caller.name().equals("onPreDraw") && caller.parameters().isEmpty())
-                    module.deoptimize(caller.method(loader));
+                    HookPreparation.deoptimize(caller.method(loader), module::deoptimize);
             hooks.commit();
         }
     }

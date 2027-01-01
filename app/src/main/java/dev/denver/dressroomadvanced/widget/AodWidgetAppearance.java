@@ -61,7 +61,7 @@ final class AodWidgetAppearance {
                             if (frame == null || !frame.keepLockscreenPreset()) return chain.proceed();
                             return chain.proceed(new Object[] {chain.getArg(0), 0f, chain.getArg(2)});
                         })::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
             Binding binding = new Binding(wallpaper, reduceTransparency,
                     NativeContract.field(owner, "darkAmount", float.class),
@@ -101,16 +101,16 @@ final class AodWidgetAppearance {
                                     else submitting.set(previous);
                                 }
                             })::unhook);
-                    module.deoptimize(presetBlend);
+                    HookPreparation.deoptimize(presetBlend, module::deoptimize);
                     try {
-                        module.deoptimize(NativeContract.method(owner, "changeBlurPreset", void.class, preset));
+                        HookPreparation.deoptimize(NativeContract.method(owner, "changeBlurPreset", void.class, preset), module::deoptimize);
                     } catch (NoSuchMethodException ignored) {
                     }
                 }
             }
-            module.deoptimize(refresh);
-            module.deoptimize(update);
-            module.deoptimize(darkAmount);
+            HookPreparation.deoptimize(refresh, module::deoptimize);
+            HookPreparation.deoptimize(update, module::deoptimize);
+            HookPreparation.deoptimize(darkAmount, module::deoptimize);
             hooks.commit();
             installed.put(owner, binding);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError unavailable) {

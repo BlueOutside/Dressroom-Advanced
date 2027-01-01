@@ -153,7 +153,7 @@ final class ClockBlurContinuity {
                             }
                             return result;
                         })::unhook);
-                module.deoptimize(fade);
+                HookPreparation.deoptimize(fade, module::deoptimize);
             }
             hooks.commit();
         }
@@ -198,7 +198,7 @@ final class ClockBlurContinuity {
                             try { return chain.proceed(); }
                             finally { if(previous==null) dynamicTick.remove();else dynamicTick.set(previous); }
                         })::unhook);
-                module.deoptimize(tick);
+                HookPreparation.deoptimize(tick, module::deoptimize);
             }
             hooks.add(module.hook(transition)
                     .setId("dressroom-advanced.aod-steady-minute-blur")
@@ -210,7 +210,7 @@ final class ClockBlurContinuity {
                         }
                         return chain.proceed();
                     })::unhook);
-            module.deoptimize(transition);
+            HookPreparation.deoptimize(transition, module::deoptimize);
             hooks.commit();
         }
     }
@@ -283,7 +283,7 @@ final class ClockBlurContinuity {
                     return value == null || value.equals(chain.getArg(0)) ? chain.proceed()
                             : chain.proceed(new Object[] {value});
                 })::unhook);
-        module.deoptimize(alpha);
+        HookPreparation.deoptimize(alpha, module::deoptimize);
     }
 
     private static Field resolveTargetAlpha(Class<?> manager, Method collect, Method submit) {

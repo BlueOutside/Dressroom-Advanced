@@ -528,7 +528,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(enable);
+            HookPreparation.deoptimize(enable, module::deoptimize);
 
             Class<?> tileIface = Class.forName(I_TILE_CONTENT, false, loader);
             Method getTileComp = NativeContract.method(tileIface, "getComponentName", String.class);
@@ -554,7 +554,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(enableTile);
+            HookPreparation.deoptimize(enableTile, module::deoptimize);
 
             Method getHostView =
                     NativeContract.method(
@@ -597,7 +597,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(getHostView);
+            HookPreparation.deoptimize(getHostView, module::deoptimize);
 
             Method disable = NativeContract.method(sharedFacade, "disable", void.class, int.class);
             hooks.add(
@@ -612,7 +612,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(disable);
+            HookPreparation.deoptimize(disable, module::deoptimize);
 
             Method rebind =
                     NativeContract.method(
@@ -631,7 +631,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(rebind);
+            HookPreparation.deoptimize(rebind, module::deoptimize);
 
             hookOptionalBundleUpdate(
                     module,
@@ -667,7 +667,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(changeHostIds);
+            HookPreparation.deoptimize(changeHostIds, module::deoptimize);
 
             try {
                 Method initOption =
@@ -689,7 +689,7 @@ final class InternalAodWidgets {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(initOption);
+                HookPreparation.deoptimize(initOption, module::deoptimize);
             } catch (NoSuchMethodException ignored) {
             }
 
@@ -715,7 +715,7 @@ final class InternalAodWidgets {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(hostListener);
+                HookPreparation.deoptimize(hostListener, module::deoptimize);
             } catch (NoSuchMethodException ignored) {
             }
 
@@ -830,7 +830,7 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(m);
+            HookPreparation.deoptimize(m, module::deoptimize);
         } catch (NoSuchMethodException ignored) {
         }
     }
@@ -864,7 +864,7 @@ final class InternalAodWidgets {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(hiddenMethod);
+                HookPreparation.deoptimize(hiddenMethod, module::deoptimize);
             }
         } catch (ReflectiveOperationException
                 | IOException
@@ -958,8 +958,8 @@ final class InternalAodWidgets {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(matchedAwaitCreator);
-            module.deoptimize(createViewAwait);
+            HookPreparation.deoptimize(matchedAwaitCreator, module::deoptimize);
+            HookPreparation.deoptimize(createViewAwait, module::deoptimize);
         } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError ignored) {
         }
     }
@@ -1014,7 +1014,7 @@ final class InternalAodWidgets {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(apply);
+                HookPreparation.deoptimize(apply, module::deoptimize);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
 
@@ -1064,7 +1064,7 @@ final class InternalAodWidgets {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(update);
+                HookPreparation.deoptimize(update, module::deoptimize);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
 
@@ -1085,7 +1085,7 @@ final class InternalAodWidgets {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(updateClockColor);
+                HookPreparation.deoptimize(updateClockColor, module::deoptimize);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
 
@@ -1118,7 +1118,7 @@ final class InternalAodWidgets {
                                                     return result;
                                                 })
                                         ::unhook);
-                        module.deoptimize(m);
+                        HookPreparation.deoptimize(m, module::deoptimize);
                     }
                 }
             } catch (ClassNotFoundException | RuntimeException ignored) {
@@ -1156,7 +1156,7 @@ final class InternalAodWidgets {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(updateWidgetColor);
+                HookPreparation.deoptimize(updateWidgetColor, module::deoptimize);
             } catch (ReflectiveOperationException | RuntimeException ignored) {
             }
 
@@ -1179,23 +1179,23 @@ final class InternalAodWidgets {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(updateReduceTransparency);
+                HookPreparation.deoptimize(updateReduceTransparency, module::deoptimize);
                 try {
-                    module.deoptimize(
+                    HookPreparation.deoptimize(
                             NativeContract.method(
                                     container,
                                     "applyReducedTransparencyBackground",
                                     void.class,
-                                    float.class));
+                                    float.class), module::deoptimize);
                 } catch (NoSuchMethodException ignored) {
                 }
                 try {
-                    module.deoptimize(
+                    HookPreparation.deoptimize(
                             NativeContract.method(
                                     container,
                                     "setReduceTransparencyEnabled",
                                     void.class,
-                                    boolean.class));
+                                    boolean.class), module::deoptimize);
                 } catch (NoSuchMethodException ignored) {
                 }
             } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -1272,7 +1272,7 @@ final class InternalAodWidgets {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(realPreview);
+                HookPreparation.deoptimize(realPreview, module::deoptimize);
             }
 
             for (Method m : tileContentClass.getDeclaredMethods()) {
@@ -1343,7 +1343,7 @@ final class InternalAodWidgets {
                                                     forceDark);
                                         })
                                 ::unhook);
-                module.deoptimize(m);
+                HookPreparation.deoptimize(m, module::deoptimize);
             }
         } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError error) {
             DressroomModule.note("Optional internal AOD widget preview hooks unavailable", error);
@@ -1875,7 +1875,7 @@ final class InternalAodWidgets {
                                         return out;
                                     })
                             ::unhook);
-            module.deoptimize(getWidgetList);
+            HookPreparation.deoptimize(getWidgetList, module::deoptimize);
             return true;
         } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError error) {
             DressroomModule.note("Optional extra internal AOD tiles unavailable", error);

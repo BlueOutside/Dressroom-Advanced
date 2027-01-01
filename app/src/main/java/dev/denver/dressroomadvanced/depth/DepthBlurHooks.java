@@ -57,7 +57,11 @@ final class DepthBlurHooks {
 
     static synchronized void install(DressroomModule module, Class<?> base) {
         ClassLoader loader = base.getClassLoader();
+        long started = android.os.SystemClock.uptimeMillis();
         WidgetDepthBlur.install(module, loader);
+        if (!installed.contains(loader))
+            android.util.Log.i(DressroomModule.TAG, "Widget blur setup inside provider blur, elapsedMs="
+                    + (android.os.SystemClock.uptimeMillis() - started));
         if (installed.contains(loader)) return;
         java.util.List<io.github.libxposed.api.XposedInterface.HookHandle> handles =
                 new java.util.ArrayList<>();
@@ -166,10 +170,10 @@ final class DepthBlurHooks {
                                                 : chain.proceed(
                                                         new Object[] {chain.getArg(0), visible});
                                     }));
-            module.deoptimize(render);
-            module.deoptimize(binding.origin);
-            module.deoptimize(clip);
-            module.deoptimize(binding.host);
+            HookPreparation.deoptimize(render, module::deoptimize);
+            HookPreparation.deoptimize(binding.origin, module::deoptimize);
+            HookPreparation.deoptimize(clip, module::deoptimize);
+            HookPreparation.deoptimize(binding.host, module::deoptimize);
             Method clear = binding.clear;
             handles.add(
                     module.hook(clear)
@@ -187,7 +191,7 @@ final class DepthBlurHooks {
                                         if (clock != null) MediaFullscreenExtras.clockPath(clock, 0, 0, null);
                                         return result;
                                     }));
-            module.deoptimize(clear);
+            HookPreparation.deoptimize(clear, module::deoptimize);
             installed.add(loader);
             android.util.Log.i(DressroomModule.TAG, "Native blur subject clipping installed");
         } catch (Exception | LinkageError error) {
