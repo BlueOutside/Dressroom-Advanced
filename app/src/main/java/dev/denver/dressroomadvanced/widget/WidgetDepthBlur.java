@@ -256,7 +256,8 @@ final class WidgetDepthBlur {
                 }
                 android.util.Log.i(DressroomModule.TAG, "Widget setup phasesMs=appearance="
                         + (catalog - started) + " internal=" + (unlocked - catalog)
-                        + " all=" + (surfaces - unlocked));
+                        + " all=" + (surfaces - unlocked)
+                        + (module.inEditorProcess() ? " dex=" + DexSignatures.sessionStats() : ""));
             }
             if (!deoptimized.contains(loader)) {
                 if (early) {

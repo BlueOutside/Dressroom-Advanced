@@ -995,7 +995,8 @@ final class EditorWidgets {
                                                 if (nativeWidgets.earlyPanel != null) {
                                                     capacity = module.widgetEngine.installEarlyCapacity(providerLoader);
                                                     if (!legacyScaleReady)
-                                                        WidgetDepthBlur.install(module, providerLoader, true);
+                                                        DexSignatures.cachedRun(() ->
+                                                                WidgetDepthBlur.install(module, providerLoader, true));
                                                 } else capacity = module.widgetEngine.installLegacyCapacity(providerLoader);
                                                 legacyGridReady = legacyLayoutReady && capacity;
                                                 legacyScaleReady = true;

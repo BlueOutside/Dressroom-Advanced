@@ -109,6 +109,14 @@ Internal tile ID handling and both host factories remain eager. Only Dressroom n
 
 On the SM-S948B the optional app-widget path deferred in all three processes. Preview 15 used 176 DEX scans in SystemUI, down from 178. The separate glyphSync phase took 59 ms on preview 15 versus 16 ms on preview 13. Single restart samples show less time in widget setup but do not demonstrate faster overall startup. First use of optional hooks incurs setup work.
 
+### Editor grid discovery (preview 16)
+
+Dressroom can invoke the grid provider hook after the renderer installation session ends. In a preview 15 editor session the internal catalog and app-widget setup intervals were 603 and 363 ms. WidgetEngine now opens a scoped DEX cache on first provider setup and reuses an enclosing session when present. The separate One UI 8.0 editor blur installer also gets a scoped cache.
+
+Preview 16 on the phone recorded 18 ms within blur and 30 ms for layout and runtime, with a 244 ms total provider installation. The app-widget option remained off. Live first enable and editor timing were not tested.
+
+Desktop check against AOD 8.9.68.10, using the shared facade, internal controller, hidden-provider guard, tile content and repeated facade queries in sequence. Both shared runs loaded one file, scanned four queries and reused one result. All five result lists matched the separate reads, including the absent hidden-provider anchor. Separate reads took 629 and 638 ms, shared reads took 261 and 170 ms. This checks the scanner on a workstation. Editor startup on Android includes additional work and needs separate measurement.
+
 ## 5. Failure isolation
 
 - [x] Isolate optional weather hooks from clock text hooks.

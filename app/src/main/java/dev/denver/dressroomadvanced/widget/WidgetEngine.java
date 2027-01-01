@@ -257,7 +257,10 @@ final class WidgetEngine {
     }
 
     synchronized void install(ClassLoader loader) {
-        install(loader, false);
+        if (installed.contains(loader)) return;
+        // Dressroom can discover the grid in getGrid() after its startup DEX session closed.
+        // Share one scan across sizing, catalog, preview and blur setup for that provider.
+        DexSignatures.cachedRun(() -> install(loader, false));
     }
 
     private void install(ClassLoader loader, boolean early) {
