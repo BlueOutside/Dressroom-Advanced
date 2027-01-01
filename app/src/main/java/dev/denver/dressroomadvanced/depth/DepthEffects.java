@@ -706,11 +706,14 @@ final class DepthEffects {
             transform = entry.live.global();
             if (transform == null) return null;
             transform.postTranslate(-hostX, -hostY);
-        } else if (entry.runtimeMotion && !entry.editor && graphicalSource(clock, entry).isEmpty()) {
+        } else if (entry.runtimeMotion && !entry.editor && !OneUi95AodDepth.isAodActive(clock, entry.aodView) && graphicalSource(clock, entry).isEmpty()) {
             // Work in wallpaper screen coordinates before moving into the blur host.
             transform.postTranslate(hostX, hostY);
             WallpaperMotion.transform(transform, entry.wallpaperId, entry.screen, width, height);
             transform.postTranslate(-hostX, -hostY);
+        }
+        if (!entry.editor && OneUi95AodDepth.isAodActive(clock, entry.aodView)) {
+            OneUi95AodDepth.applyAodMaskCompensation(transform, screenWidth, screenHeight, hostX, hostY);
         }
         return transform;
     }
@@ -948,11 +951,30 @@ final class DepthEffects {
                 applyEditorClockOwners(group.getChildAt(i), enabled, png);
     }
 
+    private static final java.util.Set<View> pendingWidgetRetries =
+            java.util.Collections.synchronizedSet(
+                    java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
+
     static void applyWidgets(View clock, boolean enabled, byte[] png, boolean editor) {
+        if (clock == null) return;
         View root = clock.getRootView();
         if (root == null) return;
         View widgets = find(root, editor ? "widget_item_preview" : "grid_layout");
-        if (widgets == null || widgets == clock) return;
+        if (widgets == null || widgets == clock || (widgets.getWidth() == 0 && widgets.getHeight() == 0)) {
+            if (enabled && pendingWidgetRetries.add(clock)) {
+                clock.post(() -> {
+                    pendingWidgetRetries.remove(clock);
+                    if (!clock.isAttachedToWindow()) return;
+                    View retryRoot = clock.getRootView();
+                    if (retryRoot == null) return;
+                    View retryWidgets = find(retryRoot, editor ? "widget_item_preview" : "grid_layout");
+                    if (retryWidgets == null || retryWidgets == clock) return;
+                    if (editor) applyEditorWidgets(retryWidgets, true, png);
+                    else applyWidgetRoot(retryWidgets, true, png);
+                });
+            }
+            if (widgets == null || widgets == clock) return;
+        }
         if (editor) applyEditorWidgets(widgets, enabled, png);
         else applyWidgetRoot(widgets, enabled, png);
     }

@@ -227,10 +227,17 @@ final class NowBarStackLayers {
                                             })
                             ::unhook);
             for (String name : new String[] {"z", "setExpandedCardState", "setExpandVIStarted"}) {
-                Method method =
-                        name.equals("z")
-                                ? binding.visibilityByExpandState
-                                : stack.getDeclaredMethod(name, boolean.class);
+                Method method;
+                try {
+                    method =
+                            name.equals("z")
+                                    ? binding.visibilityByExpandState
+                                    : stack.getDeclaredMethod(name, boolean.class);
+                } catch (NoSuchMethodException missing) {
+                    // One UI 9.5 removed setExpandVIStarted from NowBarCardStackView; keep the
+                    // remaining stack hooks active instead of aborting Now Bar stack controls.
+                    continue;
+                }
                 hooks.add(
                         module.hook(method)
                                         .setId("dressroom-advanced.stack-rear-state-" + name)

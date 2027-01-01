@@ -533,7 +533,7 @@ final class RuntimeClockHooks {
                             var pageField = body.uniqueRead(body.owner(), pageType, anchor).field(loader);
                             var animator = body.uniqueWrite(pageType, "Landroid/animation/ValueAnimator;", null)
                                     .field(loader);
-                            var pageClockField = NativeContract.findField(page, null, base);
+                            var pageClockField = OneUi95MediaClockPage.resolveClockField(page, base);
                             var pageExpanded = MediaExpansionBinding.pageExpanded(body, pageType, owner, loader);
                             record(module.hook(observer).setId("dressroom-advanced.media-page-return")
                                     .intercept(chain -> {

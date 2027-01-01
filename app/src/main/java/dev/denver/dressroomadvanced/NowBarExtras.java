@@ -55,12 +55,22 @@ final class NowBarExtras {
                             "com.android.systemui.facewidget.plugin.FaceWidgetNotificationControllerWrapper",
                             false,
                             classes);
-            Class<?> plugin =
-                    Class.forName(
-                            "com.android.systemui.plugins.keyguardstatusview.PluginNotificationController",
-                            false,
-                            classes);
-            Method init = bridge.getDeclaredMethod("initPlugin", plugin, Context.class);
+            Method init;
+            boolean initHasContext = true;
+            try {
+                Class<?> plugin =
+                        Class.forName(
+                                "com.android.systemui.plugins.keyguardstatusview.PluginNotificationController",
+                                false,
+                                classes);
+                init = bridge.getDeclaredMethod("initPlugin", plugin, Context.class);
+            } catch (NoSuchMethodException missingInit) {
+                // One UI 9.5 removed initPlugin from FaceWidgetNotificationControllerWrapper;
+                // capture the wrapper from getNowBarRootView instead and bind from its View context.
+                init = bridge.getDeclaredMethod("getNowBarRootView");
+                initHasContext = false;
+            }
+            final boolean useArgContext = initHasContext;
             Class<?> ui =
                     Class.forName(
                             "com.android.systemui.power.feature.charginganimation.ChargingAnimationUI",
@@ -84,8 +94,13 @@ final class NowBarExtras {
                                                             new WeakReference<>(
                                                                     chain.getThisObject());
                                                     DiyNowBarPublisher.resetHost();
-                                                    if (chain.getArg(1) instanceof Context c)
+                                                    if (useArgContext
+                                                            && chain.getArg(1) instanceof Context c)
                                                         bind(c);
+                                                    else if (!useArgContext
+                                                            && result instanceof View v
+                                                            && v.getContext() != null)
+                                                        bind(v.getContext());
                                                     Main.HANDLER.post(NowBarExtras::updateText);
                                                     return result;
                                                 })

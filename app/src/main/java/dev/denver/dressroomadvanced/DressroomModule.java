@@ -1491,6 +1491,14 @@ public final class DressroomModule extends XposedModule {
             }
             if (settings == null) settings = previewDepthProfiles.get(clock);
             android.os.Bundle previous = editorRendererProfiles.get(clock);
+            if (settings == null
+                    && previous != null
+                    && previous.getBoolean("depthEnabled")
+                    && previous.getInt("type", -1) == type
+                    && previous.getInt("font", -1) == font) {
+                // Preserve active clock depth across transient widget-reordering lookups.
+                settings = previous;
+            }
             if (settings == null) editorRendererProfiles.remove(clock);
             else editorRendererProfiles.put(clock, settings);
             VariableFonts.configure(this, clock, settings);
