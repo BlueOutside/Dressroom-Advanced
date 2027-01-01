@@ -45,6 +45,53 @@ public final class AodPositionProbe {
         if (reader != null) reader.close();
         complete.accept(failure);
     }
+
+    private static void verifyTextOwnership(FrameLayout other) {
+        try {
+            var method = DepthEffects.class.getDeclaredMethod("textDrawEntry", View.class);
+            method.setAccessible(true);
+            var lookup = java.lang.invoke.MethodHandles.lookup().unreflect(method)
+                    .asType(java.lang.invoke.MethodType.methodType(Object.class, View.class));
+            FrameLayout branch = new FrameLayout(owner.getContext());
+            FrameLayout leaf = branch;
+            for (int i = 0; i < 10; i++) {
+                FrameLayout next = new FrameLayout(owner.getContext());
+                leaf.addView(next);
+                leaf = next;
+            }
+            View text = new android.widget.TextView(owner.getContext());
+            leaf.addView(text);
+            owner.addView(branch);
+            Object initial = (Object) lookup.invokeExact(text);
+            check(initial != null, "Nested clock text missed its depth owner");
+            owner.removeView(branch);
+            parent.addView(branch);
+            check((Object) lookup.invokeExact(text) == null, "Moved subtree retained clock depth");
+            parent.removeView(branch);
+            other.addView(branch);
+            check(text.getDisplay().getDisplayId() == other.getDisplay().getDisplayId(),
+                    "Subtree did not move to the second display");
+            check((Object) lookup.invokeExact(text) == null, "Secondary display reused clock depth");
+            int misses = HookHealth.misses, steps = HookHealth.steps;
+            long start = System.nanoTime();
+            int unexpected = 0;
+            for (int i = 0; i < 16384; i++)
+                if ((Object) lookup.invokeExact(text) != null) unexpected++;
+            long elapsed = System.nanoTime() - start;
+            check(unexpected == 0 && HookHealth.misses - misses == 128, "Miss sampling drifted");
+            System.out.println("Unrelated text with method-handle overhead: " + elapsed / 16384
+                    + " ns/lookup, " + (HookHealth.steps - steps) / 128 + " parent steps");
+            leaf.removeView(text);
+            other.removeView(branch);
+            owner.addView(text);
+            check((Object) lookup.invokeExact(text) == initial, "Recycled text missed its new owner");
+            owner.removeView(text);
+            check((Object) lookup.invokeExact(text) == null, "Detached text retained a mask");
+        } catch (Throwable failure) {
+            throw new AssertionError("Text ownership probe failed", failure);
+        }
+    }
+
     static void run(Context context, AndroidProbeActivity.Scene scene, Consumer<Throwable> complete) throws Exception {
         AodCoordinator.snapshot(scene.root, ScreenIdentity.MAIN);
         ClassLoader scope = Marker.class.getClassLoader();
@@ -94,6 +141,7 @@ public final class AodPositionProbe {
                                     AodCoordinatorHooks.started(otherPlugin, other);
                                     int otherId = other.getDisplay().getDisplayId();
                                     int mainId = scene.root.getDisplay().getDisplayId();
+                                    verifyTextOwnership(other);
                                     check(AodCoordinatorHooks.positionTargets(scope, null).isEmpty(), "Unknown display selected among two native windows");
                                     check(AodCoordinatorHooks.positionTargets(scope, mainId).size() == 1, "Main window selection failed");
                                     check(AodCoordinatorHooks.positionTargets(scope, otherId).size() == 1, "Secondary window selection failed");

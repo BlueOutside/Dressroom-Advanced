@@ -34,9 +34,27 @@ The APK matrix checks signatures and call sites. It cannot measure frame times o
 - [x] Drop obsolete media touch methods on detach and skip stale queued stack rebuilds.
 - [x] Sample one in 128 indirect text lookups and count parent steps and misses. Keep live parent traversal when Samsung reparents a view.
 - [x] Count shared draw hook installations and removals. Record first successful provider installation time, DEX session query time, scans, cache hits and warm sources.
-- [ ] Profile parent walks on unrelated text. Validate reparenting, recycling and display switches before caching ancestry.
-- [ ] Measure hook churn across short open/close sequences and review remaining ART preparation.
-- [ ] Measure signature discovery on cold SystemUI startup before moving more installs off the first render.
+- [x] Profile unrelated text and verify ownership across subtree moves, recycling and display changes.
+- [x] Measure shared draw hook churn across five player cycles and review ART preparation in those paths.
+- [x] Measure DEX session discovery during a cold SystemUI process start.
+
+### Runtime measurements
+
+Preview 10, SM-S948B, One UI 9.0, AOD 8.9.68.10. The update restarted SystemUI. The baseline and final snapshots came from the same new SystemUI process. No installation failure bits were set in either snapshot.
+
+| Counter | Collapsed baseline | After five fullscreen open/close cycles |
+| --- | ---: | ---: |
+| Shared draw installs | 3 | 3 |
+| Shared draw removals | 0 | 0 |
+| Sampled indirect text lookups | 4 | 25 |
+| Parent steps | 51 | 273 |
+| Misses | 2 | 9 |
+
+The observation interval includes idle frames. The 21 sampled walks averaged 10.6 parent steps, with seven misses. Shared draw ownership remained stable with depth enabled. These counters exclude separate touch, weather and color hooks. Shared draw installation requests ART preparation only for the partner that needs it. Successful preparation is reused across reacquisitions. Retain the existing release timing. A grace period would keep hooks active longer without saving any shared draw installations in this test.
+
+The isolated AodPositionProbe performed 16,384 unrelated lookups at 15 parent steps each. One run averaged 4.6 microseconds per lookup including method-handle overhead. All 24 checks passed. Moving an ancestor changed ownership while the leaf's direct parent stayed the same. Keep the weak owner index and live traversal. A direct-parent cache would miss that change.
+
+The first successful SystemUI provider install took 327 ms on the main thread. Its DEX session reported 69 ms of queries, 178 scans, 31 cache hits and one warm source. The separate AOD service installed in 358 ms with zero warm sources. These processes do different work, so their difference does not establish a prewarming speedup. Keep current installation ordering until individual binding and bridge costs can be separated. This was a process restart, not a cold device boot or a frame-time comparison.
 
 ## 5. Failure isolation
 

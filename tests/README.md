@@ -22,7 +22,9 @@ opacity and reduced motion. See [lyrics playback and motion](../docs/research/LY
 `AodPositionContractTest` checks native dispatcher descriptors, listener ownership,
 ordered controller updates and both final-position getter variants.
 `AodPositionProbe` checks geometry coalescing, stale session rejection, media
-suppression and isolation using two real private windows/displays. It changes no
+suppression and isolation using two real private windows/displays. It moves a
+nested text view between owners and displays, checks recycling and reports
+indirect depth lookup cost. Timing is informational. It changes no
 wallpaper or saved settings. See [native AOD positions](../docs/research/AOD_POSITION_UPDATES.md).
 
 `AodStateTest` checks independent ambient observations, unknowns, screen isolation,
