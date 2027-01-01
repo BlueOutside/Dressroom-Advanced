@@ -141,7 +141,7 @@ Check a task after recording evidence. Keep device checks open when only source 
 
 ### 2. Clock rendering
 
-- [ ] Separate glyph setup costs and investigate the 59 ms startup sample.
+- [x] Separate glyph setup costs and investigate the 59 ms startup sample.
 - [ ] Check blur reconstruction during interaction and minute changes.
 - [x] Review animation and render callback ownership.
 
@@ -188,3 +188,12 @@ Extras builds the selected page only. Pending editor refreshes merge layout requ
 - Editor reset drops the last PNG, decoded mask, outline and bounds. Saving recycles only a private decode. The artwork cache already has a 48 MiB budget and evicts by dropping references. Compact artwork uses weak card keys and checks frame generations. Repeated sessions still need device memory sampling.
 - ClockBlurRetries cancels pending draw work, alignment and motion on cancellation paths. Active transition retention can skip cancellation, so check handoffs during the upcoming glyph and interaction trace. The Android synchronization probe passed 72 checks.
 - Validation passed for 57 JVM suites, four Android suites and 30 APK signature checks. This covers the preview build only.
+
+### Preview 19 observations
+
+- On the same SM-S948B, preview 17 logged 272 ms total SystemUI provider setup, including 27 ms glyph setup. Preview 19 took 346 ms total, including 30 ms glyph setup. Of that phase, continuity took 25 ms, hook registration 3 ms and outline lookup 1 ms. Binding, force capability and ART preparation each took less than 1 ms. The two other provider processes logged 15 and 19 ms for continuity. This identifies the largest component in this run. It does not explain the earlier 59 ms outlier. Extras varied from 29 to 76 ms between these SystemUI samples.
+- Only inspect candidate fade bodies called by the blur submitter. SystemUI DEX scans dropped from 176 to 175. The required entry, owner, render and retry signatures reject ambiguous matches. Optional animator and enabled-reader discovery keep the native fallback. Glyph installation and continuity failures now set the clock blur diagnostic bit.
+- On detach, clear pending draws even when Android still reports an attached clock. Cancellation no longer re-enters motion state updates. The Android synchronization probe covered pending and trailing callbacks on that path.
+- Discovery tracks provider identities weakly. JVM tests verify separate equal-valued identities, concurrent offers and retry. The AOD coordinator test covers stale dream session callbacks. A real package replacement while SystemUI stays running is still unverified.
+- The first idle sample on preview 17 crossed a minute boundary in DOZE. Over 61 seconds SystemUI used 90 CPU ticks, including 65 on its main thread. The AOD service used zero. These counters include all code in each process.
+- Preview 19 passed 57 JVM suites, 30 APK signature checks and ten Android suites. The media handoff probe now limits its blocking test double to the player worker because Samsung calls getCurrentPosition during superclass construction.
