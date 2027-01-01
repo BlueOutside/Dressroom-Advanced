@@ -194,7 +194,8 @@ final class BlurEffects {
             ClockBlurRetries.install(module, base);
             glyphSyncInstalled.add(loader);
             Log.i(DressroomModule.TAG, "Native blur glyph sync and retry lifecycle installed");
-        } catch (ReflectiveOperationException | java.io.IOException | LinkageError error) {
+        } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError error) {
+            HookHealth.Failure.CLOCK_BLUR.record();
             module.report("Optional native blur glyph sync unavailable", error);
         }
     }

@@ -918,9 +918,21 @@ final class ClockBlurMotion {
         }
     }
 
+    static void detached(View clock) {
+        // View.isAttachedToWindow() can still be true inside onDetachedFromWindow.
+        forget(clock);
+        states.remove(clock);
+        doze.remove(clock);
+        lastTransitionStates.remove(clock);
+        ClockBlurAlignment.forget(clock);
+        ClockBlurSync.cancel(clock);
+    }
+
     static void forget(View clock) {
         if (movingClocks.remove(clock)) ClockBlurSync.syncHook();
-        clearReturning(clock);
+        // Cancellation must not call State.update(): that can acquire the draw hook again.
+        returningClocks.remove(clock);
+        returnControllers.remove(clock);
         State state = states.get(clock);
         if (state != null) {
             state.moving = false;

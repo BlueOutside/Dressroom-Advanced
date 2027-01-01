@@ -604,13 +604,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockBlurRetries.java",
-      "line": 181,
+      "line": 194,
       "kind": "declared-method",
       "target": "setBlurEffectEnabled"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockBlurRetries.java",
-      "line": 195,
+      "line": 209,
       "kind": "declared-method",
       "target": "setClockTextBlur"
     },
