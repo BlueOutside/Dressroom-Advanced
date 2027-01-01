@@ -868,103 +868,103 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 266,
+      "line": 287,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockFontData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 279,
+      "line": 300,
       "kind": "declared-method",
       "target": "setFontType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 359,
+      "line": 380,
       "kind": "declared-method",
       "target": "isStretchable"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 387,
+      "line": 408,
       "kind": "declared-method",
       "target": "onAttachedToWindow"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 413,
+      "line": 434,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ShadowStyle"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 417,
+      "line": 438,
       "kind": "declared-method",
       "target": "setShadowStyle"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 427,
+      "line": 448,
       "kind": "declared-method",
       "target": "setDozing"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 429,
+      "line": 450,
       "kind": "declared-method",
       "target": "setDozeAmount"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 482,
+      "line": 505,
       "kind": "declared-method",
       "target": "setMediaExpanded"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 527,
+      "line": 550,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.pages.clock.FaceWidgetClockPage"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 602,
+      "line": 625,
       "kind": "declared-method",
       "target": "setDozeAmount"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 835,
+      "line": 861,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.presentation.NowBarCardViewModel"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 840,
+      "line": 866,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.domain.NowBarItemManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 846,
+      "line": 872,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.presentation.MediaExpandStateViewModel"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 853,
+      "line": 879,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.NowBarItem"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 858,
+      "line": 884,
       "kind": "class",
       "target": "com.android.systemui.plugins.keyguardstatusview.PluginFaceWidgetMediaData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/RuntimeClockHooks.java",
-      "line": 967,
+      "line": 993,
       "kind": "public-method",
       "target": "get"
     },
@@ -2002,31 +2002,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 109,
+      "line": 124,
       "kind": "class",
       "target": "com.android.systemui.wallpaper.engines.video.VideoEngine"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 114,
+      "line": 129,
       "kind": "class",
       "target": "com.android.systemui.wallpaper.engines.video.VideoController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 119,
+      "line": 134,
       "kind": "class",
       "target": "com.android.systemui.wallpaper.engines.video.VideoController$PlayerSession"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 126,
+      "line": 141,
       "kind": "class",
       "target": "com.samsung.android.media.SemMediaPlayer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/BuiltInVideoDepthSync.java",
-      "line": 315,
+      "line": 350,
       "kind": "class",
       "target": "com.samsung.android.media.SemMediaPlayer"
     },

@@ -5,6 +5,10 @@ final class DepthSourcePolicy {
         return interactive || aodWallpaper;
     }
 
+    static boolean needsVideoFrame(boolean visible, boolean playing, boolean probing) {
+        return visible && (playing || probing);
+    }
+
     static boolean suppressedOnAod(
             boolean interactive, boolean hideOnAod, boolean aodView, boolean dozing) {
         return hideOnAod && (aodView || dozing || !interactive);

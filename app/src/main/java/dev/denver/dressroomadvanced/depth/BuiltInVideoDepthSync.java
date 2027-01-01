@@ -36,6 +36,14 @@ final class BuiltInVideoDepthSync {
         final byte[] bytes;
         final VideoDepthTrack track;
         volatile int lastFrameIndex = -1;
+        int display = AodState.UNKNOWN_DISPLAY;
+        boolean visible;
+
+        boolean updateVisibility() {
+            boolean previous = visible;
+            visible = WallpaperMotion.visible(screen) && !AodCoordinator.displayOff(display);
+            return visible && !previous;
+        }
 
         BoundTrack(int screen, int wallpaperId, byte[] raw, VideoDepthTrack track) {
             this.screen = screen;
@@ -87,13 +95,20 @@ final class BuiltInVideoDepthSync {
                 tick();
             };
 
+    // Keep engine discovery eager so we can sample an already playing session on first bind.
+    private static DressroomModule host;
+    private static ClassLoader hostLoader;
+    private static HookTransaction playerHooks;
+
     private BuiltInVideoDepthSync() {}
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (installed.contains(loader)) return;
         int hooked = 0;
         if (installVideoHooks(module, loader)) hooked++;
-        if (installPlayerHooks(module, loader)) hooked++;
+        host = module;
+        hostLoader = loader;
+        syncPlayerHooks();
         installed.add(loader);
         if (hooked > 0) {
             Log.i(
@@ -308,8 +323,28 @@ final class BuiltInVideoDepthSync {
         }
     }
 
+    // One framework hook set covers both displays. Never enter the bridge under stateLock.
+    private static synchronized void syncPlayerHooks() {
+        boolean needed;
+        synchronized (stateLock) {
+            needed = tracks[0] != null || tracks[1] != null;
+        }
+        if (needed && host != null && playerHooks == null) {
+            HookTransaction lifetime = new HookTransaction();
+            if (installPlayerHooks(host, hostLoader, lifetime)) playerHooks = lifetime;
+        } else if (!needed && playerHooks != null) {
+            HookTransaction previous = playerHooks;
+            playerHooks = null;
+            try {
+                previous.close();
+            } catch (RuntimeException | LinkageError error) {
+                DressroomModule.note("Video depth player hook cleanup failed", error);
+            }
+        }
+    }
+
     /** Hooks the player directly, so a session the engine hands over late still reports position. */
-    private static boolean installPlayerHooks(DressroomModule module, ClassLoader loader) {
+    private static boolean installPlayerHooks(DressroomModule module, ClassLoader loader, HookTransaction lifetime) {
         try {
             Class<?> playerType =
                     Class.forName("com.samsung.android.media.SemMediaPlayer", false, loader);
@@ -330,7 +365,7 @@ final class BuiltInVideoDepthSync {
                                                     return result;
                                                 })
                                         ::unhook);
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                         count++;
                     } else if (name.equals("pause") && params == 0) {
                         hooks.add(
@@ -343,7 +378,7 @@ final class BuiltInVideoDepthSync {
                                                     return result;
                                                 })
                                         ::unhook);
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                         count++;
                     } else if (name.equals("seekTo") && params >= 1 && params <= 2) {
                         hooks.add(
@@ -360,7 +395,7 @@ final class BuiltInVideoDepthSync {
                                                     return result;
                                                 })
                                         ::unhook);
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                         count++;
                     } else if ((name.equals("release") || name.equals("reset")) && params == 0) {
                         hooks.add(
@@ -372,12 +407,12 @@ final class BuiltInVideoDepthSync {
                                                     return chain.proceed();
                                                 })
                                         ::unhook);
-                        module.deoptimize(method);
+                        HookPreparation.deoptimize(method, module::deoptimize);
                         count++;
                     }
                 }
                 if (count == 0) return false;
-                hooks.commit();
+                hooks.commitTo(lifetime);
             }
             return true;
         } catch (Throwable error) {
@@ -387,11 +422,16 @@ final class BuiltInVideoDepthSync {
     }
 
     static void bindTrack(int screen, int wallpaperId, byte[] trackBytes) {
+        bindTrack(screen, wallpaperId, trackBytes, AodState.UNKNOWN_DISPLAY);
+    }
+
+    static void bindTrack(int screen, int wallpaperId, byte[] trackBytes, int display) {
         int slot = slotOf(screen);
         VideoDepthTrack decoded = null;
         synchronized (stateLock) {
             BoundTrack existing = tracks[slot];
             if (trackBytes == null || trackBytes.length == 0) {
+                if (existing == null) return;
                 if (existing != null) existing.track.close();
                 tracks[slot] = null;
             } else if (existing == null || !existing.matches(wallpaperId, trackBytes)) {
@@ -400,7 +440,14 @@ final class BuiltInVideoDepthSync {
                 tracks[slot] =
                         decoded == null ? null : new BoundTrack(screen, wallpaperId, trackBytes, decoded);
             }
+            BoundTrack bound = tracks[slot];
+            if (bound != null) {
+                if (display != AodState.UNKNOWN_DISPLAY) bound.display = display;
+                if (bound.updateVisibility() || decoded != null) reanchor(slot);
+                bound.lastFrameIndex = -1;
+            }
         }
+        syncPlayerHooks();
         if (decoded != null) {
             Log.i(
                     DressroomModule.TAG,
@@ -412,7 +459,6 @@ final class BuiltInVideoDepthSync {
                             + decoded.durationMs
                             + "ms");
         }
-        synchronized (stateLock) { if (tracks[slot] != null) tracks[slot].lastFrameIndex = -1; }
         requestImmediateSync(slot);
     }
 
@@ -422,6 +468,27 @@ final class BuiltInVideoDepthSync {
                 if (tracks[i] != null) tracks[i].track.close();
                 tracks[i] = null;
             }
+        }
+        syncPlayerHooks();
+    }
+
+    // Called with stateLock held. Preserve the last rendered mask until a fresh PTS arrives.
+    private static void reanchor(int slot) {
+        SessionSlot state = sessions[slot];
+        state.lastPollUptimeMs = 0L;
+        state.lastRawPtsMs = -1;
+        state.clock.invalidate();
+        tracks[slot].lastFrameIndex = -1;
+    }
+
+    static void visibilityChanged() {
+        for (int slot = 0; slot < SLOTS; slot++) {
+            synchronized (stateLock) {
+                BoundTrack bound = tracks[slot];
+                if (bound == null || !bound.updateVisibility()) continue;
+                reanchor(slot);
+            }
+            requestImmediateSync(slot);
         }
     }
 
@@ -614,6 +681,7 @@ final class BuiltInVideoDepthSync {
     }
 
     private static void scheduleFrameLoop() {
+        if (!anyPlayingOrProbing()) return;
         Main.HANDLER.post(
                 () -> {
                     if (frameLoopScheduled) return;
@@ -628,7 +696,9 @@ final class BuiltInVideoDepthSync {
         synchronized (stateLock) {
             for (int i = 0; i < SLOTS; i++) {
                 if (tracks[i] != null
-                        && (sessions[i].playing || sessions[i].wakeProbeUntilUptimeMs > now)) {
+                        && DepthSourcePolicy.needsVideoFrame(
+                                tracks[i].visible, sessions[i].playing,
+                                sessions[i].wakeProbeUntilUptimeMs > now)) {
                     return true;
                 }
             }
@@ -637,6 +707,9 @@ final class BuiltInVideoDepthSync {
     }
 
     private static void requestImmediateSync(int slot) {
+        synchronized (stateLock) {
+            if (tracks[slot] == null || !tracks[slot].visible) return;
+        }
         Main.HANDLER.post(
                 () -> {
                     syncSlot(slot);
@@ -675,6 +748,7 @@ final class BuiltInVideoDepthSync {
         VideoPlaybackClock clock;
         synchronized (stateLock) {
             bound = tracks[slot];
+            if (bound == null || !bound.visible) return false;
             SessionSlot state = sessions[slot];
             session = state.session.get();
             controller = state.controller.get();
@@ -685,7 +759,6 @@ final class BuiltInVideoDepthSync {
             rawPts = state.lastRawPtsMs;
             clock = state.clock;
         }
-        if (bound == null) return false;
 
         if ((session == null || isSessionReleased(session)) && controller != null) {
             Object active = readActiveSession(controller);
@@ -709,8 +782,6 @@ final class BuiltInVideoDepthSync {
                 }
             }
         }
-
-        if (!playing && !probing && !WallpaperMotion.visible(bound.screen)) return false;
 
         if (now - lastPoll >= PLAYER_POLL_MS || rawPts < 0 || probing) {
             int queried = queryPosition(player);

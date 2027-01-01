@@ -1496,7 +1496,9 @@ final class DepthEffects {
         if (entry.videoTrack != trackBytes) entry.setDynamicEmpty();
         entry.videoTrack = trackBytes;
         videoScreens.put(view, entry.screen);
-        BuiltInVideoDepthSync.bindTrack(entry.screen, entry.wallpaperId, trackBytes);
+        android.view.Display display = view.getDisplay();
+        BuiltInVideoDepthSync.bindTrack(entry.screen, entry.wallpaperId, trackBytes,
+                display == null ? AodState.UNKNOWN_DISPLAY : display.getDisplayId());
     }
 
     /** Applies the baked frame the wallpaper is showing right now. */

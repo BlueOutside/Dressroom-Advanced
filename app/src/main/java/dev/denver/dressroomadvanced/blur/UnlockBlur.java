@@ -293,7 +293,7 @@ final class UnlockBlur {
                                             })
                             ::unhook;
             hooks.add(backgroundUnhook);
-            module.deoptimize(opacity);
+            HookPreparation.deoptimize(opacity, module::deoptimize);
             hooks.commit();
             opacityUnhooks.add(viewUnhook);
             opacityUnhooks.add(backgroundUnhook);

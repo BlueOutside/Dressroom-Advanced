@@ -56,6 +56,29 @@ The isolated AodPositionProbe performed 16,384 unrelated lookups at 15 parent st
 
 The first successful SystemUI provider install took 327 ms on the main thread. Its DEX session reported 69 ms of queries, 178 scans, 31 cache hits and one warm source. The separate AOD service installed in 358 ms with zero warm sources. These processes do different work, so their difference does not establish a prewarming speedup. Keep current installation ordering until individual binding and bridge costs can be separated. This was a process restart, not a cold device boot or a frame-time comparison.
 
+### Preview 11 startup and ambient work
+
+The provider installation log now includes phasesMs. Each group includes discovery and bridge work. Durations are truncated to whole milliseconds. On the same SM-S948B after the update restart, SystemUI took 297 ms, the AOD provider process took 284 ms and the main AOD service took 342 ms.
+
+| SystemUI group | ms |
+| --- | ---: |
+| Binding and fold profiles | 15 |
+| Depth and Now Bar cards | 84 |
+| Stretch and DIY extras | 25 |
+| Shadows, alignment, blur and glyphs | 69 |
+| Widgets | 31 |
+| Stack | 21 |
+| Clock | 4 |
+| Runtime data and seconds | 19 |
+| Media and remaining provider hooks | 20 |
+| Ambient coordination and position | 4 |
+
+The SystemUI session still recorded 178 scans and 31 hits with one warm source. Treat the 327 to 297 ms difference as two samples. Direct SemMediaPlayer hooks run outside that interval. The engine is observed from startup, while player hooks start on the first valid video track and release after the last display unbinds. Unlock opacity hooks reuse successful ART preparation.
+
+The video frame loop stops when the owning display is off or its wallpaper is hidden. Visibility restoration requests a fresh player timestamp. Visible LTPO playback and wake probes still schedule frames. Test video pause, resume, screen-off and cover display handoff separately on hardware.
+
+Both 25-second collapsed-player samples started and ended in Dozing with a static wallpaper. SystemUI process / main thread / AOD service CPU ticks were 21 / 18 / 0 on preview 10 and 25 / 21 / 1 on preview 11. Main thread ticks are included in process ticks. These samples include unrelated work and do not establish idle savings or exercise video playback.
+
 ## 5. Failure isolation
 
 - [x] Isolate optional weather hooks from clock text hooks.

@@ -79,6 +79,8 @@ final class WallpaperMotion implements Choreographer.FrameCallback {
             DepthEffects.wallpaperMotionChanged(changed);
             GraphicalDepthClient.visibilityChanged();
         }
+        // Physical display power can change without a wallpaper preference or interactive change.
+        if (notify) BuiltInVideoDepthSync.visibilityChanged();
     }
 
     static boolean visible(int screen) {

@@ -61,6 +61,10 @@ final class AodCoordinator {
         return state.snapshot(display, screen == ScreenIdentity.SUB);
     }
 
+    static boolean displayOff(int display) {
+        return state.snapshot(display, false).displayOff();
+    }
+
     static boolean interactive() {
         return state.snapshot(AodState.UNKNOWN_DISPLAY, false).interactiveOr(true);
     }

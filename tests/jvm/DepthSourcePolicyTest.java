@@ -9,6 +9,10 @@ public final class DepthSourcePolicyTest {
     }
 
     public static void main(String[] args) {
+        check(!DepthSourcePolicy.needsVideoFrame(false, true, true), "Hidden playback kept polling");
+        check(!DepthSourcePolicy.needsVideoFrame(true, false, false), "Paused wallpaper kept polling");
+        check(DepthSourcePolicy.needsVideoFrame(true, true, false), "Visible playback stopped");
+        check(DepthSourcePolicy.needsVideoFrame(true, false, true), "Wake probe skipped");
         check(DepthSourcePolicy.visible(true, false), "Awake wallpaper requires the AOD switch");
         check(DepthSourcePolicy.visible(false, true), "Full-screen AOD loses its subject");
         check(!DepthSourcePolicy.visible(false, false), "Black AOD keeps a subject cut");

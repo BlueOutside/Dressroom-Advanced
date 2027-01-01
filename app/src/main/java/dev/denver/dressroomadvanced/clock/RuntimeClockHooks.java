@@ -174,16 +174,31 @@ final class RuntimeClockHooks {
         return false;
     }
 
+    /** Collected once per provider installation, never on a draw or animation callback. */
+    private static final class ProviderTimings {
+        final StringBuilder phases = new StringBuilder(160);
+        long last = System.nanoTime();
+
+        void mark(String group) {
+            long now = System.nanoTime();
+            if (phases.length() != 0) phases.append(' ');
+            phases.append(group).append('=').append((now - last) / 1_000_000L);
+            last = now;
+        }
+    }
+
     private synchronized void installProvider(Class<?> base) throws ReflectiveOperationException {
         ClassLoader loader = base.getClassLoader();
         if (installed.contains(loader) || !installing.add(loader)) return;
         long started = android.os.SystemClock.uptimeMillis();
+        ProviderTimings timing = new ProviderTimings();
         try (HookTransaction transaction = new HookTransaction()) {
             DexSignatures.cachedReflective(() -> {
             installation = transaction;
             ClockBinding binding = ClockBinding.of(base);
             if (!binding.legacy && !binding.clockStyle && ScreenIdentity.supported())
                 OneUi9FoldProfiles.install(module, loader);
+            timing.mark("binding");
             DepthEffects.install(module);
             if (binding.early) {
                 try {
@@ -201,10 +216,12 @@ final class RuntimeClockHooks {
                 NowBarGlass.install(module, loader);
                 NowBarAodOption.install(module, loader);
             }
+            timing.mark("cards");
             AodTweaksRuntime.installStretchPhysics(module, loader);
             DiyNowBarEffects.install(module, loader, !binding.early);
             if (!binding.early && !binding.clockStyle)
                 LiveWallpaperBlur.installRuntime(module, loader);
+            timing.mark("extras");
             ShadowEffects.install(module);
             DigitAlignmentFix.install(module, loader);
             if (!binding.legacy) {
@@ -215,6 +232,7 @@ final class RuntimeClockHooks {
                     GlyphFontCache.install(module, base);
                     GlyphDrawReuse.install(module, loader);
                 }
+                timing.mark("blur");
                 try {
                     module.widgetEngine.install(loader);
                 } catch (Exception | LinkageError error) {
@@ -233,6 +251,7 @@ final class RuntimeClockHooks {
                     GlyphFontCache.install(module, base);
                     GlyphDrawReuse.install(module, loader);
                 }
+                timing.mark("blur");
                 if (binding.early) try {
                     module.widgetEngine.installEarlyCapacity(loader);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
@@ -246,6 +265,7 @@ final class RuntimeClockHooks {
                     module.report("Optional legacy widget runtime unavailable", error);
                 }
             }
+            timing.mark("widgets");
             if (!binding.early) {
                 try {
                     NowBarStackBinding stack = NowBarStackBinding.of(base);
@@ -261,6 +281,7 @@ final class RuntimeClockHooks {
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 module.report("Clock sizing binding unavailable", error);
             }
+            timing.mark("stack");
             VariableFonts.install(module, base, view -> profiles.get(ClockProfileOwner.resolve(view)));
             Class<?> font =
                     Class.forName(
@@ -453,6 +474,7 @@ final class RuntimeClockHooks {
                                         if (clock.isAttachedToWindow()) dozeRefresh.offer(clock, true);
                                         return result;
                                     }));
+            timing.mark("clock");
             try {
                 RuntimeClockData.install(module, loader, binding);
             } catch (Exception | LinkageError error) {
@@ -464,6 +486,7 @@ final class RuntimeClockHooks {
                 HookHealth.Failure.SECONDS.record();
                 module.report("Optional inline clock seconds unavailable", error);
             }
+            timing.mark("seconds");
             if (binding.legacy && !binding.early) {
                 try {
                     OneUi85MediaHooks.install(module, base);
@@ -639,10 +662,12 @@ final class RuntimeClockHooks {
                     module.report("Full-screen artwork option unavailable", error);
                 }
             }
+            timing.mark("media");
             transaction.commit();
             installed.add(loader);
             AodCoordinatorHooks.installProvider(module, loader);
             AodPositionHooks.install(module, loader);
+            timing.mark("aod");
             HookHealth.provider(android.os.SystemClock.uptimeMillis() - started, DexSignatures.sessionStats());
             android.util.Log.i(
                     DressroomModule.TAG,
@@ -650,7 +675,8 @@ final class RuntimeClockHooks {
                             + (binding.early ? "One UI 8.0" : binding.legacy ? "8.5 core" : "reference")
                             + ", elapsedMs=" + (android.os.SystemClock.uptimeMillis() - started)
                             + ", thread=" + Thread.currentThread().getName()
-                            + ", dex=" + DexSignatures.sessionStats());
+                            + ", dex=" + DexSignatures.sessionStats()
+                            + ", phasesMs=" + timing.phases);
             });
         } finally {
             installation = null;
