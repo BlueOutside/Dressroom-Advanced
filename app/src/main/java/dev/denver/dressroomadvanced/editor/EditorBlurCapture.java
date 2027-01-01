@@ -316,6 +316,7 @@ final class EditorBlurCapture {
             try {
                 drawRelease = ViewDrawHooks.acquire(hookModule, DrawHookLeases.CAPTURE);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                HookHealth.Failure.CAPTURE.record();
                 DressroomModule.note("Editor wallpaper draw hook unavailable", error);
                 return false;
             }

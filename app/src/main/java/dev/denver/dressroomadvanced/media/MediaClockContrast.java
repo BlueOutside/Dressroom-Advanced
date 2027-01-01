@@ -476,6 +476,7 @@ final class MediaClockContrast {
             activeUnhooks.addAll(unhooks);
             activeHooksInstalled = true;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            HookHealth.Failure.CONTRAST.record();
             module.report("Media clock contrast hooks unavailable", error);
         }
     }
@@ -535,6 +536,7 @@ final class MediaClockContrast {
             weatherUnhooks.addAll(unhooks);
             hooks.commit();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            HookHealth.Failure.WEATHER.record();
             module.report("Media weather rendering hooks unavailable", error);
         }
     }

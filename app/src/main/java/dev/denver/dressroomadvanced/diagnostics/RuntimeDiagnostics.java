@@ -75,6 +75,8 @@ final class RuntimeDiagnostics {
                 json.put("clockCode", value.getLong("clockCode"));
                 json.put("systemUiCode", value.getLong("systemUiCode"));
             }
+            for (String key : HookHealth.KEYS)
+                if (value.containsKey(key)) json.put(key, value.getInt(key));
             String build=value.getString("module","");
             json.put("module",build.matches("[A-Za-z0-9 ._()+=-]{1,120}")?build:"Unknown");
             json.put("abi",abiLabel(value.getString("abi","")));
@@ -98,6 +100,8 @@ final class RuntimeDiagnostics {
                 value.putLong("clockCode", json.optLong("clockCode"));
                 value.putLong("systemUiCode", json.optLong("systemUiCode"));
             }
+            for (String key : HookHealth.KEYS)
+                if (json.has(key)) value.putInt(key, json.optInt(key));
             value.putString("module",json.optString("module","Unknown"));
             value.putString("abi",abiLabel(json.optString("abi","")));
             value.putString("detector",json.optString("detector","Not observed"));
@@ -142,6 +146,8 @@ final class RuntimeDiagnostics {
         // View/submission state is read on the caller's main thread, not on the IPC worker.
         Bundle snapshot=new Bundle();snapshot.putString("role",role);
         snapshot.putString("abi",role.equals("editor")?editorAbi:role.equals("runtime")?clockAbi:"Not observed");
+        int[] metrics = HookHealth.values();
+        for (int i = 0; i < metrics.length; i++) snapshot.putInt(HookHealth.KEYS[i], metrics[i]);
         snapshot.putBoolean("clockBinding",clockBinding);
         snapshot.putBoolean("nativeClockGlass",nativeClockGlass);
         snapshot.putBoolean("graphical",role.equals("wallpaper"));

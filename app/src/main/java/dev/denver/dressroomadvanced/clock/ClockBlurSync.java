@@ -30,6 +30,7 @@ final class ClockBlurSync {
             try {
                 drawUnhook = ViewGroupDrawHooks.acquire(hookModule, DrawHookLeases.CLOCK);
             } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                HookHealth.Failure.CLOCK_BLUR.record();
                 hookModule.report("Clock blur draw synchronization unavailable", error);
             }
         } else if (!needed && drawUnhook != null) {

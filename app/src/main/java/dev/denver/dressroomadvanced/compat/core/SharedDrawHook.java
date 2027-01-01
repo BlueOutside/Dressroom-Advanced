@@ -23,8 +23,14 @@ final class SharedDrawHook {
         if (owner != DrawHookLeases.DEPTH && owner != partner)
             throw new IllegalArgumentException("Invalid owner for " + id);
         try (HookTransaction hooks = new HookTransaction()) {
-            Runnable release = leases.acquire(owner, () -> module.hook(draw)
-                    .setId(id).intercept(callback)::unhook);
+            Runnable release = leases.acquire(owner, () -> {
+                var handle = module.hook(draw).setId(id).intercept(callback);
+                HookHealth.installs.incrementAndGet();
+                return () -> {
+                    handle.unhook();
+                    HookHealth.removals.incrementAndGet();
+                };
+            });
             hooks.add(release);
             if (owner == partner) HookPreparation.deoptimize(draw, module::deoptimize);
             hooks.commit();

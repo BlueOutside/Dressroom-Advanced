@@ -221,11 +221,11 @@ final class DepthEffects {
         }
         if (hookModule == null) return;
         // An unavailable digit fallback must not undo the group or whole-clock cut.
-        groupRelease = syncDrawHook(group, groupRelease, "group",
+        groupRelease = syncDrawHook(group, groupRelease, HookHealth.Failure.GROUP,
                 () -> ViewGroupDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
-        clockRelease = syncDrawHook(clock, clockRelease, "clock",
+        clockRelease = syncDrawHook(clock, clockRelease, HookHealth.Failure.CLOCK,
                 () -> ViewDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
-        textRelease = syncDrawHook(text, textRelease, "text",
+        textRelease = syncDrawHook(text, textRelease, HookHealth.Failure.TEXT,
                 () -> TextDrawHooks.acquire(hookModule, DrawHookLeases.DEPTH));
     }
 
@@ -233,13 +233,14 @@ final class DepthEffects {
         Runnable install() throws ReflectiveOperationException;
     }
 
-    private static Runnable syncDrawHook(boolean needed, Runnable release, String name,
+    private static Runnable syncDrawHook(boolean needed, Runnable release, HookHealth.Failure failure,
             DrawInstaller installer) {
         try {
             if (needed) return release != null ? release : installer.install();
             if (release != null) release.run();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
-            DressroomModule.note("Depth " + name + " draw hook unavailable", error);
+            failure.record();
+            DressroomModule.note(failure.title + " draw hook unavailable", error);
         }
         return null;
     }
@@ -445,12 +446,16 @@ final class DepthEffects {
         DepthDrawTargets<View, Entry> snapshot = drawTargets();
         Entry direct = snapshot.get(view);
         if (direct != null) return direct;
+        boolean sample = (HookHealth.visits++ & 127) == 0;
+        if (sample) HookHealth.walks++;
         for (android.view.ViewParent parent = view.getParent();
                 parent instanceof View current;
                 parent = current.getParent()) {
+            if (sample) HookHealth.steps++;
             Entry entry = snapshot.get(current);
             if (entry != null && entry.enabled) return entry.nodeClip ? null : entry;
         }
+        if (sample) HookHealth.misses++;
         return null;
     }
 

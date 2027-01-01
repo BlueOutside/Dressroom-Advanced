@@ -94,6 +94,7 @@ final class RuntimeClockHooks {
                                 discoveryRetries.remove(loader);
                                 return true;
                             } catch (Exception | LinkageError error) {
+                                HookHealth.Failure.PROVIDER.record();
                                 module.report("Deferred provider discovery failed", error);
                                 if (retryableDiscovery(error)) {
                                     int retry = discoveryRetries.getOrDefault(loader, 0);
@@ -217,11 +218,13 @@ final class RuntimeClockHooks {
                 try {
                     module.widgetEngine.install(loader);
                 } catch (Exception | LinkageError error) {
+                    HookHealth.Failure.WIDGETS.record();
                     module.report("Widget engine install failed", error);
                 }
                 try {
                     widgets.install(loader);
                 } catch (Exception | LinkageError error) {
+                    HookHealth.Failure.WIDGETS.record();
                     module.report("Widget hooks install failed", error);
                 }
             } else {
@@ -249,6 +252,7 @@ final class RuntimeClockHooks {
                     NowBarStackRepair.install(module, stack);
                     NowBarStackLayers.install(module, stack);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+                    HookHealth.Failure.STACK.record();
                     module.report("Now Bar stack controls unavailable", error);
                 }
             }
@@ -457,6 +461,7 @@ final class RuntimeClockHooks {
             try {
                 ClockInlineSeconds.install(module, base);
             } catch (Exception | LinkageError error) {
+                HookHealth.Failure.SECONDS.record();
                 module.report("Optional inline clock seconds unavailable", error);
             }
             if (binding.legacy && !binding.early) {
@@ -638,6 +643,7 @@ final class RuntimeClockHooks {
             installed.add(loader);
             AodCoordinatorHooks.installProvider(module, loader);
             AodPositionHooks.install(module, loader);
+            HookHealth.provider(android.os.SystemClock.uptimeMillis() - started, DexSignatures.sessionStats());
             android.util.Log.i(
                     DressroomModule.TAG,
                     "Runtime clock provider hooks installed: "

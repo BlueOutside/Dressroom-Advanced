@@ -10,7 +10,8 @@ The APK matrix checks signatures and call sites. It cannot measure frame times o
 - [x] Share TextView.onDraw between depth and media clock painting.
 - [x] Resolve dispatchTouchEvent on attached artwork roots. Keep the inherited ViewGroup fallback where needed.
 - [x] Install ImageView drawing and color filter hooks only when a media weather icon needs them.
-- [ ] Verify which provider glyph classes own drawing on each APK before narrowing the remaining TextView fallback. Preserve inherited text under widget roots.
+- [x] Record draw owners in the APK matrix. All 18 providers declare onDraw on ClockNonePaddingTextView and NonePaddingTextView. The 12 editors rely on external provider classes.
+- [x] Skip the text hook for depth when all owners are node-clipped groups. Keep inherited plain TextView support for unmasked widget roots.
 
 ## 2. Safer installation
 
@@ -23,14 +24,16 @@ The APK matrix checks signatures and call sites. It cannot measure frame times o
 
 - [x] Share draw installation and rollback. Capture handles software wallpaper roots first. Restore canvas state before clock blur refresh. Paint media glyphs inside the depth mask.
 - [x] Retain the existing ViewAlphaHooks and TextColorHooks coordinators for opacity and current text color reads.
-- [ ] Review Samsung blur submission ordering, including optional diagnostic observers.
-- [ ] Audit text color setters and media transition callbacks for duplicate writes.
+- [x] Review Samsung blur submission ordering. Optional wake trace callbacks now run after the native call and isolate observer errors.
+- [x] Audit text color setters and media transition callbacks. Preserve native state lists, reuse identical weather filters and coalesce clock restoration per frame.
 
 ## 4. Runtime efficiency
 
 - [x] Use a weak identity index for depth owners, including inherited subject lookups.
 - [x] Drop empty rear stack opacity subscriptions and skip unrelated media alpha work.
 - [x] Drop obsolete media touch methods on detach and skip stale queued stack rebuilds.
+- [x] Sample one in 128 indirect text lookups and count parent steps and misses. Keep live parent traversal when Samsung reparents a view.
+- [x] Count shared draw hook installations and removals. Record first successful provider installation time, DEX session query time, scans, cache hits and warm sources.
 - [ ] Profile parent walks on unrelated text. Validate reparenting, recycling and display switches before caching ancestry.
 - [ ] Measure hook churn across short open/close sequences and review remaining ART preparation.
 - [ ] Measure signature discovery on cold SystemUI startup before moving more installs off the first render.
@@ -39,7 +42,13 @@ The APK matrix checks signatures and call sites. It cannot measure frame times o
 
 - [x] Isolate optional weather hooks from clock text hooks.
 - [x] Isolate group, whole-clock and text depth hook installation failures.
-- [ ] Expose per-feature installation failures in Diagnostics, including provider version and fallback status.
+- [x] Report 14 failure categories in Diagnostics with fallback guidance and the currently installed package version. Failures are process history and may include successful retries.
+
+## Reading Diagnostics
+
+Use two observations from the same process, before and after repeated player transitions. Check the last observation time. Observations refresh on editor or clock activity and can be throttled for ten seconds. An old observation may predate a failure. Compare the shared draw install/removal counts and the increase in parent steps divided by the increase in samples. Misses count walks that reached the root without finding an active owner.
+
+The first successful provider install includes more than DEX work. DEX query time covers cached session searches including source loading and can include earlier work in a shared session. Neither measurement is the full time to the first lockscreen frame. An absent report does not imply a successful installation.
 
 ## Device checks
 

@@ -234,6 +234,7 @@ final class MediaArtworkUncap {
             hooks.commit();
             installed.add(loader);
         } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
+            HookHealth.Failure.ART.record();
             owner.report("Media artwork uncap unavailable", error);
             return;
         }

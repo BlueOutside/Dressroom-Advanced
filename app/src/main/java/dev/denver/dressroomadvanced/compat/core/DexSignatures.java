@@ -535,7 +535,13 @@ final class DexSignatures {
         boolean matches(File file){return size==file.length() && modified==file.lastModified();}
     }
 
+    static long sessionQueryMillis() {
+        Session active = session.get();
+        return active == null ? 0 : active.queryNanos / 1_000_000L;
+    }
+
     private static final class Session {
+        long queryNanos;
         final Map<String,Source> sources=new HashMap<>();
         // Shared by this installation only, including multidex/container sections.
         final AnchorBudget anchorBudget = new AnchorBudget();
@@ -599,6 +605,15 @@ final class DexSignatures {
         List<Reader> readers(File file) throws IOException {return source(file).readers;}
 
         List<Body> find(File file,Set<String> anchors,Target target) throws IOException {
+            long start = System.nanoTime();
+            try {
+                return findCached(file, anchors, target);
+            } finally {
+                queryNanos += System.nanoTime() - start;
+            }
+        }
+
+        private List<Body> findCached(File file, Set<String> anchors, Target target) throws IOException {
             Source source=source(file);Query query=new Query(anchors,target);
             List<Body> cached=source.queries.get(query);
             if(cached!=null){hits++;return cached;}

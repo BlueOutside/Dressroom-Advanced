@@ -272,6 +272,7 @@ final class WidgetDepthBlur {
                 deoptimized.add(loader);
             }
         } catch (Exception | LinkageError error) {
+            HookHealth.Failure.WIDGET_BLUR.record();
             module.report("Complication blur hooks unavailable", error);
         }
     }

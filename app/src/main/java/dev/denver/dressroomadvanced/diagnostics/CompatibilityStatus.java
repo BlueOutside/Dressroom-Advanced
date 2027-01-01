@@ -16,10 +16,12 @@ final class CompatibilityStatus {
         String[] packages={context.getPackageName(),"com.samsung.android.app.dressroom","com.samsung.android.app.aodservice","com.samsung.android.app.clockpack","com.android.systemui","com.samsung.android.wallpaper.live"};
         String[] names={"Dressroom Advanced","Dressroom","AOD","Clock Style","SystemUI","Samsung live wallpaper"};
         String module="Unknown";
+        String[] versions = new String[packages.length];
         for(int i=0;i<packages.length;i++) {
             String version;
             try {var info=context.getPackageManager().getPackageInfo(packages[i],0);version=info.versionName+" ("+info.getLongVersionCode()+")";}
             catch(Exception unavailable){version="Not installed / not visible";}
+            versions[i] = version;
             if(i==0)module=version;
             rows.add(new Row("App versions",names[i],version));
         }
@@ -37,6 +39,30 @@ final class CompatibilityStatus {
             String age=android.text.format.DateFormat.format("yyyy-MM-dd HH:mm:ss",value.getLong("at")).toString();
             rows.add(new Row("Hook observations",role,"Last observed "+age+"; loaded "+loaded+(loaded.equals("Unknown")?" - loaded build could not be read":loaded.equals(module)?"":" - differs from installed build; reload this process")));
             if(!role.equals("wallpaper"))rows.add(new Row("Hook observations",role+" / selected shim",value.getString("abi","Not observed")));
+            if (!role.equals("wallpaper") && value.containsKey("hookIssues")) {
+                String abi = value.getString("abi", "");
+                int provider = role.equals("editor") ? 1 : abi.startsWith("Clock Style / ") ? 3
+                        : abi.startsWith("AOD / ") ? 2 : 4;
+                int issues = value.getInt("hookIssues");
+                for (HookHealth.Failure issue : HookHealth.Failure.values()) {
+                    if ((issues & issue.bit) == 0) continue;
+                    rows.add(new Row("Installation failures seen", role + " / " + issue.title,
+                            names[provider] + " " + versions[provider] + " (installed now). "
+                                    + issue.fallback + ". A later retry may have succeeded."));
+                }
+                int ms = value.getInt("providerMs", -1);
+                if (ms >= 0) rows.add(new Row("Hook observations", role + " / first provider install",
+                        ms + " ms, DEX session queries " + value.getInt("queryMs")
+                                + " ms, scans " + value.getInt("dexScans") + ", cache hits "
+                                + value.getInt("dexHits") + ", warm sources " + value.getInt("warmSources")));
+                rows.add(new Row("Hook observations", role + " / shared draw hooks",
+                        value.getInt("drawInstalls") + " installs, " + value.getInt("drawRemovals")
+                                + " removals in this process"));
+                int samples = value.getInt("parentSamples");
+                if (samples > 0) rows.add(new Row("Hook observations", role + " / text depth",
+                        samples + " sampled walks, " + value.getInt("parentSteps") + " parent steps, "
+                                + value.getInt("parentMisses") + " misses"));
+            }
             if(role.equals("editor")) {
                 rows.add(new Row("Depth","ArcSoft",found(value,"arcLibrary","arcClass")));
                 rows.add(new Row("Depth","SRIB",found(value,"sribLibrary","sribClass")));

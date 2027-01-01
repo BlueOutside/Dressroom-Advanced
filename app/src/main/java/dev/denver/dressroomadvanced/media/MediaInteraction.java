@@ -107,6 +107,7 @@ final class MediaInteraction {
                 touchHooks.put(dispatch, handle::unhook);
                 hooks.commit();
             } catch (RuntimeException | LinkageError error) {
+                HookHealth.Failure.TOUCH.record();
                 module.report("Media touch hook unavailable", error);
             }
         }
