@@ -975,6 +975,11 @@ public final class WidgetLayoutTest {
                         && InternalAodWidgets.includeDualTimeTile(2, true),
                 "Dual time tile gating must follow 2-row grid allowance");
 
+        check(AllLockscreenWidgets.shouldDefer(false, false)
+                        && !AllLockscreenWidgets.shouldDefer(false, true)
+                        && !AllLockscreenWidgets.shouldDefer(false, null)
+                        && !AllLockscreenWidgets.shouldDefer(true, false),
+                "Only a known disabled runtime profile may defer app widget discovery");
         check(
                 AllLockscreenWidgets.parseHexBitmask("0x1f") == 0x1f
                         && AllLockscreenWidgets.parseHexBitmask("1F") == 0x1f

@@ -27,6 +27,9 @@ final class RuntimeWidgetHooks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private static final java.util.concurrent.atomic.AtomicBoolean observing =
             new java.util.concurrent.atomic.AtomicBoolean();
+    // Background, internal tiles and unlocked providers can all change in the same save.
+    private final DeferredRefresh<RuntimeWidgetHooks> rebuilds =
+            new DeferredRefresh<>(task -> main.post(task), (owner, force) -> owner.rebuildWidgets());
     private final DeferredRefresh<Object> pending =
             new DeferredRefresh<>(task -> main.post(task), this::refresh);
     private final Set<Class<?>> legacyControllers =
@@ -113,7 +116,7 @@ final class RuntimeWidgetHooks {
                                             return result;
                                         });
                 hooks.add(update::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
             var detach =
                     module.hook(release)
@@ -124,7 +127,7 @@ final class RuntimeWidgetHooks {
                                         return chain.proceed();
                                     });
             hooks.add(detach::unhook);
-            module.deoptimize(release);
+            HookPreparation.deoptimize(release, module::deoptimize);
             Class<?> provider =
                     Class.forName(
                             "com.samsung.android.app.facewidget.utils.KeyguardClockProvider",
@@ -145,7 +148,7 @@ final class RuntimeWidgetHooks {
                                             return result;
                                         });
                 hooks.add(changed::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
             installPlacementGuards(loader, type, hooks);
             hooks.commit();
@@ -252,7 +255,7 @@ final class RuntimeWidgetHooks {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
             Method release = controller.getDeclaredMethod("release");
             hooks.add(
@@ -264,7 +267,7 @@ final class RuntimeWidgetHooks {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(release);
+            HookPreparation.deoptimize(release, module::deoptimize);
             Class<?> provider =
                     Class.forName(
                             "com.samsung.android.app.facewidget.utils.KeyguardClockProvider",
@@ -288,7 +291,7 @@ final class RuntimeWidgetHooks {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
             installPlacementGuards(loader, controller, hooks);
             hooks.commit();
@@ -346,7 +349,7 @@ final class RuntimeWidgetHooks {
                                             return result;
                                         })
                                 ::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
                 continue;
             }
             if (!method.getName().equals("updateClockGravity")) continue;
@@ -366,7 +369,7 @@ final class RuntimeWidgetHooks {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(method);
+            HookPreparation.deoptimize(method, module::deoptimize);
         }
         try (HookTransaction optional = new HookTransaction()) {
             Class<?> containerClass =
@@ -389,7 +392,7 @@ final class RuntimeWidgetHooks {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             }
             optional.commitTo(hooks);
@@ -427,7 +430,7 @@ final class RuntimeWidgetHooks {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             }
             optional.commitTo(hooks);
@@ -454,7 +457,7 @@ final class RuntimeWidgetHooks {
                                                 return result;
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 } else if (name.equals("unbind") && m.getParameterCount() == 0) {
                     optional.add(
                             module.hook(m)
@@ -465,7 +468,7 @@ final class RuntimeWidgetHooks {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 } else if (name.equals("onChanged") && m.getParameterCount() == 1) {
                     optional.add(
                             module.hook(m)
@@ -477,7 +480,7 @@ final class RuntimeWidgetHooks {
                                                 return result;
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             }
             optional.commitTo(hooks);
@@ -601,9 +604,9 @@ final class RuntimeWidgetHooks {
                             if (layout.unit().isInstance(result)) schedule(chain.getThisObject(), true);
                             return result;
                         })::unhook);
-                module.deoptimize(method);
+                HookPreparation.deoptimize(method, module::deoptimize);
             }
-            for (Method caller : layout.callers()) module.deoptimize(caller);
+            for (Method caller : layout.callers()) HookPreparation.deoptimize(caller, module::deoptimize);
             optional.commitTo(hooks);
             return true;
         } catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError error) {
@@ -621,14 +624,11 @@ final class RuntimeWidgetHooks {
         synchronized (instances) {
             snapshot = new ArrayList<>(instances);
         }
-        for (RuntimeWidgetHooks hooks : snapshot) hooks.rebuildWidgets();
+        for (RuntimeWidgetHooks hooks : snapshot) hooks.rebuilds.offer(hooks, true);
     }
 
     private void rebuildWidgets() {
-        if (Looper.myLooper() != Looper.getMainLooper()) {
-            main.post(this::rebuildWidgets);
-            return;
-        }
+        // The coalescing queue always dispatches on the main looper.
         module.widgetEngine.invalidate();
         List<Object> current;
         synchronized (controllers) {
@@ -650,7 +650,7 @@ final class RuntimeWidgetHooks {
                     Reflect.call(controller, "refreshComplicationGridAndWidgets");
                 }
             } catch (NoSuchMethodException ignored) {
-            } catch (ReflectiveOperationException | RuntimeException error) {
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                 DressroomModule.note("Optional widget rebuild unavailable", error);
             }
         }
@@ -719,7 +719,7 @@ final class RuntimeWidgetHooks {
                                     return result;
                                 });
         try {
-            module.deoptimize(changed);
+            HookPreparation.deoptimize(changed, module::deoptimize);
             return hook;
         } catch (RuntimeException | Error error) {
             hook.unhook();

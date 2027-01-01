@@ -3778,37 +3778,37 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
-      "line": 396,
+      "line": 419,
       "kind": "declared-method",
       "target": "updateAppWidgetOptions"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
-      "line": 452,
+      "line": 475,
       "kind": "declared-method",
       "target": "createView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
-      "line": 558,
+      "line": 581,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.briefwidget.WidgetDisplayType"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
-      "line": 1086,
+      "line": 1109,
       "kind": "declared-method",
       "target": "getInstalledProvidersForProfile"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
-      "line": 1099,
+      "line": 1122,
       "kind": "declared-method",
       "target": "getInstalledProvidersForProfile"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
-      "line": 1112,
+      "line": 1135,
       "kind": "declared-method",
       "target": "getInstalledProviders"
     },
@@ -3994,103 +3994,103 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1584,
+      "line": 1590,
       "kind": "declared-method",
       "target": "setWhiteWallpaper"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1655,
+      "line": 1663,
       "kind": "resource",
       "target": "common_root_module"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1659,
+      "line": 1667,
       "kind": "resource",
       "target": "common_root_module"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1669,
+      "line": 1677,
       "kind": "resource",
       "target": "common_root_module"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1735,
+      "line": 1743,
       "kind": "resource",
       "target": "common_clock_informative_module_one_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1742,
+      "line": 1750,
       "kind": "resource",
       "target": "common_clock_informative_module_one_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1753,
+      "line": 1761,
       "kind": "resource",
       "target": "common_clock_informative_module_two_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/InternalAodWidgets.java",
-      "line": 1760,
+      "line": 1768,
       "kind": "resource",
       "target": "common_clock_informative_module_two_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 65,
+      "line": 68,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 129,
+      "line": 132,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.utils.KeyguardClockProvider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 174,
+      "line": 177,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.WidgetIdList"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 215,
+      "line": 218,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationWidgetPluginController"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 257,
+      "line": 260,
       "kind": "declared-method",
       "target": "release"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 269,
+      "line": 272,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.utils.KeyguardClockProvider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 373,
+      "line": 376,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.KeyguardComplicationWidgetContainer"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 401,
+      "line": 404,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.ComplicationManager"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/RuntimeWidgetHooks.java",
-      "line": 439,
+      "line": 442,
       "kind": "class",
       "target": "com.samsung.android.app.facewidget.complication.KeyguardComplicationObserver"
     },
@@ -4144,19 +4144,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetDepthBlur.java",
-      "line": 88,
+      "line": 92,
       "kind": "class",
       "target": "android.view.SemBlurInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetDepthBlur.java",
-      "line": 90,
+      "line": 94,
       "kind": "declared-method",
       "target": "semSetBlurInfo"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetDepthBlur.java",
-      "line": 261,
+      "line": 266,
       "kind": "class",
       "target": "com.samsung.android.uniform.widget.clock.AbsClockView"
     },

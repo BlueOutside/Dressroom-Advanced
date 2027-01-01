@@ -99,6 +99,7 @@ final class AllLockscreenWidgets {
     private static volatile Context lastContext;
     private static Boolean lastEnabled;
     private static boolean observing;
+    private static final Set<ClassLoader> deferred = Collections.newSetFromMap(new WeakHashMap<>());
 
     private static Field colorfulBundleField;
     private static Field monotoneBundleField;
@@ -350,8 +351,33 @@ final class AllLockscreenWidgets {
     // --- Runtime / Editor hook installation ---
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
-        if (loader == null || installed.contains(loader)) return;
+        if (loader == null) return;
+        if (installed.contains(loader)) {
+            if (!platformHooksInstalled.get()) installPlatformHooks(module);
+            return;
+        }
         boolean editor = module.inEditorProcess();
+        if (!editor) {
+            if (!observing) {
+                RuntimeExtras.listen(() -> onExtrasChanged(module));
+                observing = true;
+            }
+            Boolean enabled = RuntimeExtras.observedFlag(KEY);
+            if (shouldDefer(editor, enabled)) {
+                if (deferred.add(loader))
+                    android.util.Log.i(DressroomModule.TAG, "All lockscreen widgets deferred");
+                lastEnabled = false;
+                return;
+            }
+        }
+        installNow(module, loader, editor);
+    }
+
+    static boolean shouldDefer(boolean editor, Boolean enabled) {
+        return !editor && Boolean.FALSE.equals(enabled);
+    }
+
+    private static void installNow(DressroomModule module, ClassLoader loader, boolean editor) {
         installPlatformHooks(module);
         try (HookTransaction hooks = new HookTransaction()) {
             Class<?> facadeIface = Class.forName(I_APP_WIDGET_FACADE, false, loader);
@@ -364,10 +390,7 @@ final class AllLockscreenWidgets {
 
             hooks.commit();
             installed.add(loader);
-            if (!editor && !observing) {
-                observing = true;
-                RuntimeExtras.listen(AllLockscreenWidgets::onExtrasChanged);
-            }
+            deferred.remove(loader);
         } catch (ReflectiveOperationException | IOException | RuntimeException | LinkageError error) {
             DressroomModule.note("Optional all lockscreen widgets unavailable", error);
         }
@@ -1722,14 +1745,28 @@ final class AllLockscreenWidgets {
         }
     }
 
-    private static void onExtrasChanged() {
-        Context ctx = lastContext;
-        if (ctx == null) return;
-        boolean enabled = RuntimeExtras.enabled(ctx, KEY);
+    private static void onExtrasChanged(DressroomModule module) {
+        Boolean enabled = RuntimeExtras.observedFlag(KEY);
+        if (enabled == null) return; // A provider retry will notify again.
         boolean changed;
         synchronized (AllLockscreenWidgets.class) {
-            changed = lastEnabled != null && lastEnabled != enabled;
+            changed = lastEnabled != null && !lastEnabled.equals(enabled);
             lastEnabled = enabled;
+            if (enabled && !deferred.isEmpty()) {
+                // Resolve once on first use, before any queued grid rebuild. Preserve hook order
+                // on later toggles, and let a failed provider retry on the next settings change.
+                long started = android.os.SystemClock.uptimeMillis();
+                int before = deferred.size();
+                DexSignatures.cachedRun(() -> {
+                    for (ClassLoader loader : new ArrayList<>(deferred))
+                        installNow(module, loader, false);
+                });
+                if (deferred.size() < before) {
+                    changed = true;
+                    android.util.Log.i(DressroomModule.TAG, "Deferred widget setup elapsedMs="
+                            + (android.os.SystemClock.uptimeMillis() - started));
+                }
+            }
         }
         if (changed) RuntimeWidgetHooks.rebuildAllWidgets();
     }

@@ -95,6 +95,20 @@ Single update restarts on the same phone, in milliseconds. Use the same group bo
 
 SystemUI used one prepared source in each run, with 178 scans and 31 hits. Preview 13 spent 33 of the 46 clockBlur milliseconds in WidgetDepthBlur, already included in the combined figure. The runtime data and seconds phase varied from 19 to 47 ms. These observations measure installation only. Repeat across boots before attributing changes in lockscreen latency to any one hook.
 
+### Widget startup and rebuilds (previews 14 and 15)
+
+A disabled All lockscreen widgets option defers runtime setup only when the current screen has a valid settings snapshot and an active observer. The editor and unknown settings retain eager installation. On first enable, the settings listener installs the deferred providers before the queued rebuild. Subsequent toggles keep their hook order. Multiple settings listeners now share one rebuild per runtime owner per main queue turn.
+
+Internal tile ID handling and both host factories remain eager. Only Dressroom needs picker preview hooks. Runtime tint callbacks install when a real internal tile is created, before its host receives it. Widget engine and placement hooks reuse successful ART preparation.
+
+| SystemUI interval (ms) | Preview 13 | Preview 14 | Preview 15 |
+| --- | ---: | ---: | ---: |
+| Widget setup within blur | 33 | 31 | 26 |
+| Separate widget layout and runtime phase | 29 | 32 | 27 |
+| Total provider installation | 246 | 307 | 271 |
+
+On the SM-S948B the optional app-widget path deferred in all three processes. Preview 15 used 176 DEX scans in SystemUI, down from 178. The separate glyphSync phase took 59 ms on preview 15 versus 16 ms on preview 13. Single restart samples show less time in widget setup but do not demonstrate faster overall startup. First use of optional hooks incurs setup work.
+
 ## 5. Failure isolation
 
 - [x] Isolate optional weather hooks from clock text hooks.

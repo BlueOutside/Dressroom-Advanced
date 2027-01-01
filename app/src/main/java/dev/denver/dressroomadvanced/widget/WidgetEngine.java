@@ -217,7 +217,7 @@ final class WidgetEngine {
                                         return result;
                                     });
             hooks.add(scale::unhook);
-            module.deoptimize(init);
+            HookPreparation.deoptimize(init, module::deoptimize);
             var pad =
                     module.hook(padding)
                             .setId("dressroom-advanced.85-widget-padding-scale")
@@ -235,7 +235,7 @@ final class WidgetEngine {
                                         return result;
                                     });
             hooks.add(pad::unhook);
-            module.deoptimize(padding);
+            HookPreparation.deoptimize(padding, module::deoptimize);
             var root =
                     module.hook(bind)
                             .setId("dressroom-advanced.85-widget-owner")
@@ -247,7 +247,7 @@ final class WidgetEngine {
                                         return chain.proceed();
                                     });
             hooks.add(root::unhook);
-            module.deoptimize(bind);
+            HookPreparation.deoptimize(bind, module::deoptimize);
             installHostSizing(loader, earlyHost, handle -> hooks.add(handle::unhook));
             hooks.commit();
             WidgetHostSizing.threadSafeUnscaleLoaders.add(loader);
@@ -299,7 +299,7 @@ final class WidgetEngine {
                                             return chain.proceed();
                                         })
                                 ::unhook);
-                module.deoptimize(m);
+                HookPreparation.deoptimize(m, module::deoptimize);
             }
             Method padding = NativeContract.method(size, "getPadding", float.class);
             hooks.add(
@@ -319,7 +319,7 @@ final class WidgetEngine {
                                         return result;
                                     })
                             ::unhook);
-            module.deoptimize(padding);
+            HookPreparation.deoptimize(padding, module::deoptimize);
             for (Method m : size.getDeclaredMethods())
                 if (m.getName().equals("init") && m.getParameterCount() == 1) {
                     hooks.add(
@@ -369,7 +369,7 @@ final class WidgetEngine {
                                                 }
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             Class<?> grid = Class.forName(GRID, false, loader);
             OneUi80WidgetRuntime.grid(grid);
@@ -391,7 +391,7 @@ final class WidgetEngine {
                                         return chain.proceed();
                                     })
                             ::unhook);
-            module.deoptimize(largeScreen);
+            HookPreparation.deoptimize(largeScreen, module::deoptimize);
             if (!early && module.editorWidgets == null) {
                 boolean legacy;
                 try {
@@ -428,7 +428,7 @@ final class WidgetEngine {
                                             }
                                         })
                                 ::unhook);
-                module.deoptimize(update);
+                HookPreparation.deoptimize(update, module::deoptimize);
                 Class<?> layouts =
                         Class.forName(
                                 "com.samsung.android.app.facewidget.complication.WidgetLayoutManager",
@@ -468,7 +468,7 @@ final class WidgetEngine {
                                             return null;
                                         })
                                 ::unhook);
-                module.deoptimize(refresh);
+                HookPreparation.deoptimize(refresh, module::deoptimize);
             }
             Method rotate = grid.getDeclaredMethod("onclickChangeWidgetAlign", alignType);
             hooks.add(
@@ -486,7 +486,7 @@ final class WidgetEngine {
                                         return result;
                                     })
                             ::unhook);
-            module.deoptimize(rotate);
+            HookPreparation.deoptimize(rotate, module::deoptimize);
             for (Method m : grid.getDeclaredMethods()) {
                 if (m.getName().equals("animateOffsetX")) {
                     hooks.add(
@@ -508,7 +508,7 @@ final class WidgetEngine {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 } else if (java.util.Set.of(
                                 "getLockWidgetGridSize",
                                 "updateGridRule",
@@ -519,7 +519,7 @@ final class WidgetEngine {
                                 "registerDropListener",
                                 "sendAppWidgetOptions")
                         .contains(m.getName())) {
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             }
             if (!early) {
@@ -580,9 +580,9 @@ final class WidgetEngine {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(calcOffset);
+                    HookPreparation.deoptimize(calcOffset, module::deoptimize);
                     for (Method m : animMgr.getDeclaredMethods()) {
-                        if (m.getName().equals("animateOffset")) module.deoptimize(m);
+                        if (m.getName().equals("animateOffset")) HookPreparation.deoptimize(m, module::deoptimize);
                     }
                 } catch (ClassNotFoundException | NoSuchMethodException missing) {
                     DressroomModule.note("Optional widget centering offset unavailable", missing);
@@ -594,7 +594,7 @@ final class WidgetEngine {
                         false, loader);
                 for (Method m : containers.getDeclaredMethods())
                     if (m.getName().equals("getContainerWidth")
-                            || m.getName().equals("getContainerHeight")) module.deoptimize(m);
+                            || m.getName().equals("getContainerHeight")) HookPreparation.deoptimize(m, module::deoptimize);
             }
             for (Method m : grid.getDeclaredMethods())
                 if (m.getName().equals("setRootContainer") && m.getParameterCount() == 3) {
@@ -614,7 +614,7 @@ final class WidgetEngine {
                                                 return result;
                                             })
                                     ::unhook);
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             installHostSizing(loader, early ? OneUi80WidgetRuntime.addHost(loader) : null,
                     handle -> hooks.add(handle::unhook));
@@ -637,7 +637,7 @@ final class WidgetEngine {
                                                 return chain.proceed();
                                             })
                                     ::unhook);
-                    module.deoptimize(paddingRefresh);
+                    HookPreparation.deoptimize(paddingRefresh, module::deoptimize);
                 } catch (ClassNotFoundException | NoSuchMethodException ignored) {
                 }
             }
@@ -695,7 +695,7 @@ final class WidgetEngine {
                         }
                         return result;
                     }));
-            module.deoptimize(earlyHost);
+            HookPreparation.deoptimize(earlyHost, module::deoptimize);
         }
         installWidgetOptionSizing(loader, own);
     }
@@ -715,7 +715,7 @@ final class WidgetEngine {
                                     return result;
                                 });
         own.accept(created);
-        module.deoptimize(create);
+        HookPreparation.deoptimize(create, module::deoptimize);
         Method createAwait = WidgetHostSizing.creationAwait(loader);
         if (createAwait != null) {
             var createdAwait =
@@ -729,11 +729,11 @@ final class WidgetEngine {
                                         return result;
                                     });
             own.accept(createdAwait);
-            module.deoptimize(createAwait);
+            HookPreparation.deoptimize(createAwait, module::deoptimize);
             Class<?> grid = Class.forName(GRID, false, loader);
             for (Method method : grid.getDeclaredMethods()) {
                 if (method.getName().equals("addModuleInfoAwait")) {
-                    module.deoptimize(method);
+                    HookPreparation.deoptimize(method, module::deoptimize);
                 }
             }
         }
@@ -784,7 +784,7 @@ final class WidgetEngine {
                                     }
                                     return result;
                                 }));
-        module.deoptimize(unitSizeGetter);
+        HookPreparation.deoptimize(unitSizeGetter, module::deoptimize);
         Method cellWidthGetter = NativeContract.method(sizeManager, "getCellWidth", float.class);
         own.accept(
                 module.hook(cellWidthGetter)
@@ -798,7 +798,7 @@ final class WidgetEngine {
                                     }
                                     return result;
                                 }));
-        module.deoptimize(cellWidthGetter);
+        HookPreparation.deoptimize(cellWidthGetter, module::deoptimize);
         for (Method m : sizeManager.getDeclaredMethods()) {
             if (Set.of(
                             "unitSize",
@@ -807,7 +807,7 @@ final class WidgetEngine {
                             "getWidgetSizeSpec",
                             "calculateWidgetSizeSpec")
                     .contains(m.getName())) {
-                module.deoptimize(m);
+                HookPreparation.deoptimize(m, module::deoptimize);
             }
         }
         Class<?> grid = Class.forName(GRID, false, loader);
@@ -857,13 +857,13 @@ final class WidgetEngine {
                                     }
                                 });
         own.accept(options);
-        module.deoptimize(target);
-        module.deoptimize(optionsMethod);
+        HookPreparation.deoptimize(target, module::deoptimize);
+        HookPreparation.deoptimize(optionsMethod, module::deoptimize);
         if (widthSizePx != null) {
             for (Method m : grid.getDeclaredMethods()) {
                 if (m.getName().equals("access$getWidthSizePx")
                         || m.getName().equals("setUpWidgetSizeTable")) {
-                    module.deoptimize(m);
+                    HookPreparation.deoptimize(m, module::deoptimize);
                 }
             }
         }

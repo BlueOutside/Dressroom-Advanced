@@ -124,6 +124,12 @@ public final class RuntimeExtras {
             }
     }
 
+    /** No provider read during hook discovery. Only trust a live, observed profile for this screen. */
+    static synchronized Boolean observedFlag(String key) {
+        if (!observing || cached == null || screen != ScreenIdentity.current()) return null;
+        return cached.getBoolean(key);
+    }
+
     public static boolean enabled(Context c, String key) {
         return get(c).getBoolean(key);
     }

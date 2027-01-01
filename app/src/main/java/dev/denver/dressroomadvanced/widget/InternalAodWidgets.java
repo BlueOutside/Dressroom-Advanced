@@ -501,7 +501,23 @@ final class InternalAodWidgets {
             Class<?> facadeIface = Class.forName(I_APP_WIDGET_FACADE, false, loader);
             Class<?> widgetInfo = Class.forName(SHARED_WIDGET_INFO, false, loader);
             Class<?> displayType = Class.forName(WIDGET_DISPLAY_TYPE, false, loader);
-            Class<?> backgroundInfo = Class.forName(WIDGET_BACKGROUND_INFO, false, loader);
+            // The picker needs tinting immediately. Runtime installs it only when a real
+            // internal view is about to leave either Samsung host factory.
+            Runnable prepareTint = editor ? null : new Runnable() {
+                private boolean ready;
+
+                @Override public synchronized void run() {
+                    if (ready) return;
+                    try (HookTransaction tint = new HookTransaction()) {
+                        installBackgroundTinter(module, tint, loader, widgetInfo, displayType,
+                                Class.forName(WIDGET_BACKGROUND_INFO, false, loader));
+                        tint.commit();
+                        ready = true;
+                    } catch (ClassNotFoundException | RuntimeException | LinkageError error) {
+                        DressroomModule.note("Optional internal tile colors unavailable", error);
+                    }
+                }
+            };
             Method getComponentName = NativeContract.method(widgetInfo, "getComponentName", String.class);
             Method getWidth = NativeContract.method(widgetInfo, "getWidth", int.class);
             Method getHeight = NativeContract.method(widgetInfo, "getHeight", int.class);
@@ -590,7 +606,8 @@ final class InternalAodWidgets {
                                                             name,
                                                             cellW,
                                                             cellH,
-                                                            tileContract);
+                                                            tileContract,
+                                                            prepareTint);
                                                 }
                                             }
                                         }
@@ -733,10 +750,13 @@ final class InternalAodWidgets {
                     getHeight,
                     isCover,
                     tileContract,
-                    editor);
-            installBackgroundTinter(
-                    module, hooks, loader, widgetInfo, displayType, backgroundInfo);
-            installPreviewHooks(module, hooks, loader);
+                    editor,
+                    prepareTint);
+            if (editor) {
+                installBackgroundTinter(module, hooks, loader, widgetInfo, displayType,
+                        Class.forName(WIDGET_BACKGROUND_INFO, false, loader));
+                installPreviewHooks(module, hooks, loader);
+            }
             boolean catalog = installExtraTiles(module, hooks, loader, sharedFacade, tileContract, editor);
 
             hooks.commit();
@@ -885,7 +905,8 @@ final class InternalAodWidgets {
             Method getHeight,
             Method isCover,
             TileControllerContract tileContract,
-            boolean editor) {
+            boolean editor,
+            Runnable prepareTint) {
         try {
             Class<?> factory = Class.forName(WIDGET_FACTORY, false, loader);
             Method createViewAwait = null;
@@ -951,7 +972,8 @@ final class InternalAodWidgets {
                                                             name,
                                                             cellW,
                                                             cellH,
-                                                            tileContract);
+                                                            tileContract,
+                                                            prepareTint);
                                                 }
                                             }
                                         }
@@ -1141,9 +1163,10 @@ final class InternalAodWidgets {
                                                                     chain.getThisObject(),
                                                                     "clockColor");
                                                     Object ctrl =
-                                                            Reflect.field(
+                                                            NativeDependency.member(
                                                                     chain.getThisObject(),
-                                                                    "complicationGridUIController");
+                                                                    "complicationGridUIController",
+                                                                    "complicationGridUIControllerProvider");
                                                     if (colorObj instanceof Number colorNum
                                                             && ctrl != null) {
                                                         applyClockColorToGrid(
@@ -1468,51 +1491,34 @@ final class InternalAodWidgets {
     }
 
     private static void tintContainerClockColor(View container, int clockColor) {
-        if (container == null) return;
-        int opaque = opaqueWidgetColor(clockColor);
-        boolean reduceTransparency = isContainerReduceTransparency(container);
-        float darkAmount = reduceTransparency ? readContainerDarkAmount(container) : 0f;
         if (container instanceof InternalTileFitLayout fit) {
-            fit.recordRequestedClockColor(opaque);
-            boolean whiteWallpaper =
-                    readContainerWhiteWallpaper(
-                            container,
-                            fit.hasWhiteWallpaper()
-                                    ? fit.lastWhiteWallpaper()
-                                    : isDarkContentColor(opaque));
-            int targetColor =
-                    reduceTransparency
-                            ? reduceTransparencyTextColor(whiteWallpaper, darkAmount)
-                            : opaque;
-            tintTileColor(fit, targetColor, whiteWallpaper);
-            return;
+            applyTileClockColor(container, fit, clockColor);
+        } else if (container instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (group.getChildAt(i) instanceof InternalTileFitLayout fit)
+                    applyTileClockColor(container, fit, clockColor);
+            }
         }
-        if (!(container instanceof ViewGroup group)) return;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            if (!(child instanceof InternalTileFitLayout fit)) continue;
-            fit.recordRequestedClockColor(opaque);
-            boolean whiteWallpaper =
-                    readContainerWhiteWallpaper(
-                            container,
-                            fit.hasWhiteWallpaper()
-                                    ? fit.lastWhiteWallpaper()
-                                    : isDarkContentColor(opaque));
-            int targetColor =
-                    reduceTransparency
-                            ? reduceTransparencyTextColor(whiteWallpaper, darkAmount)
-                            : opaque;
-            tintTileColor(fit, targetColor, whiteWallpaper);
-        }
+    }
+
+    private static void applyTileClockColor(
+            View container, InternalTileFitLayout fit, int clockColor) {
+        int opaque = opaqueWidgetColor(clockColor);
+        fit.recordRequestedClockColor(opaque);
+        boolean white = readContainerWhiteWallpaper(container,
+                fit.hasWhiteWallpaper() ? fit.lastWhiteWallpaper() : isDarkContentColor(opaque));
+        int target = isContainerReduceTransparency(container)
+                ? reduceTransparencyTextColor(white, readContainerDarkAmount(container)) : opaque;
+        tintTileColor(fit, target, white);
     }
 
     private static void tintContainerForReduceTransparency(View container) {
         if (!(container instanceof ViewGroup group)) return;
-        boolean reduceTransparency = isContainerReduceTransparency(container);
-        float darkAmount = reduceTransparency ? readContainerDarkAmount(container) : 0f;
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
             if (!(child instanceof InternalTileFitLayout fit)) continue;
+            boolean reduceTransparency = isContainerReduceTransparency(container);
+            float darkAmount = reduceTransparency ? readContainerDarkAmount(container) : 0f;
             if (!fit.hasRequestedClockColor()) {
                 try {
                     Object lastColor = Reflect.field(container, "lastClockColor");
@@ -1616,7 +1622,8 @@ final class InternalAodWidgets {
             String componentName,
             int cellW,
             int cellH,
-            TileControllerContract tileContract) {
+            TileControllerContract tileContract,
+            Runnable prepareTint) {
         try {
             Object controller;
             synchronized (tileControllers) {
@@ -1628,6 +1635,7 @@ final class InternalAodWidgets {
             }
             View rawTile = (View) tileContract.createView().invoke(controller, componentName);
             if (rawTile == null) return null;
+            if (prepareTint != null) prepareTint.run();
             View rootModule = findRootModule(rawTile, aodContext);
             int[] natural = resolveNaturalSize(aodContext, rootModule, cellW, cellH);
             stripBakedBackground(rootModule);

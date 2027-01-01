@@ -75,12 +75,16 @@ final class WidgetDepthBlur {
     }
 
     static synchronized void install(DressroomModule module, ClassLoader loader, boolean early) {
+        long started = android.os.SystemClock.uptimeMillis();
         UnlockBlur.installProvider(module, loader);
         AodWidgetAppearance.install(module, loader);
         AodWidgetBackground.install(module, loader);
         WidgetBackgroundOptions.install(module, loader);
+        long catalog = android.os.SystemClock.uptimeMillis();
         InternalAodWidgets.install(module, loader);
+        long unlocked = android.os.SystemClock.uptimeMillis();
         AllLockscreenWidgets.install(module, loader);
+        long surfaces = android.os.SystemClock.uptimeMillis();
         MediaWidgetFade.install(module, loader);
         try {
             if (ScreenIdentity.supported()) separateSurfaces = true;
@@ -250,8 +254,9 @@ final class WidgetDepthBlur {
                     hooks.commit();
                     installed = true;
                 }
-                android.util.Log.i(
-                        DressroomModule.TAG, "Final complication blur clipping installed");
+                android.util.Log.i(DressroomModule.TAG, "Widget setup phasesMs=appearance="
+                        + (catalog - started) + " internal=" + (unlocked - catalog)
+                        + " all=" + (surfaces - unlocked));
             }
             if (!deoptimized.contains(loader)) {
                 if (early) {
