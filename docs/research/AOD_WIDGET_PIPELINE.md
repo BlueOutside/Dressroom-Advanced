@@ -1,6 +1,6 @@
 # AOD complication rendering and depth ownership
 
-Traced through the JADX MCP on 2026-10-26 after the user reported no visual improvement in 0.6.4. The installed AOD APK's relevant methods and fields were checked independently on the phone. Follow-up: 0.6.6 handles fully covered blur surfaces and is user-confirmed working; see RELEASE_0.6.6.md.
+The widget host draws content and background blur on separate surfaces. Check both when testing subject occlusion.
 
 ## Creation and container ownership
 

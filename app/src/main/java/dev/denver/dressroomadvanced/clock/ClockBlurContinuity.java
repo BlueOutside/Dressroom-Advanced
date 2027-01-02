@@ -93,8 +93,13 @@ final class ClockBlurContinuity {
         Class<?> manager = binding.submit.getDeclaringClass();
         Map<Method, Fade> fades = new java.util.LinkedHashMap<>();
         var submitCalls = DexSignatures.body(binding.submit).calls();
+        String managerType = DexSignatures.descriptor(manager);
         for (Method method : manager.getDeclaredMethods()) {
             if (method.getReturnType() != void.class || method.getParameterCount() != 0) continue;
+            boolean submitted = submitCalls.stream()
+                    .anyMatch(call -> call.owner().equals(managerType)
+                            && call.name().equals(method.getName()) && call.parameters().isEmpty());
+            if (!submitted) continue;
             var body = DexSignatures.body(method, Set.of(DASHBOARD_FADE));
             boolean animates =
                     body.calls().stream()
@@ -102,10 +107,7 @@ final class ClockBlurContinuity {
                                     call ->
                                             call.owner().equals("Landroid/animation/ValueAnimator;")
                                                     && call.name().equals("ofFloat"));
-            boolean submitted = submitCalls.stream()
-                    .anyMatch(call -> call.owner().equals(DexSignatures.descriptor(manager))
-                            && call.name().equals(method.getName()) && call.parameters().isEmpty());
-            if (animates && submitted) {
+            if (animates) {
                 Field animator = body.uniqueRead(DexSignatures.descriptor(manager),
                         "Landroid/animation/ValueAnimator;", null).field(manager.getClassLoader());
                 fades.put(method, new Fade(animator, body.anchors().containsKey(DASHBOARD_FADE)));

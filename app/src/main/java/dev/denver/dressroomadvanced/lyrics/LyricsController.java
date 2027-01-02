@@ -306,7 +306,6 @@ public final class LyricsController {
             }
         });
 
-        // Toggle button: Apple Music quotation speech bubble icon
         this.toggleButton = new LyricsToggleButton(context);
         this.toggleButton.setClickable(true);
         this.toggleButton.setFocusable(true);
@@ -1206,11 +1205,9 @@ public final class LyricsController {
         MediaClockVisibility.setLyricsMode(true);
         MediaFullscreenExtras.invalidateAllHosts();
 
-        // Check if Fullscreen Album Cover is providing the blurred backdrop; otherwise use local blurred cover
         boolean hasFullscreenBackdrop = !legacyLayout && MediaFullscreenExtras.isFullscreenBackdropActive();
         lyricsView.setUseLocalBackdrop(!hasFullscreenBackdrop);
 
-        // Refresh cover and metadata immediately so top cover art is guaranteed up to date
         refreshCoverOnly();
         onTrackChanged();
         hideNativePresentation(!hasFullscreenBackdrop);
@@ -1300,7 +1297,7 @@ public final class LyricsController {
     }
 
     private Bitmap resolveCoverBitmap(MediaMetadata metadata) {
-        // 1. Direct system artwork supplier from One UI 9 / 8.5 media holder (uncapped bitmap!)
+        // Prefer the full-resolution media holder before falling back to embedded artwork.
         if (artworkSupplier != null) {
             try {
                 Bitmap supplied = artworkSupplier.get();
@@ -1308,18 +1305,15 @@ public final class LyricsController {
             } catch (RuntimeException ignored) {}
         }
 
-        // 2. Active fullscreen artwork backdrop bitmap (system-provided, high-res)
         Bitmap backdropBmp = MediaFullscreenExtras.currentArtworkBitmap();
         if (backdropBmp != null && !backdropBmp.isRecycled()) return backdropBmp;
 
         Bitmap legacyBackdropBmp = OneUi85FullscreenArt.currentArtworkBitmap();
         if (legacyBackdropBmp != null && !legacyBackdropBmp.isRecycled()) return legacyBackdropBmp;
 
-        // 3. System media card ImageView drawable (handles FrameLayout containers & wrapped drawables)
         Bitmap viewBmp = extractBitmapFromView(albumArtRef.get());
         if (viewBmp != null && !viewBmp.isRecycled()) return viewBmp;
 
-        // 4. MediaMetadata inline bitmaps (highest resolution available)
         if (metadata != null) {
             Bitmap best = null;
             for (String key : new String[] {

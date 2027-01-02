@@ -36,6 +36,14 @@ public final class DeferredDiscoveryTest {
         check(installed.size() == 1);
         jobs.remove().run();
         check(installed.get(1) == b);
+        Object first = new String("provider");
+        Object replacement = new String("provider");
+        d.offer(first);
+        d.offer(replacement);
+        check(jobs.size() == 2);
+        jobs.remove().run();
+        jobs.remove().run();
+        check(installed.get(2) == first && installed.get(3) == replacement);
         int[] attempts = {0};
         DeferredDiscovery<Object> retry =
                 new DeferredDiscovery<>(jobs::add, key -> ++attempts[0] > 1);

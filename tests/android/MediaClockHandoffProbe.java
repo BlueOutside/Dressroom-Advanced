@@ -352,10 +352,17 @@ public final class MediaClockHandoffProbe {
         final java.util.concurrent.CountDownLatch entered = new java.util.concurrent.CountDownLatch(1);
         final java.util.concurrent.CountDownLatch finish = new java.util.concurrent.CountDownLatch(1);
 
+        private final Thread worker;
+
+        PausedPositionPlayer(Thread worker) { this.worker = worker; }
+
         @Override public boolean isPlaying() { return true; }
         @Override public void pause() {}
         @Override public int getDuration() { return 10000; }
         @Override public int getCurrentPosition() {
+            // Samsung's MediaPlayer constructor calls this before subclass fields initialize.
+            // Only the explicit pause on our codec worker participates in this barrier.
+            if (Thread.currentThread() != worker) return 0;
             entered.countDown();
             try {
                 if (!finish.await(3, java.util.concurrent.TimeUnit.SECONDS))
@@ -374,7 +381,7 @@ public final class MediaClockHandoffProbe {
         for (int changeDuringRead : new int[] {0, 1, 2}) {
             boolean resetDuringRead = changeDuringRead == 1;
             LiveCoverPlayer player = new LiveCoverPlayer(null);
-            PausedPositionPlayer nativePlayer = new PausedPositionPlayer();
+            PausedPositionPlayer nativePlayer = new PausedPositionPlayer(codec.getLooper().getThread());
             field(LiveCoverPlayer.class, "workerPlayer").set(player, nativePlayer);
             field(LiveCoverPlayer.class, "workerPrepared").setBoolean(player, true);
             field(LiveCoverPlayer.class, "workerPlaying").setBoolean(player, true);

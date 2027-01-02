@@ -604,13 +604,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockBlurRetries.java",
-      "line": 181,
+      "line": 194,
       "kind": "declared-method",
       "target": "setBlurEffectEnabled"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/ClockBlurRetries.java",
-      "line": 195,
+      "line": 209,
       "kind": "declared-method",
       "target": "setClockTextBlur"
     },
@@ -802,49 +802,49 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1169,
+      "line": 1170,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.extension."
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1206,
+      "line": 1207,
       "kind": "class",
       "target": "kotlin.jvm.functions.Function1"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1519,
+      "line": 1520,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ShadowStyle"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1553,
+      "line": 1554,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockDataKt"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1556,
+      "line": 1557,
       "kind": "declared-method",
       "target": "deepCopy"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1978,
+      "line": 1979,
       "kind": "class",
       "target": "androidx.picker3.app.SeslColorPickerDialog$OnColorSetListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 1999,
+      "line": 2000,
       "kind": "class",
       "target": "androidx.picker3.app.SeslColorPickerDialog"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/clock/NativeClockPanel.java",
-      "line": 2008,
+      "line": 2009,
       "kind": "class",
       "target": "androidx.picker3.widget.SeslColorPicker$OnColorChangedListener"
     },
@@ -2098,31 +2098,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1119,
+      "line": 1124,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.presentation.preview.widget.CropImageView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1123,
+      "line": 1128,
       "kind": "declared-method",
       "target": "onDraw"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1155,
+      "line": 1160,
       "kind": "class",
       "target": "com.samsung.android.app.dressroom.editorcomponent.component.wallpaper.image.effects.weather.WeatherSurfaceView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1163,
+      "line": 1168,
       "kind": "declared-method",
       "target": "surfaceCreated"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/depth/DepthEffects.java",
-      "line": 1165,
+      "line": 1170,
       "kind": "declared-method",
       "target": "surfaceChanged"
     },
@@ -2572,19 +2572,19 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/ShortcutMonochromeEditor.java",
-      "line": 65,
+      "line": 71,
       "kind": "public-method",
       "target": "getData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/ShortcutMonochromeEditor.java",
-      "line": 67,
+      "line": 73,
       "kind": "public-method",
       "target": "setData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/editor/ShortcutMonochromeEditor.java",
-      "line": 148,
+      "line": 153,
       "kind": "public-method",
       "target": "getShortcutType"
     },
@@ -2704,25 +2704,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 944,
+      "line": 943,
       "kind": "resource",
       "target": "status_bar_clock_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 968,
+      "line": 967,
       "kind": "resource",
       "target": "status_bar_padding_top"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 1041,
+      "line": 1040,
       "kind": "resource",
       "target": "status_bar_left_clock_end_padding"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 1042,
+      "line": 1041,
       "kind": "resource",
       "target": "keyguard_carrier_text_nio_default_margin"
     },
@@ -3538,13 +3538,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 2511,
+      "line": 2510,
       "kind": "public-method",
       "target": "semGetVibrationIndex"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 2517,
+      "line": 2516,
       "kind": "declared-method",
       "target": "hidden_semGetVibrationIndex"
     },
@@ -4324,25 +4324,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1036,
+      "line": 1089,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1527,
+      "line": 1597,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1596,
+      "line": 1670,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1645,
+      "line": 1719,
       "kind": "resource",
       "target": "clock_panel_layout"
     },

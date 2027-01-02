@@ -13,7 +13,7 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `media/` | Artwork, contrast and media transitions |
 | `lyrics/` | Lyrics sources, timing, vocal layout and presentation |
 | `nowbar/` | Native stack customization, DIY cards and Studio |
-| `shortcuts/` | Lockscreen shortcut resizing and long press |
+| `shortcuts/` | Lockscreen shortcut long press and steadier resizing |
 | `credits/` | Contributor data, graph layout and credits presentation |
 | `ambient/` | Shared AOD observations, per-display snapshots and optional named session hooks |
 | `blur/` | Blur controls and draw synchronization |
@@ -107,6 +107,11 @@ Post-update process reloads accept official `X.Y.Z` and `X.Y.Z-dev.N` versions
 (positive, non-padded dev counters). Local diagnostic suffixes remain excluded.
 Reloads still deduplicate against the package's last update time and retry failed
 restarts when Studio opens; root installation and host reloads are separate steps.
+
+When checking root reloads, match the package or its colon-suffixed subprocess
+against `ps -A -o PID,ARGS`. Android can truncate `NAME` to 15 characters. Reload
+SystemUI last so it sees the new providers. An idle process may stay absent
+until the next launch. Run `UpdateProbe` to check process matching and failures.
 
 `UpdatePrompt` shows the in-app update dialog in the editor once the host activity has window
 focus, and an outside tap cannot dismiss it. `DevBuildNotice` reuses that same host with the

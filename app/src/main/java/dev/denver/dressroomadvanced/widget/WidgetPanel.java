@@ -12,7 +12,9 @@ import android.widget.LinearLayout;
 import android.widget.Spinner;
 import android.widget.TextView;
 
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Proxy;
+import java.util.concurrent.CompletableFuture;
 
 final class WidgetPanel {
     private final Context context;
@@ -26,6 +28,7 @@ final class WidgetPanel {
     private LinearLayout group;
     private boolean binding;
     private TextView status;
+    private EditorNowBarPreview nowBarPreview;
     private boolean extrasSelected;
     private int renderedScreen;
 
@@ -80,9 +83,10 @@ final class WidgetPanel {
                                     return System.identityHashCode(proxy);
                                 return "Advanced panel tabs";
                             }
-                            if (method.getName().equals("onTabSelected")
-                                    || method.getName().equals("onTabReselected")) {
-                                extrasSelected = nativeTabs.position(args[0]) == 1;
+                            if (method.getName().equals("onTabSelected")) {
+                                boolean extras = nativeTabs.position(args[0]) == 1;
+                                if (extras == extrasSelected) return null;
+                                extrasSelected = extras;
                                 try {
                                     render();
                                 } catch (Exception e) {
@@ -140,16 +144,27 @@ final class WidgetPanel {
     }
 
     private void render() throws Exception {
-        editor.cancelScalePreview();
+        android.os.Trace.beginSection("Dressroom.Advanced.render");
         binding = true;
+        try {
+            renderContent();
+        } finally {
+            binding = false;
+            android.os.Trace.endSection();
+        }
+    }
+
+    private void renderContent() throws Exception {
+        editor.cancelScalePreview();
+        nowBarPreview = null;
+        pages = null;
+        status = null;
         content.removeAllViews();
         group = content;
         Bundle b = draft();
         renderedScreen = ScreenIdentity.current();
         if (extrasSelected) {
             renderExtras(b);
-            binding = false;
-            content.requestLayout();
             return;
         }
         pages =
@@ -377,7 +392,6 @@ final class WidgetPanel {
         group = content;
         status = label("");
         status.setVisibility(View.GONE);
-        binding = false;
         content.requestLayout();
     }
 
@@ -434,8 +448,8 @@ final class WidgetPanel {
                             str(R.string.extras_tab_blur),
                             str(R.string.extras_tab_more)
                         };
-        int blurPage = showAodTab ? 4 : 3;
-        int morePage = showAodTab ? 5 : 4;
+        LinearLayout body = new LinearLayout(context);
+        body.setOrientation(LinearLayout.VERTICAL);
         if (extrasPage >= tabNames.length) extrasPage = 0;
         PanelTabs extraPages =
                 new PanelTabs(
@@ -443,7 +457,15 @@ final class WidgetPanel {
                         tabNames,
                         extrasPage,
                         dp(16),
-                        page -> extrasPage = page);
+                        page -> {
+                            try {
+                                checkScreen();
+                                extrasPage = page;
+                                renderExtraPage(body, draft(), showAodTab);
+                            } catch (Exception e) {
+                                error(e);
+                            }
+                        });
         content.addView(extraPages.strip());
         if (ScreenIdentity.value(b) != 0) {
             group = content;
@@ -454,8 +476,47 @@ final class WidgetPanel {
                                     : R.string.extras_fold_inner_screen));
         }
 
-        // Tab 0: Now Bar (DIY Studio, Labs, stack & cards)
-        group = extraPages.group(content, 0);
+        content.addView(body, new LinearLayout.LayoutParams(-1, -2));
+        renderExtraPage(body, b, showAodTab);
+        group = content;
+        status = label("");
+        status.setVisibility(View.GONE);
+    }
+
+    // Keep the tab strip and fold label attached. Only the active page owns views,
+    // preview listeners and slider callbacks. Read the current draft on every switch.
+    private void renderExtraPage(LinearLayout body, Bundle b, boolean showAodTab) throws Exception {
+        boolean wasBinding = binding;
+        binding = true;
+        android.os.Trace.beginSection("Dressroom.Extras.page." + extrasPage);
+        try {
+            nowBarPreview = null;
+            body.removeAllViews();
+            group = body;
+            setStatus(null);
+            switch (extrasPage) {
+                case 0 -> renderNowBar(b, showAodTab);
+                case 1 -> renderMedia(b, showAodTab);
+                case 2 -> renderLock(b, showAodTab);
+                case 3 -> {
+                    if (showAodTab) renderAod(b);
+                    else renderExtraBlur(b);
+                }
+                case 4 -> {
+                    if (showAodTab) renderExtraBlur(b);
+                    else renderMore();
+                }
+                case 5 -> renderMore();
+                default -> throw new IllegalStateException("Unknown Extras page");
+            }
+        } finally {
+            group = content;
+            binding = wasBinding;
+            android.os.Trace.endSection();
+        }
+    }
+
+    private void renderNowBar(Bundle b, boolean showAodTab) throws Exception {
         PanelRows.heading(label(str(R.string.extras_section_diy_nowbar_labs)));
         TextView manageDiy = label(str(R.string.extras_manage_diy_cards_labs));
         PanelRows.action(manageDiy, str(R.string.extras_manage_diy_cards_labs), diyNowBarSummary());
@@ -502,8 +563,9 @@ final class WidgetPanel {
                     false);
         }
 
-        // Tab 1: Media (Album artwork, expanded player & lyrics)
-        group = extraPages.group(content, 1);
+    }
+
+    private void renderMedia(Bundle b, boolean showAodTab) throws Exception {
         PanelRows.heading(label(str(R.string.extras_section_album_artwork)));
         extraToggle(b, str(R.string.extras_fullscreen_album_art), "fullscreenArt");
         extraToggle(b, str(R.string.extras_local_artwork), MediaArtworkUncap.LOCAL_ONLY);
@@ -581,9 +643,9 @@ final class WidgetPanel {
             renderLyricsFontSection(b, lyricsPreview);
             renderLyricsCacheSection();
         }
+    }
 
-        // Tab 2: Lock screen (Clock, stretch physics & widgets)
-        group = extraPages.group(content, 2);
+    private void renderLock(Bundle b, boolean showAodTab) throws Exception {
         PanelRows.heading(label(str(R.string.common_clock)));
         boolean inlineSec = b.getBoolean(ClockInlineSeconds.KEY, true);
         toggle(
@@ -662,126 +724,121 @@ final class WidgetPanel {
         note(str(R.string.extras_shortcut_monochrome_note));
         extraToggle(b, str(R.string.extras_shortcut_long_press), ShortcutInteractions.LONG_PRESS_KEY);
         note(str(R.string.extras_shortcut_long_press_note));
+    }
 
-        // Tab 3: AOD & StandBy Nightstand
-        if (showAodTab) {
-            group = extraPages.group(content, 3);
-            PanelRows.heading(label(str(R.string.extras_section_aod)));
-            if (!editor.legacy()) {
-                toggle(
-                        str(R.string.extras_keep_clock_stretched_aod),
-                        b.getBoolean("keepStretch"),
-                        next -> next.putBoolean("keepStretch", !next.getBoolean("keepStretch")),
-                        false);
-            }
-            extraToggle(b, str(R.string.extras_aod_erase_unlock), AodTweaks.ERASE_UNLOCK);
-            note(str(R.string.extras_aod_erase_unlock_note));
-            if (!Boolean.TRUE.equals(AodTweaksRuntime.nativeFullscreenSupported())) {
-                extraToggle(b, str(R.string.extras_aod_fullscreen_unlock), AodTweaks.FULLSCREEN_UNLOCK);
-                note(str(R.string.extras_aod_fullscreen_unlock_note));
-            }
-            if (!Boolean.TRUE.equals(AodTweaksRuntime.nativeAutoAodSupported())) {
-                extraToggle(b, str(R.string.extras_aod_auto_unlock), AodTweaks.AUTO_AOD_UNLOCK);
-                note(str(R.string.extras_aod_auto_unlock_note));
-            }
-
-            PanelRows.heading(label(str(R.string.extras_section_standby)));
-            boolean lowLightClock = b.getBoolean(AodTweaks.LOW_LIGHT_CLOCK);
-            extraToggle(b, str(R.string.extras_low_light_clock), AodTweaks.LOW_LIGHT_CLOCK);
-            if (lowLightClock) {
-                choice(
-                        str(R.string.extras_standby_color_theme),
-                        AodTweaks.lowLightThemeLabels(context),
-                        AodTweaks.lowLightTheme(b),
-                        (next, index) -> next.putInt(AodTweaks.LOW_LIGHT_THEME, index),
-                        false);
-                choice(
-                        str(R.string.extras_standby_clock_style),
-                        AodTweaks.lowLightFontLabels(context),
-                        AodTweaks.lowLightFont(b),
-                        (next, index) -> next.putInt(AodTweaks.LOW_LIGHT_FONT, index),
-                        false);
-                boolean showDate = b.getBoolean(AodTweaks.LOW_LIGHT_SHOW_DATE, true);
-                toggle(
-                        str(R.string.clock_show_date),
-                        showDate,
-                        next ->
-                                next.putBoolean(
-                                        AodTweaks.LOW_LIGHT_SHOW_DATE,
-                                        !next.getBoolean(AodTweaks.LOW_LIGHT_SHOW_DATE, true)),
-                        false);
-                boolean burnIn = b.getBoolean(AodTweaks.LOW_LIGHT_BURN_IN, true);
-                toggle(
-                        str(R.string.extras_standby_burn_in_drift),
-                        burnIn,
-                        next ->
-                                next.putBoolean(
-                                        AodTweaks.LOW_LIGHT_BURN_IN,
-                                        !next.getBoolean(AodTweaks.LOW_LIGHT_BURN_IN, true)),
-                        false);
-                slider(
-                        str(R.string.extras_standby_clock_brightness),
-                        AodTweaks.MIN_LOW_LIGHT_BRIGHTNESS,
-                        AodTweaks.MAX_LOW_LIGHT_BRIGHTNESS,
-                        AodTweaks.lowLightBrightness(b),
-                        "%",
-                        (next, value) -> next.putInt(AodTweaks.LOW_LIGHT_BRIGHTNESS, value),
-                        false);
-                slider(
-                        str(R.string.extras_standby_darkness_threshold),
-                        AodTweaks.MIN_LOW_LIGHT_LUX,
-                        AodTweaks.MAX_LOW_LIGHT_LUX,
-                        AodTweaks.lowLightLux(b),
-                        " lux",
-                        (next, value) -> next.putInt(AodTweaks.LOW_LIGHT_LUX, value),
-                        false);
-                TextView previewDream = label(str(R.string.extras_standby_preview_now));
-                PanelRows.action(
-                        previewDream,
-                        str(R.string.extras_standby_preview_now),
-                        str(R.string.extras_standby_preview_now_summary));
-                previewDream.setOnClickListener(
-                        v -> {
-                            try {
-                                checkScreen();
-                                context.getContentResolver()
-                                        .call(
-                                                SettingsProvider.URI,
-                                                "previewLowLightClock",
-                                                null,
-                                                draft());
-                            } catch (RuntimeException error) {
-                                error(error);
-                            }
-                        });
-                TextView dreamSettings = label(str(R.string.extras_standby_screen_saver_settings));
-                PanelRows.action(
-                        dreamSettings,
-                        str(R.string.extras_standby_screen_saver_settings),
-                        str(R.string.extras_standby_screen_saver_settings_summary));
-                dreamSettings.setOnClickListener(
-                        v -> {
-                            try {
-                                context.startActivity(
-                                        new android.content.Intent(
-                                                        android.provider.Settings
-                                                                .ACTION_DREAM_SETTINGS)
-                                                .addFlags(
-                                                        android.content.Intent
-                                                                .FLAG_ACTIVITY_NEW_TASK));
-                            } catch (RuntimeException error) {
-                                error(error);
-                            }
-                        });
-            }
-            note(str(R.string.extras_standby_note));
+    private void renderAod(Bundle b) throws Exception {
+        PanelRows.heading(label(str(R.string.extras_section_aod)));
+        if (!editor.legacy()) {
+            toggle(
+                    str(R.string.extras_keep_clock_stretched_aod),
+                    b.getBoolean("keepStretch"),
+                    next -> next.putBoolean("keepStretch", !next.getBoolean("keepStretch")),
+                    false);
+        }
+        extraToggle(b, str(R.string.extras_aod_erase_unlock), AodTweaks.ERASE_UNLOCK);
+        note(str(R.string.extras_aod_erase_unlock_note));
+        if (!Boolean.TRUE.equals(AodTweaksRuntime.nativeFullscreenSupported())) {
+            extraToggle(b, str(R.string.extras_aod_fullscreen_unlock), AodTweaks.FULLSCREEN_UNLOCK);
+            note(str(R.string.extras_aod_fullscreen_unlock_note));
+        }
+        if (!Boolean.TRUE.equals(AodTweaksRuntime.nativeAutoAodSupported())) {
+            extraToggle(b, str(R.string.extras_aod_auto_unlock), AodTweaks.AUTO_AOD_UNLOCK);
+            note(str(R.string.extras_aod_auto_unlock_note));
         }
 
-        // Blur tab
-        renderExtraBlur(b, extraPages, blurPage);
+        PanelRows.heading(label(str(R.string.extras_section_standby)));
+        boolean lowLightClock = b.getBoolean(AodTweaks.LOW_LIGHT_CLOCK);
+        extraToggle(b, str(R.string.extras_low_light_clock), AodTweaks.LOW_LIGHT_CLOCK);
+        if (lowLightClock) {
+            choice(
+                    str(R.string.extras_standby_color_theme),
+                    AodTweaks.lowLightThemeLabels(context),
+                    AodTweaks.lowLightTheme(b),
+                    (next, index) -> next.putInt(AodTweaks.LOW_LIGHT_THEME, index),
+                    false);
+            choice(
+                    str(R.string.extras_standby_clock_style),
+                    AodTweaks.lowLightFontLabels(context),
+                    AodTweaks.lowLightFont(b),
+                    (next, index) -> next.putInt(AodTweaks.LOW_LIGHT_FONT, index),
+                    false);
+            boolean showDate = b.getBoolean(AodTweaks.LOW_LIGHT_SHOW_DATE, true);
+            toggle(
+                    str(R.string.clock_show_date),
+                    showDate,
+                    next ->
+                            next.putBoolean(
+                                    AodTweaks.LOW_LIGHT_SHOW_DATE,
+                                    !next.getBoolean(AodTweaks.LOW_LIGHT_SHOW_DATE, true)),
+                    false);
+            boolean burnIn = b.getBoolean(AodTweaks.LOW_LIGHT_BURN_IN, true);
+            toggle(
+                    str(R.string.extras_standby_burn_in_drift),
+                    burnIn,
+                    next ->
+                            next.putBoolean(
+                                    AodTweaks.LOW_LIGHT_BURN_IN,
+                                    !next.getBoolean(AodTweaks.LOW_LIGHT_BURN_IN, true)),
+                    false);
+            slider(
+                    str(R.string.extras_standby_clock_brightness),
+                    AodTweaks.MIN_LOW_LIGHT_BRIGHTNESS,
+                    AodTweaks.MAX_LOW_LIGHT_BRIGHTNESS,
+                    AodTweaks.lowLightBrightness(b),
+                    "%",
+                    (next, value) -> next.putInt(AodTweaks.LOW_LIGHT_BRIGHTNESS, value),
+                    false);
+            slider(
+                    str(R.string.extras_standby_darkness_threshold),
+                    AodTweaks.MIN_LOW_LIGHT_LUX,
+                    AodTweaks.MAX_LOW_LIGHT_LUX,
+                    AodTweaks.lowLightLux(b),
+                    " lux",
+                    (next, value) -> next.putInt(AodTweaks.LOW_LIGHT_LUX, value),
+                    false);
+            TextView previewDream = label(str(R.string.extras_standby_preview_now));
+            PanelRows.action(
+                    previewDream,
+                    str(R.string.extras_standby_preview_now),
+                    str(R.string.extras_standby_preview_now_summary));
+            previewDream.setOnClickListener(
+                    v -> {
+                        try {
+                            checkScreen();
+                            context.getContentResolver()
+                                    .call(
+                                            SettingsProvider.URI,
+                                            "previewLowLightClock",
+                                            null,
+                                            draft());
+                        } catch (RuntimeException error) {
+                            error(error);
+                        }
+                    });
+            TextView dreamSettings = label(str(R.string.extras_standby_screen_saver_settings));
+            PanelRows.action(
+                    dreamSettings,
+                    str(R.string.extras_standby_screen_saver_settings),
+                    str(R.string.extras_standby_screen_saver_settings_summary));
+            dreamSettings.setOnClickListener(
+                    v -> {
+                        try {
+                            context.startActivity(
+                                    new android.content.Intent(
+                                                    android.provider.Settings
+                                                            .ACTION_DREAM_SETTINGS)
+                                            .addFlags(
+                                                    android.content.Intent
+                                                            .FLAG_ACTIVITY_NEW_TASK));
+                        } catch (RuntimeException error) {
+                            error(error);
+                        }
+                    });
+        }
+        note(str(R.string.extras_standby_note));
+    }
 
-        // More tab (module-wide settings, updates and reset)
-        group = extraPages.group(content, morePage);
+    private void renderMore() throws Exception {
         moduleSettingsAction(R.string.app_language, R.string.app_language_summary,
                 ModuleSettingsActivity.LANGUAGE);
         moduleSettingsAction(R.string.status_title, R.string.status_copy_summary,
@@ -829,10 +886,6 @@ final class WidgetPanel {
                         error(e);
                     }
                 });
-
-        group = content;
-        status = label("");
-        status.setVisibility(View.GONE);
     }
 
     private void moduleSettingsAction(int title, int summary, String page) {
@@ -1066,18 +1119,31 @@ final class WidgetPanel {
     }
 
     private void renderLyricsCacheSection() {
-        int count = 0;
-        String formattedSize = "0 B";
-        try {
-            Bundle info = context.getContentResolver()
-                    .call(SettingsProvider.URI, "getLyricsCacheInfo", null, null);
-            if (info != null) {
-                count = info.getInt("count", 0);
-                formattedSize = info.getString("formattedSize", "0 B");
-            }
-        } catch (Exception ignored) {}
-
         TextView clearBtn = label(str(R.string.extras_lyrics_clear_cache));
+        PanelRows.action(clearBtn, str(R.string.extras_lyrics_clear_cache), "");
+        clearBtn.setEnabled(false);
+        // The provider walks the cache directory. Never retain the editor while waiting for it.
+        WeakReference<WidgetPanel> panel = new WeakReference<>(this);
+        WeakReference<TextView> row = new WeakReference<>(clearBtn);
+        Context app = context.getApplicationContext();
+        CompletableFuture.supplyAsync(() -> app.getContentResolver()
+                        .call(SettingsProvider.URI, "getLyricsCacheInfo", null, null))
+                .whenCompleteAsync((info, failure) -> {
+                    WidgetPanel owner = panel.get();
+                    TextView button = row.get();
+                    if (owner == null || button == null) return;
+                    // Initial rendering can precede nativeHost.show().
+                    button.post(() -> {
+                        if (button.isAttachedToWindow()) owner.bindLyricsCache(button, info);
+                    });
+                }, app.getMainExecutor());
+    }
+
+    private void bindLyricsCache(TextView clearBtn, Bundle result) {
+        Bundle info = result == null ? Bundle.EMPTY : result;
+        int count = info.getInt("count", 0);
+        String formattedSize = info.getString("formattedSize", "0 B");
+        clearBtn.setEnabled(true);
         PanelRows.action(
                 clearBtn,
                 str(R.string.extras_lyrics_clear_cache),
@@ -1255,8 +1321,7 @@ final class WidgetPanel {
         return null;
     }
 
-    private void renderExtraBlur(Bundle b, PanelTabs extraPages, int pageIndex) throws Exception {
-        group = extraPages.group(content, pageIndex);
+    private void renderExtraBlur(Bundle b) throws Exception {
         note(str(R.string.extras_blur_disclaimer));
         if (android.os.Build.VERSION.SDK_INT >= 37) {
             toggle(str(R.string.extras_blur_keep_swipe_unlock), b.getBoolean("swipeBlur"),
@@ -1287,8 +1352,10 @@ final class WidgetPanel {
             note(str(R.string.extras_blur_unavailable));
             return;
         }
-        if (key.equals("nowBarBlur") && BlurAppearance.windowBlur(context))
-            group.addView(new EditorNowBarPreview(context, editor::blurPreviewScene, b));
+        if (key.equals("nowBarBlur") && BlurAppearance.windowBlur(context)) {
+            nowBarPreview = new EditorNowBarPreview(context, editor::blurPreviewScene, b);
+            group.addView(nowBarPreview);
+        }
         if (key.equals("clockBlur")) {
             extraToggle(b, str(R.string.extras_blur_neutral_colors), BlurAppearanceSettings.NEUTRAL_CLOCK);
             if (android.os.Build.VERSION.SDK_INT >= 37) {
@@ -1392,13 +1459,14 @@ final class WidgetPanel {
 
     private void change(Edit edit, boolean structural, boolean rebuild) {
         if (binding) return;
+        android.os.Trace.beginSection("Dressroom.Advanced.change");
         try {
             checkScreen();
             Bundle next = draft();
             edit.change(next);
             if (extrasSelected) {
                 editor.extras().update(context, next);
-                EditorNowBarPreview.refresh(content, next);
+                if (nowBarPreview != null) nowBarPreview.updateSettings(next);
             } else editor.update(next, structural);
             if (rebuild)
                 content.post(
@@ -1422,6 +1490,8 @@ final class WidgetPanel {
                         } catch (Exception ignored) {
                         }
                     });
+        } finally {
+            android.os.Trace.endSection();
         }
     }
 
@@ -1545,7 +1615,9 @@ final class WidgetPanel {
                                 tracking[0] = true;
                             } else if (m.getName().equals("onProgressChanged")
                                     && Boolean.TRUE.equals(args[2])) {
-                                pending[0] = min + ((Number) args[1]).intValue();
+                                int value = min + ((Number) args[1]).intValue();
+                                if (pending[0] == value) return null;
+                                pending[0] = value;
                                 caption.setText(name + "   " + pending[0] + suffix);
                                 if (tracking[0]) {
                                     if (scalePreview) {
@@ -1565,6 +1637,8 @@ final class WidgetPanel {
                                 }
                             } else if (m.getName().equals("onStopTrackingTouch")) {
                                 tracking[0] = false;
+                                // Live non-structural sliders already committed the last value.
+                                if (!scalePreview && !structural) return null;
                                 if (scalePreview) editor.cancelScalePreview();
                                 change(
                                         next -> edit.change(next, pending[0]),

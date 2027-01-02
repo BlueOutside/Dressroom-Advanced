@@ -42,9 +42,13 @@ final class ClockBlurRetries {
 
     static void install(DressroomModule module, Class<?> base)
             throws ReflectiveOperationException, java.io.IOException {
+        var timing = new RuntimeClockHooks.ProviderTimings();
         ClockBlurRetryBinding binding = new ClockBlurRetryBinding(base);
+        timing.mark("binding");
         ClockBlurRetries lifecycle = new ClockBlurRetries(binding);
+        timing.mark("force");
         GlyphOutlineBinding glyph = resolveGlyphs(module, base.getClassLoader());
+        timing.mark("outline");
         try (HookTransaction hooks = new HookTransaction()) {
             hooks.add(module.hook(binding.submit)
                     .setId("dressroom-advanced.native-blur-glyph-ready")
@@ -173,6 +177,15 @@ final class ClockBlurRetries {
                 hooks.add(module.hook(base.getDeclaredMethod(event))
                         .setId("dressroom-advanced.native-blur-cancel-" + event)
                         .intercept(chain -> {
+                            if ("onDetachedFromWindow".equals(event)) {
+                                try {
+                                    return chain.proceed();
+                                } finally {
+                                    View clock = (View) chain.getThisObject();
+                                    ClockBlurMotion.detached(clock);
+                                    lifecycle.cancelRequests(clock);
+                                }
+                            }
                             if (ClockBlurContinuity.retaining((View) chain.getThisObject())) return chain.proceed();
                             lifecycle.cancelClock((View) chain.getThisObject());
                             return chain.proceed();
@@ -186,6 +199,7 @@ final class ClockBlurRetries {
                         return chain.proceed();
                     })::unhook);
 
+            timing.mark("hooks");
             HookPreparation.deoptimize(binding.entry, module::deoptimize);
             HookPreparation.deoptimize(binding.submit, module::deoptimize);
             HookPreparation.deoptimize(binding.collect, module::deoptimize);
@@ -195,10 +209,14 @@ final class ClockBlurRetries {
             HookPreparation.deoptimize(base.getDeclaredMethod("setClockTextBlur"), module::deoptimize);
             hooks.commit();
         }
+        timing.mark("prepare");
         try { ClockBlurContinuity.install(module, binding); }
         catch (ReflectiveOperationException | java.io.IOException | RuntimeException | LinkageError error) {
+            HookHealth.Failure.CLOCK_BLUR.record();
             module.report("Optional continuous clock blur unavailable", error);
         }
+        timing.mark("continuity");
+        android.util.Log.i(DressroomModule.TAG, "Clock glyph setup phasesMs=" + timing.phases);
     }
 
     private static GlyphOutlineBinding resolveGlyphs(DressroomModule module, ClassLoader loader) {
@@ -278,6 +296,10 @@ final class ClockBlurRetries {
         ClockBlurContinuity.forget(clock);
         ClockBlurAlignment.forget(clock);
         ClockBlurSync.cancel(clock);
+        cancelRequests(clock);
+    }
+
+    private void cancelRequests(View clock) {
         try {
             requests.cancel(binding.manager.get(clock));
         } catch (IllegalAccessException ignored) {

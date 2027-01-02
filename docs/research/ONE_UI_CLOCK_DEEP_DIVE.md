@@ -224,7 +224,7 @@ target, the animation can snap even when the saved values are correct.
   pose into an outgoing clock can expose a compact silhouette or make the
   restored clock jump. The 8.5 fade and 9.0 artwork transition have their
   own media paths, as documented in [8.5 media](MEDIA_8.5.md) and
-  [media return](MEDIA_RETURN_INVESTIGATION.md).
+  [layer handoffs](CLOCK_LAYER_HANDOFFS.md).
 
 ## Blur is a separate rendering pipeline
 
@@ -380,5 +380,5 @@ swipe. No module code or APK changed in this pass.
 
 [One UI 9 AOD aliases](AOD_9_ALIASES.md) ·
 [One UI 9 Dressroom aliases](DRESSROOM_9_ALIASES.md) ·
-[Clock pipeline audit](CLOCK_PIPELINE_AUDIT.md) ·
-[APK feature audit](../compatibility/APK_FEATURE_AUDIT.md)
+[Clock ownership](CLOCK_OWNERSHIP_MAP.md) ·
+[APK compatibility checks](../compatibility/README.md)

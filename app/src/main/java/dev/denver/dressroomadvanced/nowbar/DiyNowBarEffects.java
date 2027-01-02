@@ -533,7 +533,7 @@ final class DiyNowBarEffects {
             }
         }
 
-        // 1. Scrapped Native Battery Card (NowBarViewStyle.BATTERY = 4)
+        // NowBarViewStyle.BATTERY = 4
         boolean wantBattery =
                 labs.nativeBatteryCard
                         && (labs.nativeBatteryAlwaysShow || isDevicePluggedIn(ctx));
@@ -553,7 +553,7 @@ final class DiyNowBarEffects {
             state.nativeBatteryItem = null;
         }
 
-        // 2. Hidden Native Lockscreen Contact Info Card (NowBarViewStyle.CONTACT_INFO = 5)
+        // NowBarViewStyle.CONTACT_INFO = 5
         if (labs.nativeContactCard) {
             Object contactItem = ensureNativeContactItem(state);
             if (contactItem != null) {

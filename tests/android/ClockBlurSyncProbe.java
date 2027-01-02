@@ -66,6 +66,11 @@ public final class ClockBlurSyncProbe {
         drawHook.setAccessible(true);
         drawHook.set(null, (Runnable) () -> {});
         installed.setBoolean(null, true);
+        check(ClockBlurSync.defer(view, v -> calls[0]++), "Missing initial clock work");
+        check(ClockBlurSync.deferAfter(view, v -> calls[0]++), "Missing initial trailing work");
+        ClockBlurMotion.detached(view);
+        ClockBlurSync.drawn(view);
+        check(calls[0] == 0 && !ClockBlurSync.pending(view), "Stale work after native detach");
         view.layoutPending = true;
         glyph.size = 24;
         glyph.invalidate();

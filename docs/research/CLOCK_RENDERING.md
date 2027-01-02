@@ -238,8 +238,7 @@ player opening/closing and fullscreen AOD confirmation is pending.
 
 Preview: `2.0.6-clock-animation` (20006035), following the readiness-based
 player handoff above. Findings and native contracts are recorded in the
-[animation-engine audit](CLOCK_ANIMATION_ENGINES.md). Existing Mistral aliases
-and hidden-feature research are preserved.
+[animation-engine audit](CLOCK_ANIMATION_ENGINES.md).
 
 Removed ClockBlurContinuity's forced ValueAnimator.end calls for native reveal
 and combined transitions. Native frame, cancel and end listeners now retain

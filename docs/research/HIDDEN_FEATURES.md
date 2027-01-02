@@ -5,9 +5,7 @@ checks the AI initializer against smali. Its decompiled Java inverts the commute
 and Brief-gradient version comparisons and one cover-screen condition. Use the
 verified rules there when implementing changes.
 
-Found while hunting for well-hidden functionality in
-`com.samsung.android.app.aodservice` 8.9.66.1 via the jadx MCP. All names below
-are the new jadx aliases (see `JADX_RENAME_LOG.md` batches 10-11).
+Names below use the [AOD aliases](AOD_9_ALIASES.md).
 
 ## 1. Debug flag wall: `aod.AodDebugFlags` (was `aod.bj1`)
 

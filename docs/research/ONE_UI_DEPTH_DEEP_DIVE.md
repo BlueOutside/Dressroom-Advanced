@@ -31,7 +31,7 @@ performed, so this is not visual certification for every provider or wallpaper.
 **Reference APK:** `com.samsung.android.app.aodservice` `8.9.66.1` (version code `896601000`)  
 **Scope:** Samsung One UI 9's native wallpaper subject/background region, erase-background, expand-offset, and AOD SelfMove pipelines compared against Dressroom Advanced's live subject depth pipeline, `SharedMemory` motion IPC, clock/widget/media occlusion hooks, and concrete improvement opportunities.  
 **Aliases:** Newly renamed `aod.*` symbols referenced here are catalogued in [AOD_9_ALIASES.md](AOD_9_ALIASES.md#wallpaper-region-stretch-geometry-and-depth-adjacent-pass-2026-11-12).  
-**Related depth docs:** [DEPTH_RESEARCH.md](DEPTH_RESEARCH.md), [DEPTH_UPGRADE_RESEARCH.md](DEPTH_UPGRADE_RESEARCH.md), [ONE_UI_CLOCK_DEEP_DIVE.md](ONE_UI_CLOCK_DEEP_DIVE.md), [ONE_UI_WIDGET_DEEP_DIVE.md](ONE_UI_WIDGET_DEEP_DIVE.md).
+See also [clock rendering](ONE_UI_CLOCK_DEEP_DIVE.md) and [widget rendering](ONE_UI_WIDGET_DEEP_DIVE.md).
 
 ---
 

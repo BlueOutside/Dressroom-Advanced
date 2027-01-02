@@ -175,7 +175,7 @@ final class RuntimeClockHooks {
     }
 
     /** Collected once per provider installation, never on a draw or animation callback. */
-    private static final class ProviderTimings {
+    static final class ProviderTimings {
         final StringBuilder phases = new StringBuilder(160);
         long last = System.nanoTime();
 

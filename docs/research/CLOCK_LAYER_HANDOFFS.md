@@ -106,8 +106,7 @@ the fullscreen-art layer restored an old native blur drawable before the
 stretched submission arrived. That fix keeps the native drawable attached
 and mutes the host while artwork is active. It is a useful precedent for
 diagnosing a silhouette by its drawable identity. It does not establish
-the cause of the more recent seconds-view artifact. See
-[media return investigation](MEDIA_RETURN_INVESTIGATION.md).
+the cause of the more recent seconds-view artifact.
 
 ## Media collapse
 

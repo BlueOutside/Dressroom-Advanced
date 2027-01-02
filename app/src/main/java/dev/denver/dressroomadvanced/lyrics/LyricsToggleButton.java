@@ -118,7 +118,7 @@ public final class LyricsToggleButton extends View {
         bubblePaint.setColor(Color.argb(bubbleA, ink, ink, ink));
         canvas.drawPath(bubblePath, bubblePaint);
 
-        // 3. Cutout quotation marks inside speech bubble
+        // Cut the quotation marks out of the bubble.
         float qRadius = dpToPx(1.3f);
         float qy = cy - dpToPx(1.2f);
 

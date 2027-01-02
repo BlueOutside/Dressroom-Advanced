@@ -108,9 +108,5 @@ was explicitly reloaded. Preview versions skip the automatic updater relaunch.
 The focused module log confirmed provider/coordinator hook installation. A
 screen-off/on smoke check entered doze and retained the SystemUI process; the
 live-wallpaper process was unchanged through install, reload and that cycle.
-No wallpaper/profile was applied. Smooth artwork/depth/blur rendering still
-needs the user's visual check.
-
-The user subsequently reported that everything seemed okay so far. The next
-[native position-update step](AOD_POSITION_UPDATES.md) uses these session roots
-and tokens to target depth/glass refreshes without adding another movement timer.
+[Native position updates](AOD_POSITION_UPDATES.md) use the session roots and tokens
+to refresh depth and glass without another movement timer.

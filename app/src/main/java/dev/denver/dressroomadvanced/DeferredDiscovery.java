@@ -1,12 +1,14 @@
 package dev.denver.dressroomadvanced;
 
-import java.util.IdentityHashMap;
-import java.util.Map;
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 final class DeferredDiscovery<T> {
-    private final Map<T, Boolean> seen = new IdentityHashMap<>();
+    // Only a handful of providers per process. Compare by identity without keeping
+    // replaced loaders alive after their queued installation finishes.
+    private final ArrayList<WeakReference<T>> seen = new ArrayList<>();
     private final Consumer<Runnable> post;
     private final Predicate<T> install;
 
@@ -16,9 +18,12 @@ final class DeferredDiscovery<T> {
     }
 
     void offer(T key) {
+        WeakReference<T> ticket;
         synchronized (this) {
-            if (seen.containsKey(key)) return;
-            seen.put(key, false);
+            seen.removeIf(ref -> ref.get() == null);
+            for (WeakReference<T> ref : seen) if (ref.get() == key) return;
+            ticket = new WeakReference<>(key);
+            seen.add(ticket);
         }
         try {
             post.accept(
@@ -28,14 +33,13 @@ final class DeferredDiscovery<T> {
                             done = install.test(key);
                         } finally {
                             synchronized (this) {
-                                if (done) seen.put(key, true);
-                                else seen.remove(key);
+                                if (!done) seen.remove(ticket);
                             }
                         }
                     });
-        } catch (RuntimeException e) {
+        } catch (RuntimeException | LinkageError e) {
             synchronized (this) {
-                seen.remove(key);
+                seen.remove(ticket);
             }
             throw e;
         }

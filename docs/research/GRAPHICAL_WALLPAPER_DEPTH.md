@@ -1,6 +1,6 @@
 # Samsung graphical wallpaper depth investigation
 
-Initial asset/renderer investigation: 2026-11-30. That pass was read-only. The implementation and validation follow-up below records the subsequent graphical-depth preview separately.
+Reference packs and renderer versions are listed below. Recheck mesh selection when a pack changes.
 
 ## Verified inputs
 
@@ -115,19 +115,6 @@ Dressroom uses IGraphicalCallback.onEditorInterfaceReady to receive the engine i
 
 The native onSave request belongs to Samsung's ordinary Apply flow. It must not be reused to discover/capture depth frames. Editor preview transport must also remain distinct from runtime wallpaper-engine transport.
 
-## Implementation direction
-
-The next isolated prototype should produce foreground coverage from the native rendered pose, before connecting it to editor or lockscreen settings:
-
-- Resolve native owners using log/body/type signatures and named libGDX contracts, not hardcoded obfuscated names.
-- Select actors using the active form-factor configuration: physical, oscillatory and explicit tilt targets, while excluding declared backgrounds, shadows and ground. Traverse children and classify shader surfaces/static colliders separately; candidates are not an automatic supported-mask result.
-- Preserve the current camera, viewport, parent/model/node matrices, opacity, depth testing and culling at the rendered-frame boundary. Copy static geometry once, not every frame. Preserve excluded occluders where needed for correct visibility.
-- Evaluate an offscreen alpha-only GPU pass for supported opaque geometry. Measure synchronization/readback cost before selecting a transfer format. Full-screen synchronous glReadPixels every frame would risk stalling the renderer.
-- Publish timestamped coverage through a bounded, latest-frame transport with no accumulating queue. Validate editor readiness, source identity, display changes, AOD fades and teardown independently.
-- Reject unsupported deformation, skinning, alpha-texture or shader contracts rather than claiming exact coverage.
-
-These were the research constraints before implementation. See the preview follow-up below for what has now been implemented and checked.
-
 ## Reusable asset inspection
 
 Run the read-only inspector on content ZIPs already obtained from the phone or the normal download flow:
@@ -136,13 +123,7 @@ Run the read-only inspector on content ZIPs already obtained from the phone or t
 python scripts/inspect-graphical-wallpaper.py path/to/pack.zip path/to/other-pack.zip
 ```
 
-It reads archives without installing or extracting them, tolerates libGDX's trailing JSON commas, and walks model children. Reports include camera/form-factor contracts, effect targets and states, model parts/materials, per-form-factor physics/oscillation/tilt candidates, background/ground/shadow exclusions, alpha-channel metadata and shader/skinning indicators. PNG header metadata alone does not establish actual transparency. It does not generate or apply a depth mask.
-
-Validation for the asset pass: all seven downloaded packs parsed successfully; node counts and effect families were checked against their XML/model files, and Pool's shaders were inspected separately.
-
-## Native graphical-depth preview (2026-12-01)
-
-`3.0.1-graphical-depth-preview1` adds a separate mesh path for these seven version-26.01.13 packs. Static-photo detection and the full-quality local-video bake remain separate. Graphical depth does not initialize Object Capture or an NPU detector.
+## Coverage capture
 
 - GraphicalDepthPublisher resolves the renderer from the `create scene = ` body anchor, then the model, ModelInstance, own ModelBatch getter and engine renderer by unique typed contracts. It scopes capture to that renderer's actual batch. No R8 class/member name is a runtime key.
 - GraphicalDepthScene reads the installed wallpaper.xml and selects the active form-factor semantics. Scene actors, child-node transforms, native camera matrices and material opacity come from the already-populated native renderables. Unclassified actors, skinning, foreground alpha textures, future content versions and non-GLES3 contexts are rejected rather than approximated.
@@ -153,56 +134,28 @@ Validation for the asset pass: all seven downloaded packs parsed successfully; n
 - Profiles persist `depthGraphicalSource` plus the ordinary initial mask. Reopening subscribes to the current native scene rather than using that saved mask as a permanent cut. Native AOD alpha-zero frames clear coverage. Clock and widget dynamic clipping reuse the existing video-frame/SemBlurInfo reclip path; they do not regenerate glyph blur every frame.
 - Turning depth off, replacing the source, losing the preview, disposing the renderer or rejecting a capture tears down/substitutes the appropriate channel. Settled AOD uses a slower consumer poll after the transition. No wallpaper/profile Apply operation is performed by the capture code.
 
-Validation:
+## Tile transport
 
-- 35 JVM suites passed, including frame-size bounds, heartbeat expiry/wraparound and concurrent torn-frame rejection in GraphicalDepthPacketTest.
-- An isolated test APK on the S26 Ultra loaded the phone's real SpriteWallpaper/libGDX and all seven downloaded mesh packs in its own EGL3 context. All seven passed nonempty coverage, opacity-zero clearing and GL-state restoration. Geometry also passed a camera-change check. Basketball/Tennis tests move the initially off-camera ball into a visible test pose; they do not simulate the native physics timeline.
-- At 1440x3120, four warmed coverage passes per pack averaged 2.7–4.8 ms, with a highest observed sample of 6.2 ms. This includes the coverage pass and readback only, for the isolated poses; it is not end-to-end latency, animation smoothness, battery or a comparison against unmodified Samsung rendering.
-- The temporary test APK never binds an actual wallpaper engine, writes profiles or applies wallpapers. End-to-end editor/Apply/lockscreen movement and lifecycle verification are recorded separately after loading the preview; GPU-probe success alone does not establish those behaviors.
+Gate 26.01.13 uses four meshes (Object_01 through Object_04) with 242, 8, 10 and 40 triangles. Camera and node tilt move them. The pack uses neither skinning nor a custom shader.
 
+- Canonicalize Samsung's `content.<family>.zip` preview-cache directory to the content package in both producer and broker. A specific `/graphical-depth` URI grant establishes provider-package visibility for SpriteWallpaper, whose manifest cannot query the module. Existing publisher/reader UID checks still apply to every call.
+- Accept the exact current graphical seed in `editorMask`; previously its photo-only LiveSubject requirement discarded a valid graphical result before clipping was attached.
+- Replace a long direct-buffer scan with an atomic reader pin, bulk copy and immediate unpin. Contour extraction uses private bytes after releasing shared memory. The GPU writer skips a pinned buffer rather than waiting.
+- Follow display Choreographer callbacks and capture each actual native ModelBatch pass, removing the module's 16 ms cap. Samsung's own renderer can still pace or pause its frames; this change does not invent poses between native renders.
+- Project each foreground part's local bounds with the actual world/camera matrices. Pad by two pixels, combine and clip the regions, then use a scissor rectangle for full-resolution coverage and readback. Near-plane intersections fall back to the full viewport. Offscreen/alpha-zero subjects publish empty regions. Tile origins are included in duplicate-frame detection, so an identical-shaped subject moving on screen is not frozen by the cache.
+- Packet protocol GDP3 adds tile origin/size to the full viewport dimensions. Consumers add that origin back into bitmap bounds and native Region paths.
+- A wallpaper process can outlive an editor update. Read GDP2 as a full-viewport tile and GDP3 as a cropped tile. Both require pin and size validation. Reject unknown formats.
 
-## Live transport and the eighth pack (2026-12-01)
-
-The screenshot's left pack is Gate; the right pack is Geometry, already in the original seven. Gate 26.01.13 was copied read-only from the phone's downloaded ZIP. Its four Object_01..04 meshes contain 242/8/10/40 triangles, with camera and node tilt, no skinning and no custom shader. Gate is now included in the audited source/name contracts. This does not claim support for future pack revisions.
-
-Follow-up fixes and observations:
-
-- Preview 2 canonicalized Samsung's `content.<family>.zip` preview-cache directory to the content package in both producer and broker. A specific `/graphical-depth` URI grant establishes provider-package visibility for SpriteWallpaper, whose manifest cannot query the module. Existing publisher/reader UID checks still apply to every call.
-- Preview 3 accepted the exact current graphical seed in `editorMask`; previously its photo-only LiveSubject requirement discarded a valid graphical result before clipping was attached.
-- Preview 4 replaced a long direct-buffer scan with an atomic reader pin, bulk copy and immediate unpin. Contour extraction uses private bytes after releasing shared memory. The GPU writer skips a pinned buffer rather than waiting. The user confirmed live movement improved, but requested smoother tracking.
-- Preview 5 follows display Choreographer callbacks and captures each actual native ModelBatch pass, removing the module's 16 ms cap. Samsung's own renderer can still pace or pause its frames; this change does not invent poses between native renders.
-- Preview 5 also conservatively projects each foreground part's local bounds with the actual world/camera matrices, pads two pixels, unions/clamps the regions and uses scissored full-resolution coverage/readback. Near-plane intersections fall back to the full viewport. Offscreen/alpha-zero subjects publish empty regions. Tile origins are included in duplicate-frame detection, so an identical-shaped subject moving on screen is not frozen by the cache.
-- Packet protocol GDP3 adds tile origin/size to the full viewport dimensions. Consumers add that origin back into bitmap bounds and native Region paths. The producer writes GDP3. The current reader also accepts GDP2 full-frame publishers so an older still-hooked process cannot strand detection during an update.
-- The user reported native readiness failing on preview 5. Preview 6/7 exposed the cause: the existing wallpaper process was still publishing GDP2 while the newly loaded editor expected GDP3. A controlled publisher reload restored GDP3; the editor then reported Native graphical subject ready and its depth switch was checked/enabled. Preview 8 accepts GDP2 as a full-viewport tile as well as GDP3 cropped tiles, retaining pin/size validation and rejecting other formats. Temporary query/header logging was removed; rate-limited read failures remain. Visual smoothness and actual Apply durability still require user checks.
-
-Validation after the region optimization:
-
-- 36 JVM suites pass, including projection/rotation/near-plane/offscreen bounds and cropped/empty packet metadata.
-- An isolated EGL3 test APK loaded all eight real packs. Region alpha matched a full-viewport pass pixel for pixel in each test pose. All eight passed alpha-zero clearing and GL-state restoration; Geometry also passed camera movement.
-- Four warmed region captures per pack at a 1440x3120 coordinate resolution averaged approximately 0.58–1.28 ms, with a highest observed sample of 1.52 ms. These isolated poses have different occupied areas, sometimes much smaller than the on-screen animation. These numbers measure coverage/readback only, not full depth latency or guaranteed phone refresh-rate performance.
-- The temporary probe APK was removed after testing. No Apply, wallpaper save or profile mutation was performed. The active saved wallpaper remained unchanged during the controlled process reloads.
 - Native offscreen handling retriggers the existing actor's configured entry/exit animation rather than creating a replacement model. JADX aliases `retriggerOffscreenActors` and `outsideFrustumByNode` record that behavior; production still samples native renderables using signatures.
 
-
-## Preview 9: fully covered blur hosts and contour work (2026-12-01)
-
-User feedback after the GDP3 publisher reload: movement was still not sufficiently smooth; Gate and Geometry produced a large blurred wallpaper area when depth was enabled. The current screenshot was captured read-only. Clock minute/hour glyph changes were also reported to drop/reveal blur; seconds did not show that behavior.
-
-The preview 9 corrections are deliberately separate:
+## Fully covered blur hosts and contour work
 
 - VideoDepthBlur retains the native uncut glyph path from the same render scope, before depth subtraction. A graphical source is considered dynamic even during its initial seed handoff. This prevents a fully cut initial seed or an unrestricted host-shaped fallback from becoming the cached glyph template.
 - A completely covered glyph hides its blur host with INVISIBLE while retaining the template. An empty path is not submitted as if it were a valid native blur clip. A later uncovered frame is allowed to refresh that self-hidden host and restores VISIBLE. Parent-hidden surfaces remain deferred.
 - The existing signature-bound native blur transition now recognizes the `onTimeChanged : ` call scope when that same clock already has a dynamic depth blur host. It keeps the existing surface instead of restarting the reveal on that tick. Initial rendering and other callers retain native timing. This is scoped to the existing Android 17 continuity installation; it does not claim a general fix for all static-clock blur modes.
 - GraphicalDepthRuns coalesces identical adjacent scanlines into rectangles before native Region unions. It preserves the exact >=128 alpha contour, including holes, tile origin and per-pixel coverage. A solid 300-row block now needs one Region union instead of 300. This reduces native contour work without reducing capture resolution; end-to-end refresh-rate performance still needs the user's motion check.
 
-Validation: 37 JVM suites passed. GraphicalDepthRunsTest reconstructs 100 deterministic random masks and checks exact coverage, holes/crops and a single solid-block rectangle. An isolated Activity passed real Canvas cropped/feathered alpha checks plus a covered/uncovered host lifecycle check using a fake blur-info endpoint and the actual production cache/refresh logic. That Activity cannot access Samsung's hidden SemBlurInfo copy constructor, so the real SemBlurInfo reflection test remains in the platform-exempt standalone entry point and was not claimed as newly passing here. The complete eight-pack EGL result remains the earlier pixel-exact pass; a subsequent rerun started in this combined harness, but its final completion log was not collected before the usage interruption. No mesh-shader/readback code changed after the complete eight-pack pass. The temporary test app was removed when work resumed.
-
-Preview 9 was installed after the limit reset, then Dressroom/SystemUI reloaded once. SystemUI logged Continuous native clock blur installed without a minute-hook binding error. Visual Gate/Geometry behavior, minute continuity and smoothness remain awaiting user confirmation. No wallpaper Apply operation was performed.
-
-
-## Preview 10: actual foreground pieces and moving clocks (2026-12-01)
-
-User confirmed the full-wall blur was gone, but Gate hid the clock, Geometry behaved similarly after a transient bottom bar disappeared, dragging the clock lost the cut, and movement still looked insufficiently smooth.
+## Actual foreground pieces and moving clocks
 
 Asset inspection established a classification error: Gate/Geometry tilt effects change colors on virtually every piece, including backdrop surfaces. Treating every node named by those effects as foreground labeled the whole scene. The module now uses explicit, version-audited visual roles: Gate's red frame is Object_02/Object_03; Geometry's raised blue pieces are Object_08/Object_09. These are asset IDs, not obfuscated Java bindings. They are module foreground policy based on the downloaded meshes/colors and preview, not Samsung-provided subject labels. Other pieces continue participating as native depth-writing occluders. Other packs retain the physics/oscillation/tilt classification.
 
@@ -213,15 +166,7 @@ Two independent drag fixes:
 
 Uniform-opacity graphical frames now carry a path plus their exact 8-bit draw alpha instead of allocating/uploading a new ALPHA_8 bitmap every frame. The >=128 outline remains the native blur-clip path; lower opacity still draws/fades using the nonzero visual outline. Mixed-alpha captures retain the bitmap fallback. Static-photo and baked-video detection formats were not changed; their existing bitmap frames use the same draw transform as before. No downsampling or motion interpolation was added. This removes a per-frame texture upload, but does not establish a guaranteed frame rate.
 
-Validation: signed build, 37 JVM suites, inventory/layout/diff checks. The isolated Activity passed real Canvas path-opacity/hole checks, the production covered/uncovered blur-host lifecycle with fake blur info, a moving-glyph restoration check, and viewport anchoring/scale while moving the clock. All eight real SpriteWallpaper/libGDX packs again passed cropped-versus-full GPU alpha, opacity-zero clearing and GL-state restoration, including the new Gate/Geometry roles. Final PASS was observed in the test log. The temporary test app was removed afterward. Visual appearance, actual editor motion cadence and Apply durability remain separate user checks.
-
-
-Deployment check: after installation/reload the wallpaper process logged `Native graphical depth hooks ready; foreground revision 2`, confirming the new classifier was actually loaded instead of relying on the APK version alone.
-
-
-## Preview 11: measured decoder bottleneck and display cadence (2026-12-01)
-
-User confirmed the cut/foreground behavior was now correct; remaining motion was slow. A separate report that clock/widget blur disappears after idling in the graphical editor is recorded as **open/deferred**, per the user's instruction to focus on cut speed first. This preview does not claim to fix that idle-blur issue.
+## Measured decoder bottleneck and display cadence
 
 Read-only SurfaceFlinger latency samples from the active Basketball editor showed a wallpaper presentation interval of approximately 8.33 ms and an editor-window interval of approximately 16.67 ms. These are layer presentation observations, not a count of fresh physics poses or proof of end-to-end depth latency. Editor gfxinfo also showed janky frames. The production decoder was then measured in the isolated test app against deterministic moving ellipse mattes, using its real read/contour code and a synthetic local packet that bypasses Binder queries:
 
@@ -237,30 +182,17 @@ Changes:
 - The old code copied a complete alpha plane, performed multiple bounds/min/max operations for every occupied pixel, and scanned alpha again for its contour. GraphicalDepthRuns now extracts bottom-up RGBA runs, bounds and uniform-alpha classification in one pass. Bounds update per span/row; uniformity uses AND/OR of nonzero alpha. Uniform frames need no alpha-plane copy or second pixel scan. Mixed-alpha captures retain the full-quality bitmap/128-threshold fallback.
 - Identical-frame detection compares the two private RGBA snapshots with the bulk array comparison before tracing, while also checking the ROI origin/size. Reader/writer pinning remains limited to the bulk snapshot copy.
 - GraphicalDepthCadence requests the platform HIGH frame-rate category on the active root while a drawable mask changes. A 300 ms lease restores the previous request on idle, source disable, detach or low-power state. Cleanup does not overwrite a newer native request. This uses the public Android API and does not change display modes, global settings or power/thermal policy. Actual post-install editor presentation cadence still needs verification.
-- EditorAdvancedFallback generalizes the previous 8.0 hidden-toolbar button using named editor_root / lock_preview / panel_scrim / menu_container resources. The module now installs it on modern editors too. Its button is hidden when a native toolbar is visible, a panel scrim is active, or IME is open. The generic Extras dialog uses the host's class loader when there is no legacy toolbar binding. Existing 8.0 entry delegates to the same implementation.
 
-Validation: signed build; 37 JVM suites; 100 additional deterministic RGBA masks tested for row inversion, exact nonzero coverage, bounds and uniform/mixed alpha classification; isolated Canvas/host/cadence lease checks (expiry, restoration and preservation of a later native request); the real eight-pack GPU suite still passed. Inventory/layout/diff checks passed before installation. The decoder timing harness is GraphicalDepthDecodeProbe and does not bind or apply a wallpaper. No Apply/profile save was performed.
-
-
-## Preview 12: ready-before-draw presentation (2026-12-01)
-
-User confirmed the Advanced button is back, but reported no visible smoothness gain from preview 11 and specifically compared the smoother local-video depth path. The post-install editor-window sample still showed approximately 16.67 ms presentation intervals; this does not establish that the platform HIGH request was active during those sampled poses, and the request is not claimed to have raised the editor to 120 Hz.
+## Ready-before-draw presentation
 
 The remaining architectural difference was in the reader: unlike prepared video masks, it began decoding from a display callback, then posted the completed result back to the main thread. If the GL packet was being written, it reused the previous mask and deferred its next attempt to another display callback. Repeated writer/display phase overlap can miss updates; this was established as a code path, not separately counted as the measured cause of every dropped cut.
 
-Preview 12 separates sampling from presentation:
+Sampling and presentation run independently.
 
 - One scheduled background reader samples the latest complete packet independently of display callbacks (2 ms delay after its previous work while awake; 250 ms on settled AOD). Unchanged/writing packets take the existing fast path. There is only one sampler task chain, not a queued job per source frame.
 - A single atomic slot stores the newest completed delivery. Slow presentation replaces that slot instead of accumulating old poses.
 - The main Choreographer callback applies the already-ready mask before drawing, then refreshes its immutable subscription snapshot. It never waits for a new decode. Native geometry remains the source; no NPU or subject-inference step was added.
 - Initial seed PNG encoding is cached once per scan, rather than repeated by the independent sampler. Main-thread callbacks still validate scan identity/source. Clearing the last subscription releases readers, mappings, cached seeds and the ready slot; the start/stop race rechecks a newly arrived subscription.
-
-Validation: signed build, 37 JVM suites and isolated Android graphics tests. GraphicalDepthDecodeProbe now drives a real shared-memory producer through sixty changing poses without running GraphicalDepthClient's main tick. The production scheduled reader advanced independently; the ready slot held the latest pose, and clearing work stopped polling and released the channel. The combined Canvas/host/cadence tests and all eight real GPU pack tests also passed. This checks handoff correctness and ownership, not a guaranteed on-device FPS or zero-latency result. Actual perceived motion still requires the user's check. The idle clock/widget blur disappearance remains open/deferred.
-
-
-**User validation:** on preview 12, after moving/throwing Basketball, the user confirmed "NOW ITS SMOOTH". The independent ready-before-draw handoff is the confirmed visible improvement; the earlier faster decoder/high-category request alone had not resolved the complaint. This is a subjective end-to-end check on the connected S26 Ultra, not certification of every pack/provider/device or an exact 120 FPS measurement. The editor reader logged no graphical frame/cadence exceptions during the final check. No further pacing change was made after that confirmation.
-
-The platform frame-rate request follows the public [Android adaptive refresh-rate API](https://developer.android.com/develop/ui/views/animations/adaptive-refresh-rate). It remains a best-effort lease, not a claim that every OEM honors it or that a ViewGroup request propagates to child views. The successful user check above validates the handoff change, not a specific display-rate override.
 
 ## Depth lifecycle and shared blur ownership (2026-12-02)
 
@@ -310,18 +242,32 @@ isClockBlurAvailable name has multiple matches and must not be used alone. 8.0 l
 native clock-glass entries. Scan outputs: ignored .build/depth-lifecycle-audit and
 .build/depth-lifecycle-editor-audit. These are bytecode-contract checks, not device certification.
 
-Validation: 37 JVM suites passed. The isolated Activity on the S26 Ultra passed real Canvas
-alpha/hole checks, fake-endpoint covered-host restoration, native clear outside render scope,
-shared-host takeover, preservation of native GONE, hidden-window eligibility and unchanged/empty
-frame replay. Shared-memory sampling still advanced independently of display ticks and released
-its channel on idle. All eight real graphical packs passed cropped/full alpha equivalence,
-opacity clearing and GL-state restoration. The fake blur endpoint does not test compositor
-pixels or the framework's hidden copy constructor. No wallpaper/profile was applied.
-Visual idle/minute continuity, player return, AOD wallpaper-off and save/reopen still require
-confirmation in the hooked apps after loading this preview.
+## SpriteWallpaper symbols
 
-Deployment: 3.0.1-depth-lifecycle-preview1 (30001028) installed on the connected S26 Ultra;
-Dressroom/SystemUI reloaded once. Focused startup output confirmed Continuous native clock blur
-installed and editor/runtime video-depth synchronization hooks. The wallpaper publisher was not
-restarted, no Apply was performed, and the isolated probe app was removed. Visual confirmation
-remains separate from these startup/test results.
+Connected SpriteWallpaper 2.8.78.0, SHA-256 e782e155bfa61896c85b9c8dbf3f3d32c0e6f8440d63a2ab7de80759ca989d91. Successful JADX aliases, based on source and caller/field xrefs:
+
+- p081N1.C0600l -> FilteredDeviceTiltSampler (DEX N1.l).
+  - m877b -> sampleFilteredTiltDegrees; m878c -> resetTiltFilters; m879d -> calibrateTiltBaseline.
+  - f2100k/f2101l/f2102m -> filteredAccelerationX/filteredAccelerationY/filteredAccelerationZ.
+  - f2096g -> tiltDeltaSamples; f2092c/f2093d -> baselinePitchDegrees/baselineRollDegrees.
+- com.samsung.android.wallpaper.live.graphical.C2537g -> GraphicalSceneRenderer (DEX graphical.g).
+  - f8098s -> sceneModel; f8088A -> tiltSampler; f8099t -> currentScene.
+- com.samsung.android.wallpaper.live.graphical.C2535e -> GraphicalSceneModel (DEX graphical.e).
+  - f8064f -> modelInstance; f8070l -> cameraActor; f8073o -> sceneActors.
+  - f8074p -> physicsController; f8075q -> specialShaders; f8063e -> sceneLock.
+  - m4143g -> getModelBatch; m4150n -> updateRealtimeShaderState; m4151o -> updateAttachedShadows.
+- com.samsung.android.wallpaper.live.graphical.C2539i -> GraphicalRendererRouter (DEX graphical.i).
+  - f8111n -> activeRenderer; f8110m -> renderersByWhich; m4157f -> setActiveRenderer.
+- p276q2.C3124t -> GraphicalModelConfigParser (DEX q2.t).
+  - f10744g -> backgroundNodeProperty; f10745h -> transparentMaterialsProperty.
+
+Sampler xrefs lead to the queued tilt update in p006B0.RunnableC0090f.run, case 7. Router method xrefs lead to engine surface/visibility/reapply/renderer-update events. The transparent-material property is consumed by p006B0.C0074H.m165k when constructing native model settings. Full multi-branch renderer selection has JADX reconstruction errors; do not treat its decompiled branches as verified control flow.
+
+## SpriteWallpaper offscreen actor follow-up (2026-12-01)
+
+Connected SpriteWallpaper 2.8.78.0, same reference SHA-256 as the graphical pass above. Source inspection of the render caller and offscreen/frustum body established successful additional aliases:
+
+- GraphicalSceneModel.m4139a -> retriggerOffscreenActors (DEX graphical.e.a).
+- GraphicalSceneModel.f8076r -> outsideFrustumByNode.
+
+The body caches outside/inside state per node and retriggers that node's configured scene animation on an inside-to-outside transition. It does not create a replacement model/material; coverage should keep following the existing native renderables. These aliases are research aids, not hook keys.

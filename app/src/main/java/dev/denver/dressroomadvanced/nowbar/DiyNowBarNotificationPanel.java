@@ -728,7 +728,6 @@ final class DiyNowBarNotificationPanel extends LinearLayout {
         }
         currentItemCount = visibleItems.size();
 
-        // Update slim header metrics
         if (allItems.isEmpty()) {
             metaTv.setVisibility(GONE);
         } else if (liveCount > 0) {
