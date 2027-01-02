@@ -3,6 +3,7 @@ package dev.denver.dressroomadvanced;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.graphics.Matrix;
 import android.graphics.drawable.Drawable;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,14 +13,18 @@ import java.lang.reflect.Method;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Fades the last Now Bar card out. Samsung animates a card that leaves others behind, but clears an
- * emptied stack in one frame.
+ * Animates the last Now Bar card out. Samsung animates a card that leaves others behind, but clears
+ * an emptied stack in one frame. This reverses how a lone card appears: as bare frosted glass that
+ * grows from 70% while its contents fade in.
  */
 final class NowBarLastCardFade extends AnimatorListenerAdapter
         implements ValueAnimator.AnimatorUpdateListener {
-    /** Samsung's own timing for hiding an expanded card. */
-    private static final long DURATION_MS = 250;
-    private static final PathInterpolator CURVE = new PathInterpolator(.17f, .17f, .4f, 1f);
+    private static final long DURATION_MS = 300;
+    /** Half the distance Samsung's card grows when it appears. */
+    private static final float SHRINK = .15f;
+    /** The contents are gone by this point, and only then does the glass fade. */
+    private static final float GLASS_ONLY = 2 / 3f;
+    private static final PathInterpolator CURVE = new PathInterpolator(.33f, 0, .67f, 1);
 
     /** Main thread only. */
     private static ValueAnimator running;
@@ -28,6 +33,7 @@ final class NowBarLastCardFade extends AnimatorListenerAdapter
     private final View[] cards;
     private final Drawable[] blurs;
     private final float[] alphas;
+    private final Matrix matrix = new Matrix();
     private final int minimumWidth, minimumHeight;
 
     private NowBarLastCardFade(NowBarStackBinding binding, ViewGroup stack)
@@ -104,7 +110,7 @@ final class NowBarLastCardFade extends AnimatorListenerAdapter
             Animator active = data == null ? null : (Animator) binding.animator.get(data);
             if (active == null || !active.isStarted()) continue;
             active.cancel();
-            apply(i, alphas[i]);
+            cards[i].setAlpha(alphas[i]);
         }
     }
 
@@ -112,9 +118,9 @@ final class NowBarLastCardFade extends AnimatorListenerAdapter
         // The containers wrap their content and would collapse around the card.
         stack.setMinimumWidth(stack.getWidth());
         stack.setMinimumHeight(stack.getHeight());
-        ValueAnimator animator = ValueAnimator.ofFloat(1f, 0f);
+        ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
         animator.setDuration(DURATION_MS);
-        animator.setInterpolator(CURVE);
+        animator.setInterpolator(null);
         animator.addUpdateListener(this);
         animator.addListener(this);
         running = animator;
@@ -123,15 +129,25 @@ final class NowBarLastCardFade extends AnimatorListenerAdapter
 
     @Override
     public void onAnimationUpdate(ValueAnimator animation) {
-        float remaining = (float) animation.getAnimatedValue();
-        for (int i = 0; i < cards.length; i++) apply(i, alphas[i] * remaining);
+        float time = (float) animation.getAnimatedValue();
+        float contents = Math.max(0, 1 - time / GLASS_ONLY);
+        float glass = Math.min(1, (1 - time) / (1 - GLASS_ONLY));
+        float scale = 1 - SHRINK * CURVE.getInterpolation(time);
+        for (int i = 0; i < cards.length; i++) {
+            View card = cards[i];
+            card.setAlpha(alphas[i] * contents);
+            // The compositor draws the glass separately and ignores the card's own alpha.
+            setGlass(i, glass);
+            // Separate from the scale property, which Samsung's springs may still be driving.
+            matrix.setScale(scale, scale, card.getPivotX() + card.getTranslationX(),
+                    card.getPivotY() + card.getTranslationY());
+            card.setAnimationMatrix(matrix);
+        }
         // Removed cards have no parent left to ask for a redraw.
         stack.invalidate();
     }
 
-    private void apply(int index, float alpha) {
-        cards[index].setAlpha(alpha);
-        // The compositor draws the blur separately and ignores the card's own alpha.
+    private void setGlass(int index, float alpha) {
         if (blurs[index] != null) blurs[index].setAlpha(Math.round(255 * alpha));
     }
 
@@ -140,7 +156,11 @@ final class NowBarLastCardFade extends AnimatorListenerAdapter
         running = null;
         release();
         // Backgrounds can share their state with the next card's.
-        for (int i = 0; i < cards.length; i++) apply(i, 1);
+        for (int i = 0; i < cards.length; i++) {
+            cards[i].setAlpha(1);
+            cards[i].setAnimationMatrix(null);
+            setGlass(i, 1);
+        }
         stack.setMinimumWidth(minimumWidth);
         stack.setMinimumHeight(minimumHeight);
     }

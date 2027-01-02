@@ -231,8 +231,10 @@ path that calls `removeAllViews()`, so the last card disappears in one frame.
 
 `NowBarLastCardFade` marks those cards with `startViewTransition` before the refresh.
 Android then keeps drawing them while the child count is already zero, so the
-shortcuts start growing back at the usual moment. The fade lowers the card and its
-blur background together, as Samsung's own hide animation does. Every container up to
+shortcuts start growing back at the usual moment. The exit reverses `SHOW_TOP_CARD`, where
+a lone card grows from 70% and its contents fade in over glass that is opaque from the
+first frame. Here the contents fade first, the glass stays and then fades, and the card
+shrinks to 85%, half the distance it grew. Every container up to
 `now_bar_rootview` wraps its content, so the stack holds its size until the fade ends.
 
 It does nothing when cards remain, when the screen is off, during a drag, reorder or
