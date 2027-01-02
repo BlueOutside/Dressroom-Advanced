@@ -222,3 +222,20 @@ the user's referenced AOD APK. Native source shows the same three-slot release
 logic, same-depth refresh and interrupted appearance-fade behavior. The shared
 engine is wired through OneUi85AodStack. This is an experimental binding, pending
 an actual 8.5 AOD device; the connected P613 still runs Clock Style.
+
+## Last card removal
+
+Checked in AOD 8.9.28.18 (public One UI 8.5 firmware). Refresh gives a removed front
+card a 150 ms fade while other cards remain, but an empty item list takes an early
+path that calls `removeAllViews()`, so the last card disappears in one frame.
+
+`NowBarLastCardFade` marks those cards with `startViewTransition` before the refresh.
+Android then keeps drawing them while the child count is already zero, so the
+shortcuts start growing back at the usual moment. The fade lowers the card and its
+blur background together, as Samsung's own hide animation does. Every container up to
+`now_bar_rootview` wraps its content, so the stack holds its size until the fade ends.
+
+It does nothing when cards remain, when the screen is off, during a drag, reorder or
+swipe dismissal, while expanded, or when Samsung runs its own hide animation. The 9.0
+AOD was not available for this check; the screen recording that prompted it shows the
+same single-frame removal. The fade is not yet confirmed on a device.

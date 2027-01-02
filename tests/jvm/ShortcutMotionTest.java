@@ -23,6 +23,9 @@ public final class ShortcutMotionTest {
         longPress();
         cardWhileHeld();
         refreshRates();
+        steady(150 / 118f, 16, 118, .2f);
+        steady(118 / 150f, -16, 150, 0);
+        steady(151 / 117f, 17, 117, 0);
         check(Arrays.asList(ExtrasPreferences.FLAGS).contains(ShortcutInteractions.LONG_PRESS_KEY),
                 "Long press is off until enabled");
         check(Arrays.asList(ExtrasPreferences.DEFAULT_TRUE_FLAGS)
@@ -99,6 +102,38 @@ public final class ShortcutMotionTest {
         motion.press();
         run(motion, 1, 120);
         near(motion.scale(), 1.15f, .0001f, "New press beside a card");
+    }
+
+    /** What the compositor shows: whole pixels, rounded outwards, and never moving backwards. */
+    private static void steady(float from, float fromX, int width, float pressed) {
+        ShortcutMotion motion = new ShortcutMotion();
+        if (pressed > 0) {
+            motion.press();
+            run(motion, 1, 120);
+            motion.card(true);
+        }
+        motion.resize(from, fromX, 0);
+        double centre = 200 + width / 2., lastSize = 0, lastX = 0;
+        boolean concentric = true, oneWay = true;
+        int moved = 0;
+        for (int i = 1; i <= 60; i++) {
+            motion.step(1 / 120f);
+            float scale = ShortcutMotion.wholePixels(motion.scale(), width);
+            int x = Math.round(motion.x());
+            double left = Math.floor(centre + x - scale * width / 2);
+            double right = Math.ceil(centre + x + scale * width / 2);
+            concentric &= (left + right) / 2 == centre + x;
+            if (i > 1) {
+                oneWay &= (right - left - lastSize) * (from - 1) <= 0
+                        && (x - lastX) * fromX <= 0;
+                if (right - left != lastSize || x != lastX) moved = i;
+            }
+            lastSize = right - left;
+            lastX = x;
+        }
+        check(concentric, "Circle and glyph share one centre");
+        check(oneWay, "No twitch or overshoot while resizing");
+        check(moved / 120f < .32f, "No slow crawl at the end: " + moved);
     }
 
     private static void refreshRates() {

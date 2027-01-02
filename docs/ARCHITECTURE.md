@@ -63,6 +63,8 @@ shortcuts. `ShortcutInteractions` resolves SystemUI's members and installs the h
 `ShortcutIconController` runs one frame callback per icon and only changes its animation
 matrix, so Samsung's alpha and scale animations keep working. The final Now Bar layout is
 applied once and animated from the old position instead of being laid out every frame.
+The compositor places blur circles on whole pixels, so the matrix is rounded the same way to
+keep each circle centred on its glyph.
 
 Start at `DressroomModule.onPackageReady` for process dispatch and editor installation.
 `clock/RuntimeClockHooks` owns provider-side hook setup. Follow the feature helper from

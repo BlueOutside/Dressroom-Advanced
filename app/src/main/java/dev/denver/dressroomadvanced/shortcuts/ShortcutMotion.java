@@ -12,13 +12,17 @@ final class ShortcutMotion {
     static final float CANCEL_DISTANCE_DP = 24f;
 
     private static final float PRESS_STIFFNESS = 300f, PRESS_DAMPING = .86f;
-    private static final float RELEASE_STIFFNESS = 380f, RELEASE_DAMPING = .7f;
+    private static final float RELEASE_STIFFNESS = 380f, RELEASE_DAMPING = .9f;
     // When a card appears the size leads, so the icon visibly closes on its own centre and
     // then drifts outwards. On the way back the position leads.
-    private static final float LEAD_STIFFNESS = 380f, LEAD_DAMPING = .8f;
-    private static final float FOLLOW_STIFFNESS = 140f, FOLLOW_DAMPING = .85f;
+    // The two are close enough to read as one movement, and damped so neither swings past its
+    // target: even half a pixel of overshoot makes the circle visibly twitch.
+    private static final float LEAD_STIFFNESS = 576f, LEAD_DAMPING = .9f;
+    private static final float FOLLOW_STIFFNESS = 289f, FOLLOW_DAMPING = .9f;
     /** A late frame slows the motion slightly instead of skipping part of it. */
-    private static final float MAX_STEP_SECONDS = .05f;
+    private static final float MAX_STEP_SECONDS = .034f;
+    /** Keeps rounding errors from pushing the circle's edge into the next pixel. */
+    private static final float EDGE_INSET = .02f;
 
     /** Damped spring solved exactly per step, so the result does not depend on refresh rate. */
     static final class Spring {
@@ -141,8 +145,22 @@ final class ShortcutMotion {
         return size.value;
     }
 
+    /** Size change from the press alone, without the card. */
+    float pressScale() {
+        return 1 + growth.value * press.value;
+    }
+
     float scale() {
-        return size.value * (1 + growth.value * press.value);
+        return size.value * pressScale();
+    }
+
+    /**
+     * The compositor only places a blur region on whole pixels, rounding outwards. Growing a whole
+     * pixel on every side keeps the circle centred on the glyph, which has no such limit.
+     */
+    static float wholePixels(float scale, int width) {
+        if (width <= 0) return scale;
+        return (width + 2 * Math.round((scale - 1) * width / 2f) - EDGE_INSET) / width;
     }
 
     float x() {

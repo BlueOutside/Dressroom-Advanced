@@ -39,7 +39,9 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
     private final Matrix matrix = new Matrix();
     private final Paint glow = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Runnable watchdog = this::checkHeld;
+    private final Runnable launch = this::activate;
     private boolean scheduled, transformed;
+    private float drawnScale = 1;
     private long lastFrame;
 
     private boolean resizePending, resizeApplied;
@@ -47,7 +49,7 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
     private float oldSize, oldCentreX, oldCentreY;
 
     /** owned: this gesture started here, so Samsung's swipe code must not see the rest of it. */
-    private boolean owned, held, activated;
+    private boolean owned, held, launching, activated;
     private float downX, downY;
 
     ShortcutIconController(
@@ -191,6 +193,7 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
     }
 
     private void activate() {
+        if (!held || activated) return;
         activated = true;
         try {
             if (!binding.interactive(view)) {
@@ -200,8 +203,8 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
             Consumer<Boolean> vibration = binding.vibration(view);
             if (vibration != null) vibration.accept(true);
             else view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            Animator.AnimatorListener launch = binding.launch(view);
-            launch.onAnimationEnd(null);
+            Animator.AnimatorListener action = binding.launch(view);
+            action.onAnimationEnd(null);
             // Launching a toggle drops the touch target, which would lose the finger lifting.
             if (held) binding.keepTarget(view);
         } catch (ReflectiveOperationException | RuntimeException error) {
@@ -225,8 +228,9 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
 
     private void finish() {
         if (!held) return;
-        held = false;
+        held = launching = false;
         view.removeCallbacks(watchdog);
+        view.removeCallbacks(launch);
         motion.release();
         schedule();
         try {
@@ -258,8 +262,12 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         if (resizeApplied) resizePending = resizeApplied = false;
         motion.step((frameTimeNanos - lastFrame) / 1_000_000_000f);
         apply();
-        if (held && !activated && motion.heldLongEnough()) activate();
-        if (!scheduled && (!motion.settled() || held && !activated)) {
+        if (held && !launching && motion.heldLongEnough()) {
+            // The action blocks the main thread for several frames. Let this one be drawn first.
+            launching = true;
+            view.post(launch);
+        }
+        if (!scheduled && (!motion.settled() || held && !launching)) {
             scheduled = true;
             Choreographer.getInstance().postFrameCallback(this);
         }
@@ -270,12 +278,19 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         if (motion.identity()) {
             if (!transformed) return;
             transformed = false;
+            drawnScale = 1;
             view.setAnimationMatrix(null);
         } else {
             transformed = true;
-            float scale = motion.scale();
-            matrix.setScale(scale, scale, view.getWidth() / 2f, view.getHeight() / 2f);
-            matrix.postTranslate(motion.x(), motion.y());
+            drawnScale = motion.scale();
+            float x = motion.x(), y = motion.y();
+            if (binding.isBlur(view.getBackground())) {
+                drawnScale = ShortcutMotion.wholePixels(drawnScale, view.getWidth());
+                x = Math.round(x);
+                y = Math.round(y);
+            }
+            matrix.setScale(drawnScale, drawnScale, view.getWidth() / 2f, view.getHeight() / 2f);
+            matrix.postTranslate(x, y);
             view.setAnimationMatrix(matrix);
         }
         blurCorners();
@@ -286,9 +301,8 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
     void blurCorners() {
         Drawable background = view.getBackground();
         if (!binding.isBlur(background)) return;
-        float scale = transformed ? Math.max(1, motion.scale()) : 1;
         try {
-            binding.corners(background, scale * view.getWidth() / 2f);
+            binding.corners(background, Math.max(1, drawnScale) * view.getWidth() / 2f);
         } catch (ReflectiveOperationException | RuntimeException error) {
             module.report("Shortcut blur corners unavailable", error);
         }
@@ -307,6 +321,7 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
 
     /** Monochrome glyphs have one fixed size in both states; only their circle resizes. */
     float glyphScale() {
-        return view.getScaleType() == ImageView.ScaleType.CENTER ? 1 / motion.sizeScale() : 1;
+        return view.getScaleType() == ImageView.ScaleType.CENTER
+                ? motion.pressScale() / drawnScale : 1;
     }
 }
