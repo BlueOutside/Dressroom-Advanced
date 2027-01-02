@@ -153,7 +153,7 @@ final class DiyNowBarStackOrder {
         String pri = safe(primaryInfo);
         String sec = safe(secondaryInfo);
 
-        // 1. DIY Now Bar cards
+        // DIY Now Bar cards
         if (DiyNowBarCard.isDiyKey(key)) {
             String cardId = key.substring(DiyNowBarCard.KEY_PREFIX.length());
             String label = pri.isEmpty() ? "DIY Card" : pri;
@@ -167,7 +167,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 2. Media Player
+        // Media Player
         if (viewStyle == STYLE_MEDIA
                 || "servicebox_music".equals(notiPkg)
                 || "MEDIA_NOWBAR".equals(noti)) {
@@ -184,7 +184,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 3. Ongoing Call
+        // Ongoing Call
         if (isCall) {
             return new LiveEntry(
                     SLOT_CALL,
@@ -196,7 +196,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 4. Do Not Disturb
+        // Do Not Disturb
         if ("noti_DoNotDisturb".equals(notiTag) || "do_not_disturb".equals(notiPkg)) {
             return new LiveEntry(
                     SLOT_DND,
@@ -208,7 +208,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 5. Flashlight
+        // Flashlight
         if ("Flashlight".equals(notiTag) || "flash_light".equals(notiPkg)) {
             return new LiveEntry(
                     SLOT_FLASHLIGHT,
@@ -220,7 +220,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 6. Modes & Routines
+        // Modes & Routines
         if (viewStyle == STYLE_MODE
                 || "com.samsung.android.app.routines".equals(pkg)
                 || "com.samsung.android.app.routines".equals(notiPkg)) {
@@ -234,7 +234,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 7. Now Brief / AI Brief
+        // Now Brief / AI Brief
         if (viewStyle == STYLE_AI_BRIEF
                 || viewStyle == STYLE_NOWBRIEF_LOCK
                 || viewStyle == STYLE_BRIEFING
@@ -251,7 +251,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 8. Charging / Native Battery / Contact Info
+        // Charging / Native Battery / Contact Info
         if (viewStyle == STYLE_BATTERY || DiyNowBarLabs.KEY_NATIVE_BATTERY.equals(key)) {
             return new LiveEntry(
                     SLOT_NATIVE_BATTERY,
@@ -283,7 +283,7 @@ final class DiyNowBarStackOrder {
                     true);
         }
 
-        // 9. Samsung App Search live cards (Sports / Finance / Commute)
+        // Samsung App Search live cards (Sports / Finance / Commute)
         if ("google_sports_primary_info".equals(pri) || "naver_sports".equals(pri)) {
             return new LiveEntry(
                     SLOT_SPORTS, "Live Sports", sec, KIND_SPORTS, firstNonEmpty(pkg, notiPkg), 0xFF06B6D4, true);
@@ -297,7 +297,7 @@ final class DiyNowBarStackOrder {
                     SLOT_COMMUTE, "Commute", sec, KIND_SPORTS, firstNonEmpty(pkg, notiPkg), 0xFFF97316, true);
         }
 
-        // 10. Known first-party ongoing apps & any third-party Live Notification app
+        // Known first-party ongoing apps & any third-party Live Notification app
         String resolvedPkg = firstNonEmpty(pkg, notiPkg);
         if ("com.sec.android.app.clockpackage".equals(resolvedPkg)) {
             return new LiveEntry(

@@ -70,7 +70,6 @@ public final class LyricsRepository {
         String cleanArtist = sanitized.artist();
         String cleanTitle = sanitized.title();
 
-        // 1. Check local disk cache (under raw and cleaned names)
         LyricsEntry cached = cache.get(artist, title);
         if (cached == null && (!cleanArtist.equals(artist) || !cleanTitle.equals(title))) {
             cached = cache.get(cleanArtist, cleanTitle);
@@ -85,7 +84,7 @@ public final class LyricsRepository {
             }
         }
 
-        // 2. Fetch from network (deduplicated by cleaned track key)
+        // Deduplicate requests by the cleaned track key.
         String fetchKey = LyricsCache.cacheKey(cleanArtist, cleanTitle)
                 + "|" + album + "|" + durationMs;
         try {
@@ -128,7 +127,6 @@ public final class LyricsRepository {
             long durationMs) {
         long durationSec = durationMs > 0 ? Math.round(durationMs / 1000.0) : 0L;
 
-        // Step 1A: LRCLIB Exact Match with cleaned title and artist
         LyricsEntry entry = fetchLrclibExact(cleanArtist, cleanTitle, album, durationSec);
         if (entry == null && album != null && !album.trim().isEmpty()) {
             entry = fetchLrclibExact(cleanArtist, cleanTitle, null, durationSec);
@@ -138,14 +136,13 @@ public final class LyricsRepository {
             return entry;
         }
 
-        // Step 1B: LRCLIB Search Fallback with cleaned title and artist
         entry = fetchLrclibSearch(cleanArtist, cleanTitle, durationSec);
         if (entry != null && entry.hasLyrics()) {
             storeBoth(entry, rawArtist, rawTitle, cleanArtist, cleanTitle);
             return entry;
         }
 
-        // Step 1C: If cleanTitle contained featured artists, try stripping them
+        // Some providers put featured artists in the title.
         String noFeat = LyricsSanitizer.stripFeatures(cleanTitle);
         if (!noFeat.equalsIgnoreCase(cleanTitle)) {
             entry = fetchLrclibExact(cleanArtist, noFeat, null, durationSec);
@@ -158,7 +155,6 @@ public final class LyricsRepository {
             }
         }
 
-        // Step 1D: If raw differed from clean, try raw as fallback
         if (!rawArtist.equalsIgnoreCase(cleanArtist) || !rawTitle.equalsIgnoreCase(cleanTitle)) {
             entry = fetchLrclibExact(rawArtist, rawTitle, album, durationSec);
             if (entry == null) {
@@ -170,7 +166,6 @@ public final class LyricsRepository {
             }
         }
 
-        // Step 2: Secondary Fallback - lyrics.ovh
         entry = fetchLyricsOvh(cleanArtist, cleanTitle, album, durationMs);
         if (entry == null && (!rawArtist.equalsIgnoreCase(cleanArtist) || !rawTitle.equalsIgnoreCase(cleanTitle))) {
             entry = fetchLyricsOvh(rawArtist, rawTitle, album, durationMs);
@@ -180,7 +175,6 @@ public final class LyricsRepository {
             return entry;
         }
 
-        // Step 3: Negative Caching
         LyricsEntry notFound = LyricsEntry.notFound(cleanArtist, cleanTitle, album, durationMs);
         storeBoth(notFound, rawArtist, rawTitle, cleanArtist, cleanTitle);
         return notFound;

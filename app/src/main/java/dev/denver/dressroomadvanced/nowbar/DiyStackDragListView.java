@@ -404,7 +404,6 @@ final class DiyStackDragListView extends LinearLayout {
         addView(dragView, targetIndex);
         dragIndex = targetIndex;
 
-        // Re-apply vertical spacing margins cleanly across all children
         for (int i = 0; i < getChildCount(); i++) {
             View child = getChildAt(i);
             if (child.getLayoutParams() instanceof LinearLayout.LayoutParams lp) {

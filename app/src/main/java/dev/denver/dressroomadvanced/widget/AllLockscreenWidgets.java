@@ -112,7 +112,7 @@ final class AllLockscreenWidgets {
 
     private AllLockscreenWidgets() {}
 
-    // --- Pure JVM-testable contracts ---
+    // Pure JVM-testable contracts
 
     static int parseHexBitmask(String raw) {
         if (raw == null) return 0;
@@ -348,7 +348,7 @@ final class AllLockscreenWidgets {
         return Math.max(min, Math.min(max, value));
     }
 
-    // --- Runtime / Editor hook installation ---
+    // Runtime / Editor hook installation
 
     static synchronized void install(DressroomModule module, ClassLoader loader) {
         if (loader == null) return;
@@ -1017,7 +1017,7 @@ final class AllLockscreenWidgets {
         return new float[] {minWdp * density, minHdp * density};
     }
 
-    // --- Widget list injection & preview rendering ---
+    // Widget list injection & preview rendering
 
     private static List<Object> appendUnlockedWidgets(
             Context aodCtx,
@@ -1451,7 +1451,7 @@ final class AllLockscreenWidgets {
         return info.provider != null ? info.provider.getShortClassName() : "";
     }
 
-    // --- Provider bundle & options helpers ---
+    // Provider bundle & options helpers
 
     private static boolean isUnlockedProxy(Object tile, Method getTileId) {
         if (proxyTiles.contains(tile)) return true;

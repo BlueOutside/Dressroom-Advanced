@@ -6,7 +6,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
-/** Verified Apple Music emphasis gates, cubic timing, spring and spacing formulas. */
+/** Timing, lift and spacing for sustained syllables. */
 public final class LyricEmphasisMotion {
     public record Unit(int startChar, int endChar, long onsetMs, long durationMs,
             int index, int count, int token, boolean emphasis, boolean lift) {}

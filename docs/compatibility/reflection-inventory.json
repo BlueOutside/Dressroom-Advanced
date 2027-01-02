@@ -2704,25 +2704,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 944,
+      "line": 943,
       "kind": "resource",
       "target": "status_bar_clock_size"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 968,
+      "line": 967,
       "kind": "resource",
       "target": "status_bar_padding_top"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 1041,
+      "line": 1040,
       "kind": "resource",
       "target": "status_bar_left_clock_end_padding"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/lyrics/LyricsController.java",
-      "line": 1042,
+      "line": 1041,
       "kind": "resource",
       "target": "keyguard_carrier_text_nio_default_margin"
     },
@@ -3538,13 +3538,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 2511,
+      "line": 2510,
       "kind": "public-method",
       "target": "semGetVibrationIndex"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/nowbar/DiyNowBarNotificationPanel.java",
-      "line": 2517,
+      "line": 2516,
       "kind": "declared-method",
       "target": "hidden_semGetVibrationIndex"
     },

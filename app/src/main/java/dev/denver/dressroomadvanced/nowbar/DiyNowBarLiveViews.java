@@ -162,7 +162,7 @@ final class DiyNowBarLiveViews {
         badgeCard.accentColor = accent;
         badgeCard.notiIconMode = extra.getInt(DiyNowBarCard.EXTRA_NOTI_ICON_MODE, DiyNowBarCard.NOTI_ICON_CURRENT);
 
-        // Hide the fallback RemoteViews children cleanly while our live View owns the container
+        // Keep the fallback RemoteViews hidden while the live view owns the container.
         for (int i = 0; i < expandRoot.getChildCount(); i++) {
             View child = expandRoot.getChildAt(i);
             if (child != existing && child.getVisibility() != View.GONE) {
@@ -2222,10 +2222,7 @@ final class DiyNowBarLiveViews {
         }
     }
 
-    /**
-     * Smooth Samsung One UI thick rounded pill slider that blocks NowBarCardStackView horizontal
-     * swipe interception so dragging feels crisp directly on the Lock Screen.
-     */
+    /** Keep horizontal slider drags from switching cards in NowBarCardStackView. */
     static final class LivePillSlider extends View {
         interface OnFractionChanged {
             void onChanged(float fraction);

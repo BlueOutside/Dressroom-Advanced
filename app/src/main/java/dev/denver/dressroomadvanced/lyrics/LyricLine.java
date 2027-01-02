@@ -112,11 +112,7 @@ public final class LyricLine implements Comparable<LyricLine> {
         return clamp01((float) (positionMs - timestampMs) / (float) durationMs());
     }
 
-    /**
-     * Computes Apple Music style luminous emphasis glow intensity in {@code [0, 1]} at {@code positionMs}.
-     * Sustained word-timed syllables ({@code >= 650ms}) swell smoothly up to peak glow proportional
-     * to note duration, while normal active vocals maintain a subtle crisp presence.
-     */
+    /** Returns glow intensity from 0 to 1. Peak intensity scales with syllable duration up to 2 seconds. */
     public float emphasisGlowAt(long positionMs) {
         if (interlude || text.isEmpty() || positionMs < timestampMs || positionMs > endTimestampMs) {
             return 0f;
@@ -129,7 +125,6 @@ public final class LyricLine implements Comparable<LyricLine> {
                     if (dur < 650L) {
                         return 0.28f;
                     }
-                    // Duration factor in [1.0, 2.0] matching Apple Music's sustained-word emphasis window
                     float durNorm = clamp01((Math.min(2000f, (float) dur) - 650f) / 1350f);
                     float peak = 0.45f + 0.55f * durNorm;
                     float t = clamp01((float) (positionMs - w.startMs()) / (float) dur);

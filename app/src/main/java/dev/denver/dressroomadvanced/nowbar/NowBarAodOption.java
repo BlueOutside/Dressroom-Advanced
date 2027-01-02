@@ -19,7 +19,7 @@ import java.util.WeakHashMap;
 
 /**
  * Exposes Samsung's hidden {@code Settings.System "now_bar_aod_enabled"} control in Extras and
- * synchronizes it cleanly inside SystemUI/AOD without overwriting untouched user settings.
+ * synchronizes it with SystemUI and AOD without overwriting untouched user settings.
  */
 final class NowBarAodOption {
     static final String OVERRIDE_KEY = "nowBarAodOverride";

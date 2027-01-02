@@ -66,9 +66,6 @@ final class DiyNowBarLabs {
     }
 
     DiyNowBarLabs sanitize() {
-        if (!nativeBatteryCard) {
-            // Preserve user's sub-toggle preference cleanly; no clamping needed
-        }
         if (!isValidGlobalShader(globalCardShader)) {
             globalCardShader = DiyNowBarCard.EFFECT_NONE;
         }

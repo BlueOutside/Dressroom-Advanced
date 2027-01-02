@@ -30,13 +30,13 @@ public final class LrcParser {
     /** Minimum visible duration of a synthesized {@code ...} interlude indicator. */
     public static final long MIN_INTERLUDE_VISIBLE_MS = 1600L;
 
-    /** Default scroll/focus anticipation lead matching Apple Music's line offset (-500ms). */
+    /** Scroll lead in milliseconds. Vocal timing is independent. */
     public static final long DEFAULT_LINE_ADVANCE_LEAD_MS = 500L;
     /** Anticipation lead while exiting an instrumental {@code ...} break (-1300ms). */
     public static final long INTERLUDE_EXIT_LEAD_MS = 1300L;
     /** Karaoke word-sweep audio/display pipeline lead (-100ms). */
     public static final long WORD_SWEEP_LEAD_MS = 100L;
-    /** Base stagger quantum (ms) for Apple Music's decelerating triangular cascade wave. */
+    /** Initial delay between adjacent rows, in milliseconds. */
     public static final int CASCADE_BASE_DELAY_MS = 25;
 
     private static final long INTERLUDE_LEAD_IN_MS = 280L;
@@ -243,13 +243,7 @@ public final class LrcParser {
         return active;
     }
 
-    /**
-     * Computes Apple Music's dynamic line-advance lookahead lead (in milliseconds) for smooth
-     * scroll anticipation between consecutive lyric lines.
-     *
-     * <p>Maps the inter-line quiet gap {@code [200ms, 750ms]} linearly onto {@code [480ms, 750ms]}
-     * so rapid lyrics stay snappy while spaced phrases glide into position naturally.
-     */
+    /** Returns the scroll lead in milliseconds based on the gap between lines. */
     public static long computeLineAdvanceLeadMs(
             List<LyricLine> lines, int currentIndex, boolean exitingInterlude) {
         if (exitingInterlude) {
@@ -273,11 +267,7 @@ public final class LrcParser {
         return Math.round(480f + (750f - 480f) * fraction);
     }
 
-    /**
-     * Computes Apple Music's decelerating triangular cascade start delay (ms) for row {@code rowIndex}
-     * relative to {@code anchorIndex}. Rows at or above the active anchor move immediately (0ms);
-     * rows below follow in a smooth diminishing wave ({@code d = 1..4 -> 25, 44, 56, 63ms}).
-     */
+    /** Rows through the anchor move immediately. The delay stops growing after four rows. */
     public static long computeCascadeDelayMs(int rowIndex, int anchorIndex) {
         if (anchorIndex < 0 || rowIndex <= anchorIndex) {
             return 0L;
@@ -287,10 +277,7 @@ public final class LrcParser {
         return Math.round((CASCADE_BASE_DELAY_MS * 0.25) * wave);
     }
 
-    /**
-     * Computes the maximum horizontal text layout width (px) guaranteed to remain strictly inside
-     * its horizontal container spacing even at {@code maxActiveScale}.
-     */
+    /** Reserves space for margins and padding at the largest active scale. */
     public static int computeSafeLineMaxWidthPx(
             int containerWidthPx,
             int outerMarginStartPx,

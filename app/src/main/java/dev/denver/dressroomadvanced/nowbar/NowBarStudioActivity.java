@@ -360,9 +360,7 @@ public final class NowBarStudioActivity extends Activity {
         return false;
     }
 
-    // -------------------------------------------------------------------------
     // Manager Screen (One UI Settings style)
-    // -------------------------------------------------------------------------
 
     private void showManager() {
         editingCard = null;
@@ -1012,9 +1010,7 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Editor Screen (Native Now Bar Pill at top + One UI Settings below)
-    // -------------------------------------------------------------------------
 
     private void openEditor(DiyNowBarCard card, boolean isNew) {
         this.editingCard = card.sanitize();
@@ -1138,9 +1134,7 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Tab 0: Content
-    // -------------------------------------------------------------------------
 
     private void buildContentTab(LinearLayout host) {
         // Card Type strip
@@ -2370,9 +2364,7 @@ public final class NowBarStudioActivity extends Activity {
                 .show();
     }
 
-    // -------------------------------------------------------------------------
     // Tab 1: Icon & Accent
-    // -------------------------------------------------------------------------
 
     private void buildIconTab(LinearLayout host) {
         LinearLayout sourceGroup = ui.cardGroup();
@@ -2646,9 +2638,7 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Tab 2: Effects & Shaders
-    // -------------------------------------------------------------------------
 
     private void buildEffectsTab(LinearLayout host) {
         LinearLayout fxGroup = ui.cardGroup();
@@ -2755,9 +2745,7 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Tab 3: Actions & Behavior
-    // -------------------------------------------------------------------------
 
     private void buildActionsTab(LinearLayout host) {
         boolean rootReady = isRootReady();
@@ -2952,9 +2940,7 @@ public final class NowBarStudioActivity extends Activity {
         }
     }
 
-    // -------------------------------------------------------------------------
     // Shared Pickers & Helpers
-    // -------------------------------------------------------------------------
 
     private void buildColorPalettePicker(
             LinearLayout parent, int currentColor, Consumer<Integer> onPick) {

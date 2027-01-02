@@ -55,7 +55,6 @@ import java.util.List;
  */
 public final class LyricsView extends FrameLayout {
 
-    // Apple Music exact easing curves
     private static final PathInterpolator CASCADE_INTERPOLATOR =
             new PathInterpolator(0.4f, 0.1f, 0.0f, 1.0f);
     private static final PathInterpolator ALPHA_INTERPOLATOR =
@@ -67,11 +66,9 @@ public final class LyricsView extends FrameLayout {
     private static final PathInterpolator DOT_EXIT_SHRINK_INTERPOLATOR =
             new PathInterpolator(0.25f, 0.0f, 1.0f, 0.2f);
 
-    // Scale constants: active line is 1.00f (never overflows horizontal bounds!)
     public static final float LINE_SCALE_NORMAL = 0.98f;
     public static final float LINE_SCALE_HIGHLIGHT = 1.00f;
 
-    // Exact Apple Music timing parameters (ms)
     private static final float CASCADE_DURATION_MS = 750f;
     private static final float SEEK_SETTLE_DURATION_MS = 380f;
     private static final float SCALE_IN_DELAY_MS = 150f;
@@ -83,15 +80,12 @@ public final class LyricsView extends FrameLayout {
     private static final float ALPHA_OUT_DELAY_MS = 200f;
     private static final float ALPHA_OUT_DURATION_MS = 350f;
 
-    // Exact Apple Music syllable lift spring (dampingRatio = 0.93f, stiffness = 25.0f)
     private static final float LIFT_SPRING_STIFFNESS = 25.0f;
     private static final float LIFT_SPRING_DAMPING = 0.93f;
     private static final float LIFT_SPRING_OMEGA = 5.0f; // sqrt(25.0f)
 
-    // Manual browsing hold timeout before auto-scroll gently resumes on lockscreen
     private static final long MANUAL_SCROLL_HOLD_MS = 4500L;
 
-    // Calibrated vibrant white alphas (crisp across dark, bright, and live-cover surfaces)
     private static final float ALPHA_ACTIVE_LEAD = 0.98f;
     private static final float ALPHA_ACTIVE_BACKING = 0.84f;
     private static final float ALPHA_UPCOMING_LEAD = 0.38f;
@@ -179,7 +173,6 @@ public final class LyricsView extends FrameLayout {
         boolean wasActive;
         boolean stateInitialized;
 
-        // Deterministic Apple Music scale transition (0.98f <-> 1.00f)
         float scaleFrom = LINE_SCALE_NORMAL;
         float scaleTo = LINE_SCALE_NORMAL;
         float currentScale = LINE_SCALE_NORMAL;
@@ -187,7 +180,6 @@ public final class LyricsView extends FrameLayout {
         float scaleDelayMs = 0f;
         float scaleDurationMs = 1f;
 
-        // Deterministic Apple Music focus/alpha transition (0f <-> 1f)
         float focusFrom = 0f;
         float focusTo = 0f;
         float currentFocus = 0f;
@@ -200,7 +192,6 @@ public final class LyricsView extends FrameLayout {
         float blurDp;
         int blurBucket;
 
-        // Apple Music triangular cascade wave (750ms)
         float cascadeFromY = 0f;
         float currentCascadeY = 0f;
         float scrollLagY, scrollLagStartY;
@@ -210,7 +201,6 @@ public final class LyricsView extends FrameLayout {
         float cascadeDurationMs = CASCADE_DURATION_MS;
         boolean cascadeActive = false;
 
-        // Apple Music spring float lift (-2dp, stiffness=25, damping=0.93)
         float liftY = 0f;
         float liftVelY = 0f;
 
@@ -290,12 +280,11 @@ public final class LyricsView extends FrameLayout {
         scrimLp.setMargins(cardMargin, dpToPx(4), cardMargin, dpToPx(8));
         addView(localBackdropScrim, scrimLp);
 
-        // Main vertical structure: Header bar on top, Apple Music alpha-faded lyrics below
         LinearLayout rootLayout = new LinearLayout(context);
         rootLayout.setOrientation(LinearLayout.VERTICAL);
         addView(rootLayout, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
-        // 1. Top Header Bar (topMargin on LyricsView already clears status bar)
+        // The host margin already clears the status bar.
         headerLayout = new LinearLayout(context);
         headerLayout.setOrientation(LinearLayout.HORIZONTAL);
         headerLayout.setGravity(Gravity.CENTER_VERTICAL);
@@ -445,7 +434,7 @@ public final class LyricsView extends FrameLayout {
         linesContainer.setGravity(Gravity.START);
         linesContainer.setClipChildren(false);
         linesContainer.setClipToPadding(false);
-        int horizMargin = dpToPx(20); // Apple Music lyrics_line_margin_horiz
+        int horizMargin = dpToPx(20);
         linesContainer.setPadding(horizMargin, dpToPx(36), horizMargin, dpToPx(360));
         linesContainer.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or2, ob) -> finishLyricsLayout());
 
@@ -896,8 +885,7 @@ public final class LyricsView extends FrameLayout {
                 }
             }
 
-            // Apple has a lead area and backing area in the same lyric item. Keep
-            // the timeline chronological, but arrange those voices as one block.
+            // Keep backing vocals next to their lead without reordering the timeline.
             for (var group : vocalLayout.groups()) {
                 LinearLayout block = new LinearLayout(ctx);
                 block.setOrientation(LinearLayout.VERTICAL);
@@ -975,12 +963,7 @@ public final class LyricsView extends FrameLayout {
         stepFrame(positionMs, dtSec, nowUptimeMs, true);
     }
 
-    /**
-     * VSync-driven 120fps animation step running Apple Music's choreography:
-     * dynamic lookahead, triangular staggered cascade scroll, 0.98f -> 1.00f scale,
-     * spring vertical float lift, 30dp feathered karaoke sweep, emphasis glow,
-     * concurrent overlapping lines, and pause-aware 3-dot instrumental interludes.
-     */
+    /** Advance highlighting from playback time and animation from monotonic uptime. */
     public void stepFrame(long positionMs, float dtSec, long nowUptimeMs, boolean isPlaying) {
         if (!isSynced || lyricLines.isEmpty() || rowHolders.isEmpty()) return;
 
@@ -1017,7 +1000,6 @@ public final class LyricsView extends FrameLayout {
             activeScratch[i] = line.isActiveAt(wordPosMs);
         }
 
-        // Show intro interlude smoothly from t=0 before first line enters
         if (rawIdx < 0 && lyricLines.get(0).isInterlude()) {
             long nextVocal = rowHolders.get(0).nextVocalMs;
             if (nextVocal < 0L || positionMs < nextVocal - 280L) {
@@ -1025,8 +1007,7 @@ public final class LyricsView extends FrameLayout {
             }
         }
 
-        // Handle interlude visibility & exit handoff:
-        // keep interlude visible through its small exit swell/fade, then collapse to GONE cleanly
+        // Keep the row in layout until the exit fade finishes.
         boolean anyVisibilityChanged = false;
         for (int i = 0; i < count; i++) {
             RowHolder holder = rowHolders.get(i);
@@ -1086,8 +1067,7 @@ public final class LyricsView extends FrameLayout {
             anchorIndex = fallback;
         }
 
-        // 4. Apple Music manual-browse state:
-        //    stay in browse mode while touching OR while scrolled away from active line (up to lockscreen hold)
+        // Hold auto-scroll while the user is browsing.
         boolean holdElapsed = lastUserScrollUptimeMs <= 0L
                 || (nowUptimeMs - lastUserScrollUptimeMs) >= MANUAL_SCROLL_HOLD_MS;
         if (!userInteracting && manualBrowseLocked && (isRowVisibleInViewport(anchorIndex) || holdElapsed)) {
@@ -1100,7 +1080,6 @@ public final class LyricsView extends FrameLayout {
         manualBrowseMix += (targetBrowseMix - manualBrowseMix) * browseK;
         if (Math.abs(manualBrowseMix - targetBrowseMix) < 0.004f) manualBrowseMix = targetBrowseMix;
 
-        // 5. Apple Music 750ms staggered triangular cascade scroll on anchor transition
         boolean resumeFromBrowse = wasUserBrowsing && !userBrowsing;
         wasUserBrowsing = userBrowsing;
         primaryAnchorIndex = anchorIndex;
@@ -1117,8 +1096,7 @@ public final class LyricsView extends FrameLayout {
 
         if (!pendingPostLayoutScroll) advanceViewportScroll(nowUptimeMs);
 
-        // 6. Per-row Apple Music animation updates (scale 0.98<->1.00, alpha, spring lift, karaoke sweep, glow)
-        float liftMaxPx = dpToPxFloat(2.0f); // Apple Music lyrics_karaoke_syllable_lift = -2dp
+        float liftMaxPx = dpToPxFloat(2.0f);
         float alphaSmoothK = motionEnabled ? 1f - (float) Math.exp(-12f * dt) : 1f;
 
         for (int i = 0; i < count; i++) {
@@ -1126,7 +1104,6 @@ public final class LyricsView extends FrameLayout {
             View v = holder.view;
             if (v.getVisibility() == GONE) continue;
 
-            // Advance staggered cascade translationY
             if (holder.cascadeActive) {
                 holder.cascadeElapsedMs += dtMs;
                 float elapsedAfterDelay = holder.cascadeElapsedMs - holder.cascadeDelayMs;
@@ -1151,7 +1128,6 @@ public final class LyricsView extends FrameLayout {
             LyricLine line = holder.line;
             boolean isActive = activeScratch[i];
 
-            // Trigger deterministic Apple Music scale & focus transitions on state flips
             if (!holder.stateInitialized || !motionEnabled) {
                 holder.stateInitialized = true;
                 holder.wasActive = isActive;
@@ -1179,7 +1155,6 @@ public final class LyricsView extends FrameLayout {
                 holder.focusDurationMs = isActive ? ALPHA_IN_DURATION_MS : ALPHA_OUT_DURATION_MS;
             }
 
-            // Evaluate Apple Music scale curve (0.98f <-> 1.00f)
             if (holder.scaleElapsedMs < holder.scaleDelayMs + holder.scaleDurationMs) {
                 holder.scaleElapsedMs += dtMs;
                 float sAfter = holder.scaleElapsedMs - holder.scaleDelayMs;
@@ -1193,7 +1168,6 @@ public final class LyricsView extends FrameLayout {
                 }
             }
 
-            // Evaluate Apple Music alpha/focus curve (0f <-> 1f)
             if (holder.focusElapsedMs < holder.focusDelayMs + holder.focusDurationMs) {
                 holder.focusElapsedMs += dtMs;
                 float fAfter = holder.focusElapsedMs - holder.focusDelayMs;
@@ -1207,14 +1181,12 @@ public final class LyricsView extends FrameLayout {
                 }
             }
 
-            // Exact karaoke word progress and emphasis glow at audio-synced wordPosMs
             float progress = LyricsTiming.rowProgress(line, wordPosMs);
             float emphasisGlow =
                     wordPosMs < line.timestampMs() || wordPosMs >= line.endTimestampMs()
                             ? 0f
                             : line.emphasisGlowAt(wordPosMs);
 
-            // Exact Apple Music spring float lift (-2dp while actively singing, 0dp at rest)
             boolean singingNow = isActive && !line.hasWordTimings() && progress > 0.005f && progress < 0.995f;
             float liftTarget = motionEnabled && autoScrollEnabled && singingNow ? -liftMaxPx : 0f;
             if (!motionEnabled) holder.liftY = holder.liftVelY = 0f;
@@ -1260,7 +1232,7 @@ public final class LyricsView extends FrameLayout {
             // the unsung baseline and produces a brightness pulse at line handoff.
             v.setAlpha(line.hasWordTimings() ? 1f : holder.currentAlpha);
 
-            // Pivot at start padding (or right padding for RTL) so 0.98 <-> 1.00 stays flush & clip-proof
+            // Anchor scaling to the leading edge, including RTL.
             boolean rtlLine = holder.textView.isRtlParagraph();
             float pivotX = rtlLine ? (v.getWidth() - v.getPaddingRight()) : v.getPaddingLeft();
             v.setPivotX(pivotX);
@@ -1473,7 +1445,7 @@ public final class LyricsView extends FrameLayout {
     private RippleDrawable createAppleLineRipple() {
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE);
-        mask.setCornerRadius(dpToPxFloat(16f)); // Apple Music lyrics_ripple_corner_radius = 16dp
+        mask.setCornerRadius(dpToPxFloat(16f));
         return new RippleDrawable(ColorStateList.valueOf(0x28FFFFFF), null, mask);
     }
 
@@ -1647,7 +1619,7 @@ public final class LyricsView extends FrameLayout {
      */
     public static final class InterludeDotsView extends View {
         private static final int ALPHA_DOT_DIM = 82;    // ~32% translucent white
-        private static final int ALPHA_DOT_LIT = 245;   // ~96% vibrant white
+        private static final int ALPHA_DOT_LIT = 245;
 
         private final Paint dotPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final boolean rtl;
@@ -1702,12 +1674,10 @@ public final class LyricsView extends FrameLayout {
                 entryElapsedMs = Math.min(1000f, entryElapsedMs + dtMs);
                 breathClockMs += dtMs;
             } else if (entryElapsedMs < 1f) {
-                // Ensure dots are visible immediately when paused inside an interlude
                 entryElapsedMs = 1000f;
             }
 
-            // Apple inserts this choreography for >=7s gaps. Retain our shorter-gap
-            // support with a fade, rather than cramming a full swell into that space.
+            // Use a simple fade when the gap is too short for the full swell.
             boolean fullExit = totalSpanMs >= 7000L;
             float swellDurMs = fullExit ? 750f : 0f;
             float shrinkDurMs = 250f;
@@ -1794,15 +1764,10 @@ public final class LyricsView extends FrameLayout {
         }
     }
 
-    /**
-     * Custom TextView rendering Apple Music's 30dp feathered karaoke gradient sweep
-     * and 5dp white emphasis glow with zero per-frame allocations and strict horizontal
-     * bounds safety.
-     */
+    /** Draws the active word sweep and emphasis glow within the line bounds. */
     public static class LyricLineView extends TextView {
         private static final int ALPHA_UNSUNG_ON_ACTIVE = 98; // ~38% translucent white
 
-        // Reusable 4-stop Apple Music horizontal feather gradient (allocated once)
         private final LinearGradient sweepGradient = new LinearGradient(
                 0f, 0f, 1f, 0f,
                 new int[]{0xFFFFFFFF, 0xF5FFFFFF, 0x55FFFFFF, 0x00FFFFFF},
@@ -1836,7 +1801,6 @@ public final class LyricsView extends FrameLayout {
 
         public LyricLineView(Context context) {
             super(context);
-            // Match Apple's smooth-scaling text setup before measuring the line.
             // Keep fractional motion from switching between hinted glyph instances.
             setPaintFlags(getPaintFlags() | Paint.LINEAR_TEXT_FLAG | Paint.SUBPIXEL_TEXT_FLAG);
         }
@@ -1984,8 +1948,7 @@ public final class LyricsView extends FrameLayout {
         }
 
         private void drawKaraoke(Canvas canvas, float glow) {
-            // Apple's line-synced renderer highlights whole lines. A word sweep
-            // is only meaningful when the source actually supplies word timestamps.
+            // Only sweep words when the source provides word timestamps.
             if (!wordTimings) {
                 super.onDraw(canvas);
                 return;
@@ -2004,7 +1967,7 @@ public final class LyricsView extends FrameLayout {
             int padTop = getCompoundPaddingTop();
             int padBottom = getCompoundPaddingBottom();
             int viewW = getWidth();
-            float glowRadiusPx = dpToPx(5f); // Apple Music lyrics_karaoke_emphasis_shadow_radius = 5dp
+            float glowRadiusPx = dpToPx(5f);
             int glowAlpha = Math.round(128f * glow * focus);
 
             try {
@@ -2050,7 +2013,6 @@ public final class LyricsView extends FrameLayout {
                 float maxClipLeft = -padLeft;
                 float maxClipRight = (viewW - padLeft);
 
-                // 2a. Completed wrapped sub-lines above activeLine -> solid bright white
                 if (activeLine > 0) {
                     canvas.save();
                     canvas.translate(padLeft, padTop);
@@ -2065,7 +2027,6 @@ public final class LyricsView extends FrameLayout {
                     canvas.restore();
                 }
 
-                // 2b. Active wrapped sub-line -> Apple Music 30dp feathered gradient sweep
                 int lineStart = layout.getLineStart(activeLine);
                 int lineEnd = layout.getLineEnd(activeLine);
                 while (lineEnd > lineStart && Character.isWhitespace(text.charAt(lineEnd - 1))) {
@@ -2074,7 +2035,7 @@ public final class LyricsView extends FrameLayout {
                 float lineLeft = layout.getLineLeft(activeLine);
                 float lineRight = layout.getLineRight(activeLine);
                 float lineSpan = Math.max(1f, lineRight - lineLeft);
-                // Apple Music lyrics_karaoke_gradient_feather_width = 30dp (clamped for tiny lines)
+                // Clamp the feather for short lines.
                 float featherWidth = Math.min(dpToPx(30f), Math.max(dpToPx(12f), lineSpan * 0.48f));
                 boolean rtl = layout.getParagraphDirection(activeLine) == Layout.DIR_RIGHT_TO_LEFT;
                 // Follow shaped glyph positions rather than assuming equal-width characters.
