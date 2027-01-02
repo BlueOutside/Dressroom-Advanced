@@ -19,45 +19,19 @@ public final class ShortcutMotionTest {
     }
 
     public static void main(String[] args) {
-        resize();
         longPress();
         cardWhileHeld();
         refreshRates();
-        steady(150 / 118f, 16, 118, .2f);
-        steady(118 / 150f, -16, 150, 0);
-        steady(151 / 117f, 17, 117, 0);
+        for (int glyph : new int[] {60, 61}) {
+            steady(150, 119, 21, glyph);
+            steady(119, 150, -21, glyph);
+            steady(200, 159, 28, glyph);
+            steady(150, 118, 16, glyph);
+        }
+        heldCircle();
         check(Arrays.asList(ExtrasPreferences.FLAGS).contains(ShortcutInteractions.LONG_PRESS_KEY),
                 "Long press is off until enabled");
-        check(Arrays.asList(ExtrasPreferences.DEFAULT_TRUE_FLAGS)
-                .contains(ShortcutInteractions.RESIZE_KEY), "Centred resize is on by default");
         System.out.println("Lockscreen shortcut motion: " + checks + " checks passed");
-    }
-
-    private static void resize() {
-        // 50dp to 39dp at density 3: the left icon's centre moves 16px out and 10px down.
-        float from = 150 / 118f;
-        ShortcutMotion motion = new ShortcutMotion();
-        motion.resize(from, 16, -10);
-        near(motion.scale(), from, 0, "First frame keeps the old size");
-        near(motion.x(), 16, 0, "First frame keeps the old centre");
-        boolean sizeLeads = true;
-        for (int i = 0; i < 24; i++) {
-            motion.step(1 / 120f);
-            float size = (motion.sizeScale() - 1) / (from - 1);
-            sizeLeads &= size <= motion.x() / 16 + .001f;
-            check(motion.sizeScale() > .97f, "Shrinking must not visibly undershoot");
-        }
-        check(sizeLeads, "The icon shrinks before it travels");
-        run(motion, 1.5f, 120);
-        check(motion.identity(), "Resize ends on Samsung's layout");
-
-        motion.resize(118 / 150f, -16, 10);
-        motion.step(1 / 60f);
-        motion.step(1 / 60f);
-        float size = (motion.sizeScale() - 1) / (118 / 150f - 1);
-        check(motion.x() / -16 < size, "The icon travels before it grows back");
-        run(motion, 1.5f, 120);
-        check(motion.identity(), "Growing back ends on Samsung's layout");
     }
 
     private static void longPress() {
@@ -104,49 +78,72 @@ public final class ShortcutMotionTest {
         near(motion.scale(), 1.15f, .0001f, "New press beside a card");
     }
 
-    /** What the compositor shows: whole pixels, rounded outwards, and never moving backwards. */
-    private static void steady(float from, float fromX, int width, float pressed) {
-        ShortcutMotion motion = new ShortcutMotion();
-        if (pressed > 0) {
+    /** Samsung's resize: one spring each for size, left and top, all cut to whole pixels. */
+    private static void steady(int from, int to, float travelY, int glyph) {
+        ShortcutMotion.Spring progress = new ShortcutMotion.Spring(0, .0001f);
+        progress.tune(200, .6f);
+        progress.target = 1;
+        float travelX = from - to;
+        double stock = Double.NaN, kept = Double.NaN;
+        int stockMoves = 0, keptMoves = 0, nearest = Integer.MAX_VALUE;
+        for (int i = 0; i < 90; i++) {
+            progress.step(1 / 120f);
+            int raw = (int) (from + (to - from) * progress.value);
+            int size = ShortcutMotion.steadySize(raw, to);
+            int left = ShortcutMotion.steadyOffset(size, from, to, travelX);
+            check(raw - size == 0 || raw - size == 1, "Stays on Samsung's size");
+            check(Math.abs(left + size - from) <= 0, "Right icon keeps its outer edge");
+            check(Math.abs(ShortcutMotion.steadyOffset(size, from, to, travelY)
+                    - travelY * progress.value) <= 2, "Stays on Samsung's path");
+            double before = offCentre(raw, glyph), after = offCentre(size, glyph);
+            if (i > 0 && before != stock) stockMoves++;
+            if (i > 0 && after != kept) keptMoves++;
+            stock = before;
+            kept = after;
+            nearest = Math.min(nearest, Math.abs(size - to));
+        }
+        check(stockMoves > 5, "Samsung's sizes move the glyph: " + stockMoves);
+        check(keptMoves == 0, "Glyph stays still in its circle: " + keptMoves);
+        check(nearest == 0, "Reaches the final size");
+        check(ShortcutMotion.steadySize(to, to) == to
+                && ShortcutMotion.steadyOffset(to, from, to, travelY) == Math.round(travelY),
+                "Ends exactly on Samsung's layout");
+    }
+
+    /** ImageView centres a fixed-size glyph on whole pixels. */
+    private static double offCentre(int size, int glyph) {
+        return Math.round((size - glyph) * .5f) + glyph / 2. - size / 2.;
+    }
+
+    /** The compositor rounds the circle outwards to whole pixels. */
+    private static void heldCircle() {
+        for (int width : new int[] {117, 118, 150}) {
+            ShortcutMotion motion = new ShortcutMotion();
             motion.press();
-            run(motion, 1, 120);
-            motion.card(true);
-        }
-        motion.resize(from, fromX, 0);
-        double centre = 200 + width / 2., lastSize = 0, lastX = 0;
-        boolean concentric = true, oneWay = true;
-        int moved = 0;
-        for (int i = 1; i <= 60; i++) {
-            motion.step(1 / 120f);
-            float scale = ShortcutMotion.wholePixels(motion.scale(), width);
-            int x = Math.round(motion.x());
-            double left = Math.floor(centre + x - scale * width / 2);
-            double right = Math.ceil(centre + x + scale * width / 2);
-            concentric &= (left + right) / 2 == centre + x;
-            if (i > 1) {
-                oneWay &= (right - left - lastSize) * (from - 1) <= 0
-                        && (x - lastX) * fromX <= 0;
-                if (right - left != lastSize || x != lastX) moved = i;
+            double centre = 200 + width / 2., last = 0;
+            for (int i = 0; i < 90; i++) {
+                motion.step(1 / 120f);
+                float scale = ShortcutMotion.wholePixels(motion.scale(), width);
+                double left = Math.floor(centre - scale * width / 2);
+                double right = Math.ceil(centre + scale * width / 2);
+                check((left + right) / 2 == centre, "Circle and glyph share one centre");
+                check(right - left >= last, "Growth never steps back");
+                last = right - left;
             }
-            lastSize = right - left;
-            lastX = x;
         }
-        check(concentric, "Circle and glyph share one centre");
-        check(oneWay, "No twitch or overshoot while resizing");
-        check(moved / 120f < .32f, "No slow crawl at the end: " + moved);
     }
 
     private static void refreshRates() {
         ShortcutMotion slow = new ShortcutMotion(), fast = new ShortcutMotion();
-        slow.resize(1.27f, 16, -10);
-        fast.resize(1.27f, 16, -10);
+        slow.press();
+        fast.press();
         run(slow, .2f, 60);
         run(fast, .2f, 120);
         near(slow.scale(), fast.scale(), .0002f, "Same size at 60 and 120 Hz");
-        near(slow.x(), fast.x(), .005f, "Same position at 60 and 120 Hz");
         ShortcutMotion late = new ShortcutMotion();
-        late.resize(1.27f, 16, -10);
+        late.press();
         late.step(2);
-        check(late.sizeScale() > 1.05f, "A stalled frame must not skip the animation");
+        check(late.scale() < 1.1f && !late.heldLongEnough(),
+                "A stalled frame must not skip the animation");
     }
 }

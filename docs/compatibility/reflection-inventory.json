@@ -3784,19 +3784,13 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
-      "line": 150,
-      "kind": "public-method",
-      "target": "isVisible"
-    },
-    {
-      "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
-      "line": 151,
+      "line": 140,
       "kind": "class",
       "target": "com.android.internal.graphics.drawable.BackgroundBlurDrawable"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
-      "line": 231,
+      "line": 261,
       "kind": "class",
       "target": "com.android.systemui.shade.NotificationPanelViewController"
     },
@@ -4330,25 +4324,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1038,
+      "line": 1036,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1529,
+      "line": 1527,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1598,
+      "line": 1596,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1647,
+      "line": 1645,
       "kind": "resource",
       "target": "clock_panel_layout"
     },

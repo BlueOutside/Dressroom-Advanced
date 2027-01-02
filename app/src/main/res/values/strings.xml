@@ -358,8 +358,6 @@
     <string name="extras_shortcut_monochrome_note">Keeps the frosted glass circle and monochrome icon even with a custom icon pack. All monochrome apps enables it for any app that ships a monochrome adaptive icon.</string>
     <string name="extras_shortcut_long_press">Long press shortcuts</string>
     <string name="extras_shortcut_long_press_note">Hold a lockscreen shortcut to use it instead of swiping from the edge.</string>
-    <string name="extras_shortcut_centred_resize">Smooth shortcut resizing</string>
-    <string name="extras_shortcut_centred_resize_note">Shortcuts shrink into their own centre and glide outwards when a Now Bar card appears. Off uses Samsung\'s animation.</string>
 
     <!-- Extras: Always On Display & StandBy Nightstand -->
     <string name="extras_section_aod">Always On Display</string>

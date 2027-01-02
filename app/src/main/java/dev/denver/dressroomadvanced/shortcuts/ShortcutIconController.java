@@ -14,18 +14,18 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.ViewTreeObserver;
 import android.view.animation.AnimationUtils;
 import android.widget.ImageView;
 
 import java.util.function.Consumer;
 
 /**
- * Moves and scales one shortcut through its animation matrix. Samsung animates the same view's
- * alpha and scale properties, which this leaves alone. Main thread only.
+ * Scales one held shortcut through its animation matrix. Samsung animates the same view's bounds,
+ * alpha and scale properties, which keep working underneath. Main thread only.
  */
-final class ShortcutIconController implements Choreographer.FrameCallback {
-    /** SystemUI applies the new layout within a frame or two of the visibility change. */
-    private static final long LAYOUT_TIMEOUT_MS = 500;
+final class ShortcutIconController
+        implements Choreographer.FrameCallback, ViewTreeObserver.OnPreDrawListener {
     private static final long WATCHDOG_MS = 250;
     /** Samsung's own launch timeout message and delay. */
     private static final int MESSAGE_RESET = 1001;
@@ -44,9 +44,9 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
     private float drawnScale = 1;
     private long lastFrame;
 
-    private boolean resizePending, resizeApplied;
-    private long resizeAt;
-    private float oldSize, oldCentreX, oldCentreY;
+    private boolean resizing, watching;
+    private int fromSize, finalSize, drawnWidth;
+    private float travelX, travelY;
 
     /** owned: this gesture started here, so Samsung's swipe code must not see the rest of it. */
     private boolean owned, held, launching, activated;
@@ -58,13 +58,6 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         this.binding = binding;
         this.module = module;
         glow.setColor(Color.WHITE);
-        // The icon is drawn outside its final bounds while it shrinks or is held.
-        ViewParent parent = view.getParent();
-        for (int i = 0; i < CLIPPING_PARENTS && parent instanceof ViewGroup group; i++) {
-            group.setClipChildren(false);
-            group.setClipToPadding(false);
-            parent = group.getParent();
-        }
         view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View attached) {}
 
@@ -79,8 +72,10 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         finish();
         Choreographer.getInstance().removeFrameCallback(this);
         scheduled = false;
+        resizing = false;
         motion.snap();
         apply();
+        stopWatching();
         ShortcutInteractions.forget(view);
     }
 
@@ -90,17 +85,21 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
 
     // Now Bar resize
 
-    /** Remember what is on screen before Samsung applies the final layout in one step. */
-    void captureResize() {
-        // Repeated calls can arrive before the layout; keep the first picture.
-        if (resizePending && SystemClock.uptimeMillis() - resizeAt < LAYOUT_TIMEOUT_MS) return;
-        resizePending = view.isLaidOut() && onScreen() && view.getWidth() > 0;
-        resizeApplied = false;
-        if (!resizePending) return;
-        resizeAt = SystemClock.uptimeMillis();
-        oldSize = view.getWidth() * motion.sizeScale();
-        oldCentreX = centre(true) + motion.x();
-        oldCentreY = centre(false) + motion.y();
+    /** Samsung has just started its own resize. Keep its timing but place each frame steadily. */
+    void resizeStarted(boolean before, boolean after) {
+        resizing = false;
+        try {
+            fromSize = binding.resize.size(view, before);
+            finalSize = binding.resize.size(view, after);
+            if (fromSize == finalSize || !binding.resize.running(view)) return;
+            travelX = binding.resize.travel(view, true);
+            travelY = binding.resize.travel(view, false);
+        } catch (ReflectiveOperationException | RuntimeException error) {
+            module.report("Shortcut resize correction unavailable", error);
+            return;
+        }
+        resizing = true;
+        watchFrames();
     }
 
     void cardChanged(boolean visible) {
@@ -108,36 +107,43 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         if (held) schedule();
     }
 
-    void laidOut() {
-        if (!resizePending) return;
-        int width = view.getWidth();
-        if (SystemClock.uptimeMillis() - resizeAt >= LAYOUT_TIMEOUT_MS || width <= 0) {
-            resizePending = false;
-            return;
-        }
-        float from = oldSize / width;
-        // A second pass in the same traversal may still move the parents, so recompute.
-        if (!resizeApplied && Math.abs(from - motion.sizeScale()) < .001f) return;
-        resizeApplied = true;
-        motion.resize(from, oldCentreX - centre(true), oldCentreY - centre(false));
+    private void steadyResize() {
         try {
-            // Samsung sized the blur corners for the old width and will not repeat it itself.
-            binding.updateBlur(view);
+            if (!binding.resize.running(view)) {
+                resizing = false;
+                return;
+            }
+            int width = view.getWidth();
+            int size = ShortcutMotion.steadySize(width, finalSize);
+            int left = ShortcutMotion.steadyOffset(size, fromSize, finalSize, travelX);
+            int top = ShortcutMotion.steadyOffset(size, fromSize, finalSize, travelY);
+            if (size != width || left != view.getLeft() || top != view.getTop())
+                binding.resize.place(view, left, top, size);
         } catch (ReflectiveOperationException | RuntimeException error) {
-            module.report("Shortcut blur refresh failed", error);
+            resizing = false;
+            module.report("Shortcut resize correction failed", error);
         }
-        apply();
-        schedule();
     }
 
-    private float centre(boolean horizontal) {
-        float position = (horizontal ? view.getWidth() : view.getHeight()) / 2f;
-        View current = view;
-        while (true) {
-            position += horizontal ? current.getLeft() : current.getTop();
-            if (!(current.getParent() instanceof View parent)) return position;
-            current = parent;
-        }
+    private void watchFrames() {
+        if (watching) return;
+        watching = true;
+        view.getViewTreeObserver().addOnPreDrawListener(this);
+    }
+
+    /** Samsung's resize has moved the view by now, whichever frame callback ran first. */
+    @Override
+    public boolean onPreDraw() {
+        if (resizing) steadyResize();
+        if (transformed && view.getWidth() != drawnWidth) apply();
+        if (!resizing && !transformed) stopWatching();
+        return true;
+    }
+
+    private void stopWatching() {
+        if (!watching) return;
+        watching = false;
+        view.getViewTreeObserver().removeOnPreDrawListener(this);
     }
 
     // Long press
@@ -181,6 +187,13 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         } catch (ReflectiveOperationException | RuntimeException error) {
             module.report("Shortcut long press unavailable", error);
             return false;
+        }
+        // A held icon is drawn outside its bounds.
+        ViewParent parent = view.getParent();
+        for (int i = 0; i < CLIPPING_PARENTS && parent instanceof ViewGroup group; i++) {
+            group.setClipChildren(false);
+            group.setClipToPadding(false);
+            parent = group.getParent();
         }
         owned = held = true;
         activated = false;
@@ -259,7 +272,6 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
     @Override
     public void doFrame(long frameTimeNanos) {
         scheduled = false;
-        if (resizeApplied) resizePending = resizeApplied = false;
         motion.step((frameTimeNanos - lastFrame) / 1_000_000_000f);
         apply();
         if (held && !launching && motion.heldLongEnough()) {
@@ -283,15 +295,12 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         } else {
             transformed = true;
             drawnScale = motion.scale();
-            float x = motion.x(), y = motion.y();
-            if (binding.isBlur(view.getBackground())) {
-                drawnScale = ShortcutMotion.wholePixels(drawnScale, view.getWidth());
-                x = Math.round(x);
-                y = Math.round(y);
-            }
+            drawnWidth = view.getWidth();
+            if (binding.isBlur(view.getBackground()))
+                drawnScale = ShortcutMotion.wholePixels(drawnScale, drawnWidth);
             matrix.setScale(drawnScale, drawnScale, view.getWidth() / 2f, view.getHeight() / 2f);
-            matrix.postTranslate(x, y);
             view.setAnimationMatrix(matrix);
+            watchFrames();
         }
         blurCorners();
         view.invalidate();
@@ -319,9 +328,9 @@ final class ShortcutIconController implements Choreographer.FrameCallback {
         canvas.drawCircle(view.getWidth() / 2f, view.getHeight() / 2f, view.getWidth() / 2f, glow);
     }
 
-    /** Monochrome glyphs have one fixed size in both states; only their circle resizes. */
+    /** Lets the glyph grow smoothly while its circle grows in whole pixels. */
     float glyphScale() {
         return view.getScaleType() == ImageView.ScaleType.CENTER
-                ? motion.pressScale() / drawnScale : 1;
+                ? motion.scale() / drawnScale : 1;
     }
 }

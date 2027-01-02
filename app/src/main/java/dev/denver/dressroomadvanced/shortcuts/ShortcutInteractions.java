@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.view.MotionEvent;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 
@@ -14,9 +15,8 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.function.Consumer;
 
-/** Centred Now Bar resizing and long press for the two lockscreen shortcuts. */
+/** Long press for the two lockscreen shortcuts, and steadier frames for Samsung's resize. */
 final class ShortcutInteractions {
-    static final String RESIZE_KEY = "shortcutCentredResize";
     static final String LONG_PRESS_KEY = "shortcutLongPress";
 
     private static final Map<ImageView, ShortcutIconController> controllers = new WeakHashMap<>();
@@ -37,6 +37,11 @@ final class ShortcutInteractions {
                 module.report("Shortcut long press unavailable", error);
             }
             binding.touch = touch;
+            try {
+                binding.resize = new Resize(type);
+            } catch (ReflectiveOperationException | LinkageError error) {
+                module.report("Shortcut resize correction unavailable", error);
+            }
 
             Method visibility = NativeContract.method(type, "setNowBarVisibility", void.class,
                     Consumer.class, boolean.class, boolean.class);
@@ -44,28 +49,14 @@ final class ShortcutInteractions {
                     .intercept(chain -> {
                         ImageView view = (ImageView) chain.getThisObject();
                         boolean visible = (Boolean) chain.getArg(1);
-                        if (!(Boolean) chain.getArg(2) || !binding.interactive(view)
-                                || !RuntimeExtras.enabled(view.getContext(), RESIZE_KEY)) {
-                            Object result = chain.proceed();
-                            ShortcutIconController current = controllers.get(view);
-                            if (current != null) current.cardChanged(visible);
-                            return result;
-                        }
-                        ShortcutIconController controller = controller(view, binding, module);
-                        if (binding.cardVisible(view) != visible) controller.captureResize();
-                        // Samsung's springs relayout and rebuild the blur three times a frame.
-                        Object result = chain.proceed(
-                                new Object[] {chain.getArg(0), visible, false});
-                        controller.cardChanged(visible);
-                        return result;
-                    })::unhook);
-            Method layout = NativeContract.method(type, "onLayout", void.class,
-                    boolean.class, int.class, int.class, int.class, int.class);
-            hooks.add(module.hook(layout).setId("dressroom-advanced.shortcut-layout")
-                    .intercept(chain -> {
+                        boolean before = binding.cardVisible(view);
                         Object result = chain.proceed();
-                        ShortcutIconController controller = controllers.get(chain.getThisObject());
-                        if (controller != null) controller.laidOut();
+                        ShortcutIconController controller = controllers.get(view);
+                        if (before != visible && binding.resize != null) {
+                            if (controller == null) controller = controller(view, binding, module);
+                            controller.resizeStarted(before, visible);
+                        }
+                        if (controller != null) controller.cardChanged(visible);
                         return result;
                     })::unhook);
             hooks.add(module.hook(binding.updateBlur).setId("dressroom-advanced.shortcut-blur")
@@ -135,19 +126,17 @@ final class ShortcutInteractions {
     static final class Binding {
         final Method updateBlur;
         final Field imageScale;
-        private final Field cardVisible, interactive, keyguardState;
-        private final Method keyguardVisible;
+        private final Field cardVisible, interactive;
         private final Class<?> blur;
         private final Method corners;
         private Touch touch;
+        Resize resize;
 
         Binding(Class<?> type) throws ReflectiveOperationException {
             updateBlur = NativeContract.method(type, "updateBgBlur", void.class, boolean.class);
             imageScale = NativeContract.field(type, "mImageScale", float.class);
             cardVisible = NativeContract.field(type, "mIsNowBarVisible", boolean.class);
             interactive = NativeContract.field(type, "mDeviceInteractive", boolean.class);
-            keyguardState = Reflect.findField(type, "mKeyguardStateController");
-            keyguardVisible = keyguardState.getType().getMethod("isVisible");
             blur = Class.forName("com.android.internal.graphics.drawable.BackgroundBlurDrawable");
             corners = NativeContract.method(blur, "setCornerRadius", void.class, float.class);
         }
@@ -158,10 +147,6 @@ final class ShortcutInteractions {
 
         boolean interactive(ImageView view) throws IllegalAccessException {
             return interactive.getBoolean(view);
-        }
-
-        void updateBlur(ImageView view) throws ReflectiveOperationException {
-            updateBlur.invoke(view, keyguardVisible.invoke(keyguardState.get(view)));
         }
 
         boolean isBlur(Drawable drawable) {
@@ -218,6 +203,51 @@ final class ShortcutInteractions {
         private Object helper(ImageView view) throws ReflectiveOperationException {
             Object panel = touch.panel(view);
             return panel == null ? null : touch.helper.get(panel);
+        }
+    }
+
+    static final class Resize {
+        private final Field centreX, centreY, manager;
+        private final Field sizeAnimation, xAnimation, yAnimation, active, spring, destination;
+        private final Method iconSize, place;
+
+        Resize(Class<?> type) throws ReflectiveOperationException {
+            centreX = NativeContract.field(type, "mCenterX", int.class);
+            centreY = NativeContract.field(type, "mCenterY", int.class);
+            manager = Reflect.findField(type, "mShortcutManager");
+            iconSize = NativeContract.method(
+                    manager.getType(), "getShortcutIconSizeValue", int.class, boolean.class);
+            sizeAnimation = Reflect.findField(type, "mNowBarVisibilitySizeAnimation");
+            xAnimation = Reflect.findField(type, "mNowBarVisibilityXAnimation");
+            yAnimation = Reflect.findField(type, "mNowBarVisibilityYAnimation");
+            active = Reflect.findField(sizeAnimation.getType(), "mRunning");
+            spring = Reflect.findField(xAnimation.getType(), "mSpring");
+            destination = NativeContract.field(spring.getType(), "mFinalPosition", double.class);
+            place = NativeContract.method(View.class, "setLeftTopRightBottom", void.class,
+                    int.class, int.class, int.class, int.class);
+        }
+
+        int size(ImageView view, boolean card) throws ReflectiveOperationException {
+            return (Integer) iconSize.invoke(manager.get(view), card);
+        }
+
+        /** Samsung applies the final layout as soon as the size settles. */
+        boolean running(ImageView view) throws IllegalAccessException {
+            Object animation = sizeAnimation.get(view);
+            return animation != null && active.getBoolean(animation);
+        }
+
+        /** Samsung moves the icon from zero to this offset while it resizes. */
+        float travel(ImageView view, boolean horizontal) throws IllegalAccessException {
+            Object animation = (horizontal ? xAnimation : yAnimation).get(view);
+            return (float) destination.getDouble(spring.get(animation));
+        }
+
+        void place(ImageView view, int left, int top, int size)
+                throws ReflectiveOperationException {
+            place.invoke(view, left, top, left + size, top + size);
+            centreX.setInt(view, size / 2);
+            centreY.setInt(view, size / 2);
         }
     }
 

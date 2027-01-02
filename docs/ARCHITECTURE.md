@@ -58,13 +58,14 @@ settings controls. Panel rendering still completes before native attachment.
 preview/save handling. Async app discovery still returns on the activity's UI
 thread and checks destruction before presenting a picker.
 
-`shortcuts/ShortcutMotion` holds the sizes, timing and opacity for both lockscreen
-shortcuts. `ShortcutInteractions` resolves SystemUI's members and installs the hooks;
-`ShortcutIconController` runs one frame callback per icon and only changes its animation
-matrix, so Samsung's alpha and scale animations keep working. The final Now Bar layout is
-applied once and animated from the old position instead of being laid out every frame.
-The compositor places blur circles on whole pixels, so the matrix is rounded the same way to
-keep each circle centred on its glyph.
+`shortcuts/ShortcutMotion` holds the sizes, timing and opacity for holding a lockscreen
+shortcut. `ShortcutInteractions` resolves SystemUI's members and installs the hooks;
+`ShortcutIconController` runs one frame callback per held icon and only changes its animation
+matrix, so Samsung's own animations keep working. The compositor places blur circles on whole
+pixels, so the matrix is rounded the same way to keep each circle centred on its glyph.
+Samsung's Now Bar resize keeps its timing and path. Its size, left and top are cut to whole
+pixels separately, which shakes the glyph inside its circle, so a pre-draw listener derives all
+three from the size while it runs.
 
 Start at `DressroomModule.onPackageReady` for process dispatch and editor installation.
 `clock/RuntimeClockHooks` owns provider-side hook setup. Follow the feature helper from
