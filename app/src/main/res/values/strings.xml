@@ -356,6 +356,8 @@
     <string name="extras_shortcut_monochrome_default">Default shortcuts only</string>
     <string name="extras_shortcut_monochrome_all">All monochrome apps</string>
     <string name="extras_shortcut_monochrome_note">Keeps the frosted glass circle and monochrome icon even with a custom icon pack. All monochrome apps enables it for any app that ships a monochrome adaptive icon.</string>
+    <string name="extras_shortcut_long_press">Long press shortcuts</string>
+    <string name="extras_shortcut_long_press_note">Hold a lockscreen shortcut to use it instead of swiping from the edge.</string>
 
     <!-- Extras: Always On Display & StandBy Nightstand -->
     <string name="extras_section_aod">Always On Display</string>

@@ -13,6 +13,7 @@ Source directories under `app/src/main/java/dev/denver/dressroomadvanced/`:
 | `media/` | Artwork, contrast and media transitions |
 | `lyrics/` | Lyrics sources, timing, vocal layout and presentation |
 | `nowbar/` | Native stack customization, DIY cards and Studio |
+| `shortcuts/` | Lockscreen shortcut long press and steadier resizing |
 | `credits/` | Contributor data, graph layout and credits presentation |
 | `ambient/` | Shared AOD observations, per-display snapshots and optional named session hooks |
 | `blur/` | Blur controls and draw synchronization |
@@ -56,6 +57,15 @@ settings controls. Panel rendering still completes before native attachment.
 `nowbar/NowBarStudioActivity` keeps the shared worker's lifetime, card edits and
 preview/save handling. Async app discovery still returns on the activity's UI
 thread and checks destruction before presenting a picker.
+
+`shortcuts/ShortcutMotion` holds the sizes, timing and opacity for holding a lockscreen
+shortcut. `ShortcutInteractions` resolves SystemUI's members and installs the hooks;
+`ShortcutIconController` runs one frame callback per held icon and only changes its animation
+matrix, so Samsung's own animations keep working. The compositor places blur circles on whole
+pixels, so the matrix is rounded the same way to keep each circle centred on its glyph.
+Samsung's Now Bar resize keeps its timing and path. Its size, left and top are cut to whole
+pixels separately, which shakes the glyph inside its circle, so a pre-draw listener derives all
+three from the size while it runs.
 
 Start at `DressroomModule.onPackageReady` for process dispatch and editor installation.
 `clock/RuntimeClockHooks` owns provider-side hook setup. Follow the feature helper from

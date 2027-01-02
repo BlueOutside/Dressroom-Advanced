@@ -276,6 +276,7 @@ final class RuntimeClockHooks {
                     NowBarStackBinding stack = NowBarStackBinding.of(base);
                     NowBarStackRepair.install(module, stack);
                     NowBarStackLayers.install(module, stack);
+                    NowBarLastCardFade.install(module, stack);
                 } catch (ReflectiveOperationException | RuntimeException | LinkageError error) {
                     HookHealth.Failure.STACK.record();
                     module.report("Now Bar stack controls unavailable", error);

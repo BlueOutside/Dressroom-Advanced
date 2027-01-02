@@ -722,6 +722,8 @@ final class WidgetPanel {
                 (next, index) -> next.putInt(ShortcutMonochrome.KEY, ShortcutMonochrome.clampMode(index)),
                 false);
         note(str(R.string.extras_shortcut_monochrome_note));
+        extraToggle(b, str(R.string.extras_shortcut_long_press), ShortcutInteractions.LONG_PRESS_KEY);
+        note(str(R.string.extras_shortcut_long_press_note));
     }
 
     private void renderAod(Bundle b) throws Exception {
