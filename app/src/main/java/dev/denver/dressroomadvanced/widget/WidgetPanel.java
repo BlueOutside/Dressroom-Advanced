@@ -660,6 +660,10 @@ final class WidgetPanel {
                 (next, index) -> next.putInt(ShortcutMonochrome.KEY, ShortcutMonochrome.clampMode(index)),
                 false);
         note(str(R.string.extras_shortcut_monochrome_note));
+        extraToggle(b, str(R.string.extras_shortcut_long_press), ShortcutInteractions.LONG_PRESS_KEY);
+        note(str(R.string.extras_shortcut_long_press_note));
+        extraToggle(b, str(R.string.extras_shortcut_centred_resize), ShortcutInteractions.RESIZE_KEY);
+        note(str(R.string.extras_shortcut_centred_resize_note));
 
         // Tab 3: AOD & StandBy Nightstand
         if (showAodTab) {

@@ -6,7 +6,7 @@
     "Constructors, method signatures, enum values and behavioral contracts",
     "Resource names matched by traversal rather than getIdentifier literals"
   ],
-  "sourceFiles": 371,
+  "sourceFiles": 374,
   "entries": [
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
@@ -52,31 +52,31 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1770,
+      "line": 1771,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockStretchData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1774,
+      "line": 1775,
       "kind": "declared-method",
       "target": "setFontHeight"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1858,
+      "line": 1859,
       "kind": "class",
       "target": "com.samsung.android.lockscreen.editor.item.domain.entity.item.clock.ClockData"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1885,
+      "line": 1886,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.ClockView"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/DressroomModule.java",
-      "line": 1888,
+      "line": 1889,
       "kind": "class",
       "target": "com.samsung.android.clockpack.plugins.clock.extension.ClockBlurExtension"
     },
@@ -3777,6 +3777,30 @@
       "target": "currentApplication"
     },
     {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
+      "line": 30,
+      "kind": "class",
+      "target": "com.android.systemui.statusbar.KeyguardSecAffordanceView"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
+      "line": 150,
+      "kind": "public-method",
+      "target": "isVisible"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
+      "line": 151,
+      "kind": "class",
+      "target": "com.android.internal.graphics.drawable.BackgroundBlurDrawable"
+    },
+    {
+      "file": "app/src/main/java/dev/denver/dressroomadvanced/shortcuts/ShortcutInteractions.java",
+      "line": 231,
+      "kind": "class",
+      "target": "com.android.systemui.shade.NotificationPanelViewController"
+    },
+    {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/AllLockscreenWidgets.java",
       "line": 419,
       "kind": "declared-method",
@@ -4306,25 +4330,25 @@
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1034,
+      "line": 1038,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1525,
+      "line": 1529,
       "kind": "class",
       "target": "androidx.appcompat.widget.SeslSeekBar$OnSeekBarChangeListener"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1594,
+      "line": 1598,
       "kind": "resource",
       "target": "clock_panel_item_divider"
     },
     {
       "file": "app/src/main/java/dev/denver/dressroomadvanced/widget/WidgetPanel.java",
-      "line": 1643,
+      "line": 1647,
       "kind": "resource",
       "target": "clock_panel_layout"
     },

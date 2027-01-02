@@ -1624,6 +1624,7 @@ public final class DressroomModule extends XposedModule {
                             UnlockBlur.install(this, classes);
                             DozeBlurRegions.install(this, classes);
                             ShortcutMonochrome.installSystemUi(this, classes);
+                            ShortcutInteractions.install(this, classes);
                             LowLightClockController.install(this, classes);
                             try {
                                 MediaStatusBarContrast.install(this, classes);
