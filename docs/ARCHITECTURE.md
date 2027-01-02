@@ -98,6 +98,11 @@ Post-update process reloads accept official `X.Y.Z` and `X.Y.Z-dev.N` versions
 Reloads still deduplicate against the package's last update time and retry failed
 restarts when Studio opens; root installation and host reloads are separate steps.
 
+When checking root reloads, match the package or its colon-suffixed subprocess
+against `ps -A -o PID,ARGS`. Android can truncate `NAME` to 15 characters. Reload
+SystemUI last so it sees the new providers. An idle process may stay absent
+until the next launch. Run `UpdateProbe` to check process matching and failures.
+
 `UpdatePrompt` shows the in-app update dialog in the editor once the host activity has window
 focus, and an outside tap cannot dismiss it. `DevBuildNotice` reuses that same host with the
 same guards for the dev build warning: one dialog per activity, focus wait, and no dismissal by

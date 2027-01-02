@@ -127,4 +127,4 @@ The exact Dressroom client-to-provider serialization/return-consumption link rem
 
 ## Next dependency
 
-The subsequent [older 8.5 SystemUI inspection](SYSTEMUI_16_4006.md) establishes interface version 4006, legacy charging and native input-gate roles. Exact firmware pairing and full dynamic layer/animation validation remain outstanding. The proposed [adapter structure](ADAPTER_DESIGN.md) keeps these findings separate from common feature logic.
+The subsequent [older 8.5 SystemUI inspection](SYSTEMUI_16_4006.md) establishes interface version 4006, legacy charging and native input-gate roles. Exact firmware pairing and full dynamic layer/animation validation remain outstanding. See [shim ownership](SHIM_ARCHITECTURE.md).

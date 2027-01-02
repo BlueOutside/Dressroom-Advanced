@@ -634,12 +634,7 @@ and call/field contracts before using any result in a runtime shim.
 | method | `com.samsung.android.uniform.widget.clock.AbsClockView.m16910J` | `blendPaletteColors` |
 | method | `aod.cj1.m2849r0` | `applyGradientToTextView` |
 
-## Blur pipeline continuation (2026-11-24, later pass)
-
-Continuation of the clock-blur apply pipeline in AOD 8.9.66.1. Full
-chronological detail with evidence is in `JADX_RENAME_LOG.md`; the entries
-below are the new analysis aliases. As before, original names apply only to
-this reference build and the module keeps signature-based resolution.
+## Blur pipeline
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -679,7 +674,7 @@ this reference build and the module keeps signature-based resolution.
 | field | `AbsClockView.f43072c1` | `weatherInfo` | WeatherInfo holder |
 | field | `aod.PersistentBlurReasonMapping.f20671a` | `persistentReasonKindByOrdinal` | ordinal→kind table for hasPersistentBlockReason |
 
-## Animation-state / sublauncher / layout-listener pass (2026-11-24, later pass 2)
+## Animation-state / sublauncher / layout-listener
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -691,7 +686,7 @@ this reference build and the module keeps signature-based resolution.
 | field | `aod.SubLauncherClockActions.f27645o` / `f27646p` | `coroutineState` / `ownerController` | Function2 state index / captured controller |
 | field | `aod.xp0.f34554o` / `f34555p` / `f34556q` | `listenerMode` / `clockBlurManager` / `clockViewFrame` | onGlobalLayout switch + case-0 casts |
 
-## Stretch measure + Now Bar callbacks pass (2026-11-24, later pass 3)
+## Stretch measure + Now Bar callbacks
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -703,7 +698,7 @@ this reference build and the module keeps signature-based resolution.
 | field | `aod.NowBarStackCardCallbacks.f2395o` / `f2396p` | `callbackMode` / `callbackTarget` | dispatcher switch + per-interface casts |
 | method | `aod.NowBarStackCardCallbacks.m1389v0` / `m1391A0` / `m1393B0` / `m1454t0` / `m1460x0` / `m1462y0` / `m1464z0` | `loadCoverKeyguardImage` / `onExpandVIStarted` / `onExternalNowbarExpandCardAttached` / `createBottomMarginAnimator` / `notifyViewVisibilityChanged` / `onCollapsedTouchFromCard` / `onExpandCardInflatedFromCardView` | SystemUI cover-image URI, log labels, delegated calls |
 
-## ModuleClockView pass (2026-11-24, later pass 4)
+## ModuleClockView
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -716,7 +711,7 @@ this reference build and the module keeps signature-based resolution.
 | field | `ModuleClockView.f43488x1` / `f43489y1` / `f43490z1` | `previewMode` / `editable` / `frameDecorator` | `setPreviewMode`/`setEditable`/`C0663p1` wrapper |
 | method | `ModuleClockView.m17024U0` / `m17025V0` | `hasWidgetManagers` / `updatePositionData` | readiness check / position controller write |
 
-## Clock view subclasses pass (2026-11-24, later pass 5)
+## Clock view subclasses
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -742,7 +737,7 @@ Area notes: `common.grid.rule`, `common.provider.p003DB`, and
 `facewidget.complication` are Samsung-named at class and member level
 (sampled: 0 raw members)  -  no renames needed there.
 
-## Debug flags + settings-key infrastructure pass (2026-11-24, later pass 6)
+## Debug flags + settings-key infrastructure
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -757,7 +752,7 @@ Area notes: `common.grid.rule`, `common.provider.p003DB`, and
 See `HIDDEN_FEATURES.md` for the full hidden-settings inventory and the
 Now Bar on AOD flow (`now_bar_aod_enabled`, backup key `/AOD/ShowNowBarEnabled`).
 
-## Device feature wall pass (2026-11-24, later pass 7)
+## Device feature wall
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -777,7 +772,7 @@ Now Bar on AOD flow (`now_bar_aod_enabled`, backup key `/AOD/ShowNowBarEnabled`)
 Full hidden inventory (providers, receivers, SCPM policies, Rubin feeds,
 NHN Now Bar provider, Dressroom provider): `HIDDEN_FEATURES.md`.
 
-## SCPM / per-app Now Bar pass (2026-11-24, later pass 8)
+## SCPM / per-app Now Bar
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -788,7 +783,7 @@ NHN Now Bar provider, Dressroom provider): `HIDDEN_FEATURES.md`.
 Hidden settings/policy inventory: `HIDDEN_FEATURES.md` (SCPM flow, `key_now_bar_*`
 family, `dls_state` bitmask, all 107 registered keys, search-exposed subset).
 
-## Settings consumer map pass (2026-11-24, later pass 9)
+## Settings consumer map
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -799,7 +794,7 @@ family, `dls_state` bitmask, all 107 registered keys, search-exposed subset).
 
 20 hidden keys traced to their driving feature  -  see `HIDDEN_FEATURES.md` consumer map.
 
-## Hidden test UI pass (2026-11-24, later pass 10)
+## Hidden test UI
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -808,7 +803,7 @@ family, `dls_state` bitmask, all 107 registered keys, search-exposed subset).
 Hidden activities, Knox-AI (`SemEnterpriseDeviceManager` app restrictions for
 `com.samsung.android.knox.galaxyai`), and test knobs: `HIDDEN_FEATURES.md` §I-K.
 
-## Test-mode gate + Rubin pass (2026-11-24, later pass 11)
+## Test-mode gate + Rubin
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -819,7 +814,7 @@ Rubin = on-device AI ("Runestone"): persona/context content providers feed Now B
 `RunestoneSleepApi` context fences drive AOD sleep/wake (`AODFenceReceiver` →
 `aod_sleep_state` / `aod_context_fence_not_working`). Details: `HIDDEN_FEATURES.md`.
 
-## Settings UI / helper class pass (2026-11-24, later pass 12)
+## Settings UI / helper class
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -832,7 +827,7 @@ Rubin = on-device AI ("Runestone"): persona/context content providers feed Now B
 | class | `aod.jz6` | `aod.SleepStateObserverRegistrar` | observer registration |
 
 
-## Key-trace helper pass (2026-11-24, later pass 13)
+## Key-trace helper
 
 | Kind | Original | Alias | Evidence |
 | --- | --- | --- | --- |
@@ -920,7 +915,7 @@ callback classes were not renamed wholesale.
 | method | `aod.e95.mo1635e` | `onPaletteTransitionFinished` | Palette frame/start/end callers |
 | method | `aod.e95.mo1641m` | `onPaletteTransitionStarted` | Palette frame/start/end callers |
 
-## Batch 31: lock icon chain
+## Lock icon chain
 `aod.vv7`→`SubLauncherMainController`, `aod.mv7`→`SubLauncherLockIconDelegate`;
 named anchors: `SubLauncherLockIconView`, `SubLauncherBouncerIconView`(LottieAnimationView),
 `BouncerAnimationUtilsKt`, `ISubLauncherLockIcon`, layout `sub_launcher_lock_icon.xml`
@@ -1019,67 +1014,18 @@ still reports expanded. Pixel-level probe checks exercise the retained bitmap
 with the controls absent, native-card fading, invisible/detached cards, missing
 frames, AOD-on policy, and a real collapse. No delay or frame polling is added.
 
-The affected device still reports a wake gap after the continuity preview.
-Further behavior changes are deferred until its actual transition is captured.
-An APK whose version ends with `-media-wake-trace` enables `DRMediaWake` entries
-in LSPosed/Vector. Ordinary builds leave this diagnostic disabled. Each window
-has at most eight diagnostic phases, forty distinct decision events per phase,
-a six-second event window, and eight read-only wake checkpoints through four
-seconds. Checkpoints use weak references and retire on detach or a new phase;
-they do not redraw, capture frames, invoke source selection, or change settings.
-The output includes source/holder identities, raw and displayed bitmap sizes,
-native expansion/recovery flags, physical power inputs, view/window visibility,
-opacity, geometry, z order, cached draw bounds, record age, replacement state
-and reset caller names. No artwork pixels, song text, URLs or file paths are
-logged. Export the LSPosed log immediately after one failed no-AOD wake cycle.
+For wake failures, compare the effective display state and power saving with
+`aod_mode`. A saved preference alone cannot tell you whether AOD was visible.
+The pager can replace its holder on wake. Check the replacement's window,
+artwork, clipping and foreground layers before attributing a blank cover to
+lost artwork. See [diagnostics](../ARCHITECTURE.md#diagnostics-and-tests).
 
-2026-12-07 export review: the original diagnostic spent phases 1-7 on an empty
-player (`sources=0`); the first holder was created during phase 8. Its last
-checkpoints contain a retained 2000x2000 bitmap and a full-size, opaque artwork
-layer, but do not cover a full failing expanded-player sleep/wake cycle.
-The saved `aod_mode` remains 1 in these samples. The user reports that power
-saving may have suppressed AOD instead of disabling its saved preference.
-That distinction is not established by the original export.
-
-The revised trace arms only when sleep begins with an expanded/presented player
-or retained wake ownership, and carries that arm through wake even if Samsung
-changes its state during sleep. Closed-player/setup cycles consume no phases.
-The shared power observer now caches `PowerManager.isPowerSaveMode` and listens
-for its change broadcast through the existing receiver. Non-screen broadcasts
-preserve the prior screen-off observation. Trace headers report `powerSave`
-without per-frame platform queries. No additional artwork behavior change is
-made until an expanded-player failed cycle is captured.
-
-The 20:09 and 20:13 exports contain the same four expanded-player wake cycles
-from r2 (SystemUI PID 24071). AOD mode is 0 throughout, with power saving both
-on and off. Samsung replaces the media holder/card on wake, but the selected
-replacement has valid 2000x2000 artwork, full-screen bounds, and an attached,
-opaque backdrop. No source teardown precedes the reported native collapse
-events. The reporter confirms manually closing/reopening the player, so those
-events do not establish an automatic-collapse bug. These observations do not
-prove that the artwork pixels survive composition above the backdrop.
-
-Reference AOD `MediaExpandStateObserver.onChanged` reapplies preset 135 to
-`SecKeyguardStatusView` on expanded awake states, or calls the SystemUI plugin's
-`applyBlur(65)` captured-blur path on other devices. The diagnostic r3 records
-both requests without changing their arguments or results. Three bounded wake
-samples add root-child order/z/opacity, source ancestry/clips, large visible
-backgrounds and foregrounds, image alpha, artwork paint alpha and lyrics mix.
-All saved replacements are included (up to 16), instead of an arbitrary six.
-This is diagnostic only: no new blur suppression, reordering, invalidation,
-captures, or timer-based artwork recovery is introduced.
-
-JADX aliases added in this pass: `MediaExpandStateObserver.e` becomes
-`applyFullscreenMediaForeground`; `aod.qf4` becomes
-`aod.MediaWallpaperBlurEndListener`. The first owns the full-screen gradient;
-the second clears native live/captured wallpaper blur and the foreground at
-the end of its collapse animation. Neither alias is a runtime binding.
-
-Reporter follow-up: r3 no longer flickers and its artwork remains visible after
-sleep/wake. Preserve this build as the working reference. Because r3 adds only
-observation hooks, the report does not establish a causal rendering fix; a
-process reload or timing change remains possible. Do not remove the bounded
-trace or claim a particular occluding native layer was proven responsible.
+On expanded awake states, `MediaExpandStateObserver.onChanged` reapplies preset
+135 to `SecKeyguardStatusView` or calls the SystemUI plugin's captured-blur
+path `applyBlur(65)`. The observer's `e` method (`applyFullscreenMediaForeground`)
+owns the fullscreen gradient. The collapse listener `aod.qf4`
+(`MediaWallpaperBlurEndListener`) clears native wallpaper blur and the foreground
+when the animation finishes.
 
 ## Clock-family audit (2026-12-16)
 

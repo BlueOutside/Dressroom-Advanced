@@ -381,4 +381,4 @@ swipe. No module code or APK changed in this pass.
 [One UI 9 AOD aliases](AOD_9_ALIASES.md) ·
 [One UI 9 Dressroom aliases](DRESSROOM_9_ALIASES.md) ·
 [Clock ownership](CLOCK_OWNERSHIP_MAP.md) ·
-[APK feature audit](../compatibility/APK_FEATURE_AUDIT.md)
+[APK compatibility checks](../compatibility/README.md)

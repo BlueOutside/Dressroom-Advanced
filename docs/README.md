@@ -5,13 +5,13 @@ Start with [architecture](ARCHITECTURE.md) for the source layout and ownership o
 - [Build and contribute](../CONTRIBUTING.md)
 - [Run the tests](../tests/README.md) and [Android probes](compatibility/ANDROID_PROBES.md)
 - [Translate the app](LOCALIZATION.md)
-- [Device validation](VALIDATION.md), [3.0.0 regressions](research/RELEASE_3_0_0_REGRESSIONS.md) and [hook performance](HOOK_PROGRESS.md)
+- [Device validation](VALIDATION.md) and [hook performance](HOOK_PROGRESS.md)
 
 ## Compatibility
 
-Use the [shim architecture](compatibility/SHIM_ARCHITECTURE.md) to choose a binding, then check the [shim map](compatibility/SHIMS.md) and [APK feature matrix](compatibility/APK_FEATURE_AUDIT.md). A signature match alone cannot verify rendering.
+Use the [shim architecture](compatibility/SHIM_ARCHITECTURE.md) to choose a binding, then check the [shim map](compatibility/SHIMS.md) and [test corpus](../scripts/shims/corpus.json). A signature match alone cannot verify rendering.
 
-- [Compatibility overview](compatibility/README.md) and [implementation status](compatibility/IMPLEMENTATION.md)
+- [Compatibility overview](compatibility/README.md)
 - [One UI 8.0](compatibility/ONE_UI_8_0.md), [9.5 beta](compatibility/ONE_UI_9_5_BETA.md), [foldables](compatibility/ONE_UI_9_FOLDABLES.md) and [foldable tests](compatibility/FOLDABLE_PARITY.md)
 - [Individual APK inspections](compatibility/)
 
@@ -31,4 +31,4 @@ Use the [shim architecture](compatibility/SHIM_ARCHITECTURE.md) to choose a bind
 
 ## APK reference
 
-JADX aliases apply to specific APKs. Use [AOD](research/AOD_9_ALIASES.md), [Dressroom](research/DRESSROOM_9_ALIASES.md), [SystemUI](research/SYSTEMUI_9_ALIASES.md) and [LTPO](research/LTPO_AOD_ALIASES.md) to locate a symbol. The [mapping tables](research/JADX_RENAME_LOG.md) include the evidence behind the names.
+JADX aliases apply to specific APKs. Use [AOD](research/AOD_9_ALIASES.md), [Dressroom](research/DRESSROOM_9_ALIASES.md), [SystemUI](research/SYSTEMUI_9_ALIASES.md) and [LTPO](research/LTPO_AOD_ALIASES.md) to locate a symbol.
