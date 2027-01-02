@@ -80,8 +80,6 @@ for matching the same roles across versions.
 
 ### Fixes to carry into the APK comparison
 
-The [One UI 9 source findings](../research/ONE_UI_9_BUG_FINDINGS.md) track the
-1.1.42 changes, their original evidence and the remaining visual checks.
 
 | ID | Build | Fix and verification target | Other APKs |
 | --- | --- | --- | --- |

@@ -125,7 +125,7 @@ Manual integration tests may write temporary mask blobs or require specific Sams
 
 `WidgetSizingProbe` is a focused Android integration check for nested native content containers and saved-to-preview host identity mapping. Run it through the same app_process harness as `VersionBindingProbe`; it creates detached framework views and does not allocate widget IDs or change the editor. `VersionBindingProbe` also accepts the reference editor/provider APK paths with version code 301038000 to validate the 9.0 widget bindings without installing those APKs.
 
-The abandoned force-blur experiment, including its captured-info probe, is archived in [the research record](../docs/research/FORCED_BLUR_EXPERIMENT.md). `blur-backend/` remains a separate manual framework comparison Activity, not part of the module or default regression suites.
+The [blur backend comparison](blur-backend/README.md) runs as a standalone Activity outside the default suites.
 
 For 0.18.0, the legacy branch of VersionBindingProbe also validates Object Capture factory/capture/result signatures and the private crop drawable accessor. It does not initialize the detector or prove visual depth. Actual detection results must come from the editor process, which owns the preview image and native SDK context.
 

@@ -831,7 +831,6 @@ Rubin = on-device AI ("Runestone"): persona/context content providers feed Now B
 | class | `aod.C0372h6` | `aod.SleepStateSettingObserver` | sleep/fence key observer |
 | class | `aod.jz6` | `aod.SleepStateObserverRegistrar` | observer registration |
 
-Session summary: `AOD_9_EXPLORATION_SUMMARY.md` (273 renames, 17 batches).
 
 ## Key-trace helper pass (2026-11-24, later pass 13)
 

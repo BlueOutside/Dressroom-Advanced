@@ -1,26 +1,8 @@
-# JADX MCP rename log (session running log)
+# JADX symbol mappings
 
-Every rename applied through the jadx MCP in this session is logged here,
-newest batch last. The canonical alias tables live in
-`AOD_9_ALIASES.md` / `DRESSROOM_9_ALIASES.md` / `SYSTEMUI_9_ALIASES.md`;
-this file is the chronological record of *who renamed what, when, and why*
-(including renames that were later reverted or skipped).
-
-Reference APK currently loaded in jadx: `com.samsung.android.app.aodservice`
-8.9.66.1 (versionCode 896601000), obfuscated classes under top-level `aod`.
-
-Format per batch: date, target area, then a table of
-`kind | old name | new name | evidence`.
-
----
-
-## 2026-11-24  -  session start (continuation)
-
-Picking up from the uncommitted "Clock ownership batch (2026-11-24)" and
-"Widget tint follow-up (2026-11-24)" batches in `AOD_9_ALIASES.md`
-(clock blur lifecycle/readiness classes `aod.pv2/xb0/ac0/bc0/zb0/mb0` and
-clock ownership classes already aliased). Continuing with the remaining
-obfuscated members of the clock blur apply pipeline.
+Use the original names only to locate code in the inspected APK. Match signatures in the module.
+The batch numbers are referenced by the [Dressroom aliases](DRESSROOM_9_ALIASES.md).
+For the AOD clock and SystemUI host, see [AOD aliases](AOD_9_ALIASES.md) and [SystemUI aliases](SYSTEMUI_9_ALIASES.md).
 
 ## 2026-11-24  -  Batch 1: CombinedBlurStrategy members + debug overlay helpers (25 renames, all applied)
 
@@ -397,7 +379,6 @@ Extra key mappings this pass: `aod_show_lockscreen_wallpaper` (AOD display switc
 `sub_display_system_wallpaper_transparency==2` (wt6 "SettingsUtils"),
 `lock_clock_adaptive_colors` (read via SettingsHelper constant, no literal consumers).
 
-Final AOD exploration summary: `AOD_9_EXPLORATION_SUMMARY.md`.
 
 SESSION TOTAL: 273 renames, 17 batches, all applied and documented.
 
@@ -613,7 +594,7 @@ lambda classes are C-named (skipped per convention). No renames applied. Finding
 HIDDEN_FEATURES.md §SystemUI: AODIntentService/KeyguardImageProvider exports, low-light dream,
 Knox LSO overlay, SettingsHelper AOD keys. SESSION TOTAL: 695 renames.
 
-## 2026-11-24 - Clock animation contract pass (Codex continuation)
+## 2026-11-24 - Clock animation contract pass
 
 Recorded 62 successful alias operations for the animation pass, including the
 58 earlier animation aliases and four new palette callback aliases after the

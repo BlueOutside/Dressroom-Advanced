@@ -92,7 +92,7 @@ The 8.5 toolbar panel now exposes Extras. A separate snapshot joins the normal s
 
 Full-screen artwork and the AOD stretch-transition control remain reference-only and are hidden in the 8.5 panel. They require additional provider/media adapters.
 
-The experimental widget/Now Bar force-blur path was removed in 0.17.2 at the user's request after transparent/white-pill failures on the tablet ROM. Old force flags are ignored by ExtrasPreferences. Established clock blur, native widget blur and media blur behavior remain in their existing paths. See [the archived findings](../research/FORCED_BLUR_EXPERIMENT.md).
+ExtrasPreferences ignores the old force-blur flags. Forcing widget and Now Bar blur produced transparent or white pills on tablets without native support.
 
 ## Initial Clock Style depth port: 0.18.0
 

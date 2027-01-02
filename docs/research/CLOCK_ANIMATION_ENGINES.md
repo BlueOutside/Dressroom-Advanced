@@ -5,19 +5,8 @@ Dressroom 3.0.10.38 and the matching Android 17 SystemUI/framework.
 Compared with 13 distinct AOD/Clock Style APKs, including stock 8.0,
 8.5, 9.0, the ported beta and 9.5 beta 8.9.81.55.
 
-The RE pass changed analysis aliases, notes and offline audit rules. It did
-not change production rendering, install a preview or establish that the
-remaining Natural-blur blink is fixed. Previous handoff implementation and
-device checks are recorded in [clock rendering](CLOCK_RENDERING.md).
-The subsequent [native animation/color preview](CLOCK_RENDERING.md#native-animation-and-path-color-preview-2026-11-24)
-implements the verified completion and color-source corrections. The tables
-below retain the native contracts and audited module baseline for comparison.
-
-Use this with the [ownership map](CLOCK_OWNERSHIP_MAP.md),
-[layer handoffs](CLOCK_LAYER_HANDOFFS.md) and
-[Mistral's exploration notes](AOD_9_EXPLORATION_SUMMARY.md).
-Mistral's additional aliases and settings work are preserved. Their chronological
-record is [JADX_RENAME_LOG.md](JADX_RENAME_LOG.md); it is not a runtime hook map.
+See [clock rendering](CLOCK_RENDERING.md), [property ownership](CLOCK_OWNERSHIP_MAP.md)
+and [layer handoffs](CLOCK_LAYER_HANDOFFS.md) for the corresponding module behavior.
 
 ## 1. Engine boundaries
 
@@ -185,9 +174,9 @@ ClockFontData and refreshes. The continue-frames flag determines whether the
 draw driver schedules another frame. Stopping removes pending messages, clears
 running state/callbacks and removes only the foreground still owned by this clock.
 
-Mistral found the matching settings UI keys. Verified in setStretchAnimator:
-the four `aod_stretch_anim_accel_up`, `aod_stretch_anim_accel_down`,
-`aod_stretch_anim_max_speed` and `aod_stretch_anim_speed_scale` values are read
+Samsung's `setStretchAnimator` reads
+`aod_stretch_anim_accel_up`, `aod_stretch_anim_accel_down`,
+`aod_stretch_anim_max_speed` and `aod_stretch_anim_speed_scale`
 when the engine is created. Their existence is not proof of a live setting
 observer, and changing them does not configure the separate timed font spring.
 
